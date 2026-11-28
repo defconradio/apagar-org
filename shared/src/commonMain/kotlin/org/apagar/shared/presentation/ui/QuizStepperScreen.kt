@@ -1,6 +1,7 @@
 package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,14 @@ import org.apagar.shared.presentation.ui.theme.BabyBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
+import org.apagar.shared.resources.Res
+import org.apagar.shared.resources.ar
+import org.apagar.shared.resources.es
+import org.apagar.shared.resources.us
+import org.apagar.shared.resources.ve
 import kotlin.math.roundToInt
+import androidx.compose.foundation.verticalScroll
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun QuizStepperScreen(
@@ -420,19 +428,34 @@ private fun SelectableOptionCard(
 
 @Composable
 private fun CountryBadge(countryCode: String) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(HeroInk),
-        contentAlignment = Alignment.Center
+    val flagPainter = when (countryCode) {
+        "VE" -> painterResource(Res.drawable.ve)
+        "AR" -> painterResource(Res.drawable.ar)
+        "US" -> painterResource(Res.drawable.us)
+        "ES" -> painterResource(Res.drawable.es)
+        else -> painterResource(Res.drawable.ve)
+    }
+
+    Row(
+        modifier = Modifier.padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Image(
+            painter = flagPainter,
+            contentDescription = "$countryCode flag",
+            modifier = Modifier
+                .width(48.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            contentScale = ContentScale.Crop
+        )
         Text(
             text = countryCode,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.ExtraBold,
-            color = HeroCream
+            color = if (countryCode == "VE") HeroCream else HeroInk
         )
     }
 }
