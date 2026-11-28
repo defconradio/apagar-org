@@ -1,6 +1,7 @@
 package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -35,6 +40,12 @@ import org.apagar.shared.domain.model.DebtInvoice
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
+import org.apagar.shared.resources.Res
+import org.apagar.shared.resources.ar
+import org.apagar.shared.resources.es
+import org.apagar.shared.resources.us
+import org.apagar.shared.resources.ve
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun InvoiceReceiptScreen(
@@ -45,6 +56,7 @@ fun InvoiceReceiptScreen(
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     var copied by remember(invoice.invoiceNumber) { mutableStateOf(false) }
+    var paymentRequested by remember(invoice.invoiceNumber) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -68,14 +80,35 @@ fun InvoiceReceiptScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "N.º ${invoice.invoiceNumber} • ${invoice.country.flagEmoji} ${invoice.country.nameEs}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = InkMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = when (invoice.country.code) {
+                            "VE" -> painterResource(Res.drawable.ve)
+                            "AR" -> painterResource(Res.drawable.ar)
+                            "US" -> painterResource(Res.drawable.us)
+                            "ES" -> painterResource(Res.drawable.es)
+                            else -> painterResource(Res.drawable.ve)
+                        },
+                        contentDescription = "${invoice.country.code} flag",
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "N.º ${invoice.invoiceNumber} • ${invoice.country.code} • ${invoice.country.nameEs}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = InkMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -186,36 +219,66 @@ fun InvoiceReceiptScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         Button(
-            onClick = {
-                clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
-                copied = true
-            },
+            onClick = { paymentRequested = true },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(52.dp)
         ) {
+            Text("Pagar deuda", fontWeight = FontWeight.Bold)
+        }
+
+        if (paymentRequested) {
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (copied) "¡Resumen copiado al portapapeles!" else "Copiar resumen para compartir",
-                fontWeight = FontWeight.Bold
+                text = "Pagos en línea disponibles próximamente.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedButton(
-            onClick = onReset,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Calcular otra factura")
+            OutlinedButton(
+                onClick = {
+                    clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
+                    copied = true
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            ) {
+                Text(
+                    text = if (copied) "Copiado" else "Compartir",
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            OutlinedButton(
+                onClick = onReset,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            ) {
+                Text(
+                    text = "Nueva factura",
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
 
 private fun buildShareSummary(invoice: DebtInvoice): String = buildString {
     appendLine("FACTURA OFICIAL DE DEUDA SOBERANA #${invoice.invoiceNumber}")
-    appendLine("${invoice.country.flagEmoji} ${invoice.country.nameEs}")
+    appendLine("${invoice.country.code} • ${invoice.country.nameEs}")
     appendLine("Total a pagar: ${formatUsd(invoice.totalPayableUsd)} USD")
     appendLine("480 cuotas mensuales de ${formatUsd(invoice.monthlyInstallment40YearsUsd)} USD")
     append("Calcula la tuya en apagar.org")
