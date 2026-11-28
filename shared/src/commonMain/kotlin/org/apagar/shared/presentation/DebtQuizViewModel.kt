@@ -25,7 +25,7 @@ import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
 class DebtQuizViewModel(
     private val repository: DebtDataRepository,
     private val calculateDebtInvoiceUseCase: CalculateDebtInvoiceUseCase,
-    dispatcher: CoroutineDispatcher = Dispatchers.Main
+    dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
     private val viewModelScope = CoroutineScope(SupervisorJob() + dispatcher)
     private var calculationJob: Job? = null

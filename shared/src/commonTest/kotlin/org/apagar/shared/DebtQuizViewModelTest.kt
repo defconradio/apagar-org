@@ -2,7 +2,8 @@ package org.apagar.shared
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.apagar.shared.data.repository.LocalDebtDataRepositoryImpl
 import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
@@ -40,7 +41,13 @@ class DebtQuizViewModelTest {
         viewModel.nextStep()
 
         // Complete simulated delays
-        advanceUntilIdle()
+        // Complete the three 700/700/600 ms calculation phases
+        advanceTimeBy(700)
+        runCurrent()
+        advanceTimeBy(700)
+        runCurrent()
+        advanceTimeBy(600)
+        runCurrent()
         assertIs<QuizScreenStep.Result>(viewModel.uiState.value.step)
 
         // Reset back to Intro
