@@ -34,6 +34,9 @@
         "required_status_checks": [
           {
             "context": "build"
+          },
+          {
+            "context": "build-and-test-wasm"
           }
         ]
       }

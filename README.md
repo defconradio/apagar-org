@@ -1,10 +1,36 @@
-# Kotlin Multiplatform (KMP) MVVM Scaffold
+# MVVM KMP & GH-600 Scaffold
 
-![CI](https://github.com/defconradio/KMP-scaffold/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml)
 
-A production-ready Kotlin Multiplatform scaffold designed for scalability, featuring **Clean Architecture**, **MVVM**, and modern KMP libraries.
+A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** and the first two domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
 
-## 🚀 Key Features
+## GH-600 Domain Status
+
+| Domain | Status | Repository evidence |
+|---|---|---|
+| **Domain 1: Prepare Agent Architecture and SDLC Processes** | ✅ Implemented | [Copilot instructions](.github/copilot-instructions.md), [KMP instructions](.github/instructions/kmp-architecture.instructions.md), [PR template](.github/pull_request_template.md), [CI workflow](.github/workflows/ci.yml), [Domain 1 guide](docs/GH-600-Domain-1-SDLC-Guide.md) |
+| **Domain 2: Implement Tool Use and Environment Interaction** | ✅ Implemented | [Implementer agent](.github/agents/kmp-implementer.agent.md), [Reviewer agent](.github/agents/kmp-reviewer.agent.md), [Use-case prompt](.github/prompts/new-usecase.prompt.md), [KMP debugging skill](.github/skills/kmp-gradle-debugging/SKILL.md), [Cloud setup](.github/workflows/copilot-setup-steps.yml), [Domain 2 plan](docs/plans/kmp-scaffold-domain2-plan.md) |
+| **Domain 3: Manage Memory, State, and Execution** | ⬜ Planned | Session state, resume/continue behavior, Copilot Memory, durable handoff artifacts |
+| **Domain 4: Evaluation, Error Analysis, and Tuning** | ⬜ Planned | Test evidence, scans, workflow artifacts, root-cause analysis, prompt/tool/environment tuning |
+| **Domain 5: Orchestrate Multi-Agent Coordination** | ⬜ Planned | `/fleet`, matrix jobs, agent handoffs, conflict prevention, artifact-based consolidation |
+| **Domain 6: Implement Guardrails and Accountability** | ⬜ Planned | Branch protection, least privilege, hooks, approvals, audit logs, security scans |
+
+### Domain 1–2 Todo / Roadmap
+
+- [x] Repository-wide Copilot instructions
+- [x] Path-specific KMP architecture instructions
+- [x] Pull request template with risk and validation evidence
+- [x] CI with concurrency controls and target builds
+- [x] Custom implementer and reviewer agents
+- [x] Reusable use-case prompt template
+- [x] KMP Gradle debugging skill
+- [x] Copilot cloud environment setup workflow
+- [ ] Add memory/session handoff conventions (Domain 3)
+- [ ] Add evaluation artifacts and root-cause run reports (Domain 4)
+- [ ] Add multi-agent orchestration examples and matrix workflow (Domain 5)
+- [ ] Add repository hooks and stricter guardrail checks (Domain 6)
+
+## KMP MVVM Features
 
 *   **Architecture:** Clean Architecture + MVVM (Model-View-ViewModel)
 *   **Dependency Injection:** [Koin](https://insert-koin.io/) (v4.0.0)
