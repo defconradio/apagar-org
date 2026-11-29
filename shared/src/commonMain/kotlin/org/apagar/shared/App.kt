@@ -79,9 +79,10 @@ fun App(
     authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() },
     invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get<InvoiceReceiptViewModel>() }
 ) {
-    var showAuth by remember { mutableStateOf(true) }
     val authState by authViewModel.uiState.collectAsState()
     val accountStore by authViewModel.accountStore.collectAsState()
+    val hasPersistedAccount = accountStore.activeUserId != null
+    var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(authState) {
@@ -90,8 +91,8 @@ fun App(
                 showAuth = false
                 invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken())
             }
-            is AuthUiState.SignedOut,
-            is AuthUiState.Error,
+            is AuthUiState.SignedOut -> showAuth = accountStore.activeUserId == null
+            is AuthUiState.Error -> showAuth = accountStore.activeUserId == null
             is AuthUiState.Loading -> Unit
         }
     }
@@ -106,10 +107,6 @@ fun App(
 
     val uiState by viewModel.uiState.collectAsState()
     val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
-
-    LaunchedEffect(latestInvoice) {
-        latestInvoice?.let(viewModel::showSavedInvoice)
-    }
 
     AppTheme {
         Scaffold(
@@ -311,6 +308,8 @@ fun App(
                             when (val step = uiState.step) {
                                 is QuizScreenStep.Intro -> IntroScreen(
                                     selectedCountry = uiState.selectedCountry,
+                                    savedInvoice = latestInvoice,
+                                    onOpenSavedInvoice = viewModel::openSavedInvoice,
                                     onStartQuiz = viewModel::startQuiz
                                 )
                                 is QuizScreenStep.QuestionStep -> QuizStepperScreen(
