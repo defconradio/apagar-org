@@ -69,6 +69,10 @@ class InvoiceReceiptViewModel(
         }
     }
 
+    fun clearLatestInvoice() {
+        _latestInvoice.update { null }
+    }
+
     fun clear() {
         viewModelScope.cancel()
     }

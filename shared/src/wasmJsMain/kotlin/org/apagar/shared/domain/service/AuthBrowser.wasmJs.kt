@@ -81,3 +81,9 @@ actual fun signOutActiveAccount(): AccountStoreState {
     else localStorage.setItem("sb_access_token", nextAccount.accessToken)
     return nextState
 }
+
+actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit {
+    val listener: (org.w3c.dom.events.Event) -> Unit = { onPopState() }
+    window.addEventListener("popstate", listener)
+    return { window.removeEventListener("popstate", listener) }
+}
