@@ -124,13 +124,13 @@ fun App(
                 ) {
                     BoxWithConstraints {
                         val logoWidth = if (maxWidth < 600.dp) 120.dp else 160.dp
-                        val logoHeight = if (maxWidth < 600.dp) 48.dp else 64.dp
+                        val logoHeight = 48.dp
                         val headerTopPadding = if (maxWidth < 600.dp) 4.dp else 8.dp
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(72.dp)
+                                .height(60.dp)
                                 .background(BabyBlue)
                                 .padding(start = 16.dp, top = headerTopPadding, end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -339,7 +339,7 @@ fun App(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .height(36.dp)
                             .background(HeroInk.copy(alpha = 0.88f))
                             .clipToBounds(),
                         contentAlignment = Alignment.CenterStart
@@ -380,7 +380,7 @@ fun App(
                                     Text(
                                         text = tickerSnapshotText,
                                         modifier = Modifier.padding(end = 48.dp),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         color = HeroCream,

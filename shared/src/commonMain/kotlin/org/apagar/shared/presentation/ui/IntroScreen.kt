@@ -96,22 +96,22 @@ fun IntroScreen(
             .background(BabyBlue)
             .verticalScroll(rememberScrollState())
     ) {
-        val availableWidth = maxWidth - if (maxWidth >= 600.dp) 48.dp else 32.dp
-        val viewportBannerWidth = if (maxWidth >= 600.dp) {
+        val isMobileBanner = maxWidth < 600.dp
+        val availableWidth = maxWidth - if (isMobileBanner) 8.dp else 48.dp
+        val viewportBannerWidth = if (!isMobileBanner) {
             (maxHeight - 32.dp) * 1792f / 592f
         } else {
             availableWidth
         }
-        val bannerWidth = if (maxWidth >= 600.dp) {
-            minOf(availableWidth, 1680.dp, viewportBannerWidth)
-        } else {
+        val bannerWidth = if (isMobileBanner) {
             availableWidth
+        } else {
+            minOf(availableWidth, 1680.dp, viewportBannerWidth)
         }
         val bannerHeight = bannerWidth * 592f / 1792f
 
-        val isMobileBanner = maxWidth < 600.dp
-        val ctaWidth = if (isMobileBanner) 150.dp else bannerWidth.coerceIn(180.dp, 220.dp)
-        val ctaHeight = if (isMobileBanner) 36.dp else 48.dp
+        val ctaWidth = if (isMobileBanner) 116.dp else bannerWidth.coerceIn(180.dp, 220.dp)
+        val ctaHeight = if (isMobileBanner) 32.dp else 48.dp
         val ctaStartPadding = if (isMobileBanner) 8.dp else 24.dp
         val ctaEndPadding = if (isMobileBanner) 8.dp else 20.dp
         val ctaBottomPadding = if (isMobileBanner) 8.dp else 20.dp

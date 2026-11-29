@@ -34,6 +34,7 @@ def main():
         action="store_true",
         help=f"Serve production bundle ({PROD_DIR}) instead of dev ({DEV_DIR})",
     )
+    parser.add_argument("--host", default="0.0.0.0", help="Interface to bind (default: 0.0.0.0)")
     args = parser.parse_args()
 
     directory = PROD_DIR if args.prod else DEV_DIR
@@ -52,10 +53,10 @@ def main():
     )
 
     print(f"Serving Wasm app from: {directory}")
-    print(f"Open: http://localhost:{args.port}")
+    print(f"Listening on: {args.host}:{args.port}")
 
     socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("", args.port), handler) as httpd:
+    with socketserver.TCPServer((args.host, args.port), handler) as httpd:
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

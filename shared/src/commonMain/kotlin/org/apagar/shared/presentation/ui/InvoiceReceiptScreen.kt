@@ -3,6 +3,8 @@ package org.apagar.shared.presentation.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +45,8 @@ import org.apagar.shared.domain.model.DebtInvoice
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
+import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 import org.apagar.shared.resources.Res
@@ -74,15 +79,17 @@ fun InvoiceReceiptScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = HeroCream),
+            border = BorderStroke(2.dp, HeroInk),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "FACTURA OFICIAL DE DEUDA SOBERANA",
                     style = MaterialTheme.typography.titleMedium,
@@ -242,8 +249,10 @@ fun InvoiceReceiptScreen(
         Button(
             onClick = { paymentRequested = true },
             modifier = Modifier
+                .widthIn(max = 540.dp)
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(48.dp),
+            shape = RoundedCornerShape(10.dp)
         ) {
             Text("Pagar deuda", fontWeight = FontWeight.Bold)
         }
@@ -262,7 +271,7 @@ fun InvoiceReceiptScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
@@ -272,7 +281,8 @@ fun InvoiceReceiptScreen(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(48.dp),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = if (copied) "Copiado" else "Compartir",
@@ -283,9 +293,8 @@ fun InvoiceReceiptScreen(
 
             OutlinedButton(
                 onClick = onReset,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = "Nueva factura",
