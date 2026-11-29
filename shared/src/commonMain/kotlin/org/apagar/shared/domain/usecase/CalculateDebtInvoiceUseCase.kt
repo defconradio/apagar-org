@@ -71,10 +71,13 @@ class CalculateDebtInvoiceUseCase(
         val totalPayable = (baseDebt + adjustmentsSum).coerceAtLeast(baseDebt * 0.10)
         val monthly40Years = totalPayable / PAYMENT_MONTHS_40_YEARS
 
+        val invoiceId = random.nextBytes(32)
+            .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
         val randomSerial = random.nextInt(1000, 9999)
         val invoiceNumber = "${submission.country.code}-$CURRENT_YEAR-$randomSerial"
 
         return DebtInvoice(
+            invoiceId = invoiceId,
             invoiceNumber = invoiceNumber,
             country = submission.country,
             basePerCapitaUsd = baseDebt,
