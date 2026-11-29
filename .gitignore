@@ -70,5 +70,6 @@ captures/
 scp
 /temp
 /raw_assets
+*.har
 # End of file
 

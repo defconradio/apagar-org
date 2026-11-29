@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -210,19 +211,27 @@ fun InvoiceReceiptScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "TOTAL A PAGAR",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "${formatUsd(invoice.totalPayableUsd)} USD",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = StampRed
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "TOTAL A PAGAR",
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Left
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${formatUsd(invoice.totalPayableUsd)} USD",
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = StampRed,
+                            textAlign = TextAlign.Right,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -252,7 +261,11 @@ fun InvoiceReceiptScreen(
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
                 .height(48.dp),
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = HeroInk,
+                contentColor = HeroCream
+            )
         ) {
             Text("Pagar deuda", fontWeight = FontWeight.Bold)
         }
@@ -282,7 +295,9 @@ fun InvoiceReceiptScreen(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
+                border = BorderStroke(1.dp, HeroInk)
             ) {
                 Text(
                     text = if (copied) "Copiado" else "Compartir",
@@ -294,10 +309,12 @@ fun InvoiceReceiptScreen(
             OutlinedButton(
                 onClick = onReset,
                 modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
+                border = BorderStroke(1.dp, HeroInk)
             ) {
                 Text(
-                    text = "Nueva factura",
+                    text = "Disputar",
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )

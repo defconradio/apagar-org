@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -79,37 +80,32 @@ fun QuizStepperScreen(
 
     BoxWithConstraints(modifier = modifier) {
         val isMobileQuiz = maxWidth < 600.dp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp, vertical = if (isMobileQuiz) 24.dp else 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Card(
-                modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = HeroCream),
-                border = BorderStroke(2.dp, HeroInk),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+                color = HeroCream,
+                trackColor = BabyBlue.copy(alpha = 0.55f)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(if (isMobileQuiz) 16.dp else 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
                     Text(
                         text = "PASO ${stepIndex + 1} DE $totalSteps",
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        color = HeroInk
+                        color = HeroCream
                     )
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = HeroInk,
-                        trackColor = HeroInk.copy(alpha = 0.18f)
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     when (stepIndex) {
                         0 -> CountryStep(countries = uiState.availableCountries, selected = uiState.selectedCountry, onSelect = onSelectCountry)
@@ -121,27 +117,12 @@ fun QuizStepperScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             Row(
-                modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(
-                    onClick = onBack,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                    border = BorderStroke(1.dp, HeroInk),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("Atrás", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-
-                Button(
-                    onClick = onNext,
-                    enabled = canProceed,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream, disabledContainerColor = HeroInk.copy(alpha = 0.38f), disabledContentColor = HeroCream.copy(alpha = 0.55f)),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text(if (isLastStep) "Emitir factura" else "Siguiente", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                OutlinedButton(onClick = onBack, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk), border = BorderStroke(1.dp, HeroInk), modifier = Modifier.weight(1f).height(48.dp)) { Text("Atrás", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Button(onClick = onNext, enabled = canProceed, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream, disabledContainerColor = HeroInk.copy(alpha = 0.38f), disabledContentColor = HeroCream.copy(alpha = 0.55f)), modifier = Modifier.weight(1f).height(48.dp)) { Text(if (isLastStep) "Emitir factura" else "Siguiente", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -157,10 +138,10 @@ private fun CountryStep(
         text = "País de origen",
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        color = HeroInk
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(12.dp))
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     countries.forEach { country ->
         SelectableOptionCard(
@@ -186,7 +167,7 @@ private fun BirthYearStep(
         text = "¿En qué año nació?",
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        color = HeroInk
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(12.dp))
 
@@ -260,10 +241,10 @@ private fun ChildrenStep(
         text = "¿Cuántos hijos tiene?",
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        color = HeroInk
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(12.dp))
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     ChildrenBracket.entries.forEach { bracket ->
         SelectableOptionCard(
@@ -285,7 +266,7 @@ private fun WorkSectorStep(
         text = "¿En qué sector se desempeña?",
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        color = HeroInk
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(12.dp))
 
@@ -311,14 +292,14 @@ private fun StealthQuestionStep(
         text = "Pregunta final de perfil ciudadano",
         style = MaterialTheme.typography.labelMedium,
         fontFamily = FontFamily.Monospace,
-        color = InkMuted
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
         text = questionEs,
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        color = HeroInk
+        color = HeroCream
     )
     Spacer(modifier = Modifier.height(12.dp))
 
@@ -342,15 +323,15 @@ private fun SelectableOptionCard(
     leadingContent: (@Composable () -> Unit)? = null,
     showRadio: Boolean = true
 ) {
-    val borderColor = if (selected) HeroInk else HeroInk.copy(alpha = 0.55f)
-    val containerColor = if (selected) HeroInk else HeroCream
-
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor)
+        shape = RoundedCornerShape(14.dp),
+        color = HeroCream,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) HeroInk else HeroInk.copy(alpha = 0.22f)),
+        shadowElevation = if (selected) 2.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -364,7 +345,7 @@ private fun SelectableOptionCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) HeroCream else HeroInk
+                    color = HeroInk
                 )
                 if (subtitle != null) {
                     Text(
@@ -411,7 +392,7 @@ private fun CountryBadge(countryCode: String) {
             style = MaterialTheme.typography.labelMedium,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.ExtraBold,
-            color = if (countryCode == "VE") HeroCream else HeroInk
+            color = HeroCream
         )
     }
 }
