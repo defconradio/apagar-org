@@ -109,7 +109,9 @@ fun IntroScreen(
         val isMobileBanner = maxWidth < 600.dp
         val ctaWidth = if (isMobileBanner) 150.dp else bannerWidth.coerceIn(180.dp, 220.dp)
         val ctaHeight = if (isMobileBanner) 36.dp else 48.dp
-        val ctaPadding = if (isMobileBanner) 8.dp else 12.dp
+        val ctaStartPadding = if (isMobileBanner) 8.dp else 24.dp
+        val ctaEndPadding = if (isMobileBanner) 8.dp else 20.dp
+        val ctaBottomPadding = if (isMobileBanner) 8.dp else 20.dp
 
         val topBannerPadding = if (maxWidth >= 600.dp) 24.dp else 16.dp
 
@@ -163,7 +165,11 @@ fun IntroScreen(
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(ctaPadding)
+                        .padding(
+                            start = ctaStartPadding,
+                            end = ctaEndPadding,
+                            bottom = ctaBottomPadding
+                        )
                         .width(ctaWidth)
                         .height(ctaHeight)
                         .clip(RoundedCornerShape(if (isMobileBanner) 4.dp else 6.dp))

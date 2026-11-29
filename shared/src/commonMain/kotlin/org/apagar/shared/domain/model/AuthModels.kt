@@ -1,5 +1,7 @@
 package org.apagar.shared.domain.model
 
+import kotlinx.serialization.Serializable
+
 data class AuthConfig(
     val supabaseUrl: String,
     val publishableKey: String
@@ -25,3 +27,16 @@ sealed interface AuthResult {
     data class Success(val session: AuthSession) : AuthResult
     data class Failure(val message: String) : AuthResult
 }
+
+@Serializable
+data class SavedAccount(
+    val userId: String,
+    val email: String,
+    val accessToken: String
+)
+
+@Serializable
+data class AccountStoreState(
+    val activeUserId: String? = null,
+    val accounts: List<SavedAccount> = emptyList()
+)

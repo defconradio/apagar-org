@@ -2,6 +2,12 @@ package org.apagar.shared.domain.service
 
 import kotlinx.browser.localStorage
 import kotlinx.browser.window
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.apagar.shared.domain.model.AccountStoreState
+import org.apagar.shared.domain.model.SavedAccount
+
+private const val ACCOUNTS_KEY = "apagar_saved_accounts"
 
 actual fun launchAuthRedirect(url: String) {
     window.location.href = url
@@ -38,3 +44,40 @@ actual fun clearAuthAccessToken() {
 }
 
 actual fun getBrowserOrigin(): String = window.location.origin
+
+actual fun loadAccountStore(): AccountStoreState {
+    val raw = localStorage.getItem(ACCOUNTS_KEY) ?: return AccountStoreState()
+    return runCatching { Json.decodeFromString<AccountStoreState>(raw) }.getOrDefault(AccountStoreState())
+}
+
+actual fun saveAccountSession(account: SavedAccount): AccountStoreState {
+    val current = loadAccountStore()
+    val updatedList = current.accounts.filterNot { it.userId == account.userId } + account
+    val nextState = AccountStoreState(activeUserId = account.userId, accounts = updatedList)
+    localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
+    localStorage.setItem("sb_access_token", account.accessToken)
+    return nextState
+}
+
+actual fun switchActiveAccount(userId: String): AccountStoreState {
+    val current = loadAccountStore()
+    val account = current.accounts.find { it.userId == userId }
+    val nextState = current.copy(activeUserId = account?.userId)
+    localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
+    account?.let { localStorage.setItem("sb_access_token", it.accessToken) }
+    return nextState
+}
+
+actual fun signOutActiveAccount(): AccountStoreState {
+    val current = loadAccountStore()
+    val remaining = current.accounts.filterNot { it.userId == current.activeUserId }
+    val nextAccount = remaining.lastOrNull()
+    val nextState = AccountStoreState(
+        activeUserId = nextAccount?.userId,
+        accounts = remaining
+    )
+    localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
+    if (nextAccount == null) localStorage.removeItem("sb_access_token")
+    else localStorage.setItem("sb_access_token", nextAccount.accessToken)
+    return nextState
+}
