@@ -36,6 +36,7 @@ import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
+import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
@@ -75,7 +76,8 @@ import androidx.compose.ui.graphics.Color
 @Composable
 fun App(
     viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() },
-    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() }
+    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() },
+    invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get<InvoiceReceiptViewModel>() }
 ) {
     var showAuth by remember { mutableStateOf(true) }
     val authState by authViewModel.uiState.collectAsState()
@@ -91,10 +93,11 @@ fun App(
         }
     }
 
-    DisposableEffect(viewModel, authViewModel) {
+    DisposableEffect(viewModel, authViewModel, invoiceViewModel) {
         onDispose {
             viewModel.clear()
             authViewModel.clear()
+            invoiceViewModel.clear()
         }
     }
 
@@ -318,6 +321,8 @@ fun App(
                                 )
                                 is QuizScreenStep.Result -> InvoiceReceiptScreen(
                                     invoice = step.invoice,
+                                    accessToken = authViewModel.activeAccessToken(),
+                                    invoiceViewModel = invoiceViewModel,
                                     onReset = viewModel::resetQuiz
                                 )
                             }

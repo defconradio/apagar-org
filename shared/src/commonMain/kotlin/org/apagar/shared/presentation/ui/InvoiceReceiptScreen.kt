@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DebtInvoice
+import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
@@ -50,6 +54,8 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
+    accessToken: String?,
+    invoiceViewModel: InvoiceReceiptViewModel,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -57,6 +63,12 @@ fun InvoiceReceiptScreen(
     val clipboardManager = LocalClipboardManager.current
     var copied by remember(invoice.invoiceNumber) { mutableStateOf(false) }
     var paymentRequested by remember(invoice.invoiceNumber) { mutableStateOf(false) }
+
+    val saveState by invoiceViewModel.saveState.collectAsState()
+
+    LaunchedEffect(invoice.invoiceNumber, accessToken) {
+        invoiceViewModel.saveForAuthenticatedUser(invoice, accessToken)
+    }
 
     Column(
         modifier = modifier
@@ -213,6 +225,15 @@ fun InvoiceReceiptScreen(
                     fontFamily = FontFamily.Monospace,
                     color = InkMuted
                 )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                when (saveState) {
+                    InvoiceSaveState.Saving -> Text("Guardando factura en tu cuenta…", style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center)
+                    InvoiceSaveState.Saved -> Text("Factura guardada en tu cuenta", style = MaterialTheme.typography.bodySmall, color = DiscountGreen, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    is InvoiceSaveState.Error -> Text((saveState as InvoiceSaveState.Error).message, style = MaterialTheme.typography.bodySmall, color = StampRed, textAlign = TextAlign.Center)
+                    InvoiceSaveState.Idle -> Unit
+                }
             }
         }
 
