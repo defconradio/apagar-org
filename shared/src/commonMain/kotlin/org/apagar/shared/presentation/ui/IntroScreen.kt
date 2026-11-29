@@ -118,104 +118,120 @@ fun IntroScreen(
 
         val topBannerPadding = if (maxWidth >= 600.dp) 24.dp else 16.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = topBannerPadding)
-        ) {
-            val bannerInteraction = remember { MutableInteractionSource() }
-            val isBannerHovered by bannerInteraction.collectIsHoveredAsState()
-            val isBannerPressed by bannerInteraction.collectIsPressedAsState()
-
-            val bannerScale by animateFloatAsState(
-                targetValue = if (isBannerPressed) 0.995f else if (isBannerHovered) 1.018f else 1f,
-                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
-                label = "banner_scale"
-            )
-            val bannerElevation by animateDpAsState(
-                targetValue = if (isBannerHovered) 16.dp else 4.dp,
-                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
-                label = "banner_elevation"
-            )
-
-            Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(bannerWidth)
-                    .height(bannerHeight)
-                    .shadow(
-                        elevation = bannerElevation,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clip(RoundedCornerShape(12.dp))
-                    .graphicsLayer {
-                        scaleX = bannerScale
-                        scaleY = bannerScale
-                    }
-                    .clickable(
-                        interactionSource = bannerInteraction,
-                        indication = null,
-                        onClick = onStartQuiz
-                    )
+                    .fillMaxWidth()
+                    .padding(top = topBannerPadding)
             ) {
-                Image(
-                    painter = painterResource(Res.drawable.hero),
-                    contentDescription = "Ilustración principal de APAGAR.ORG",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                val bannerInteraction = remember { MutableInteractionSource() }
+                val isBannerHovered by bannerInteraction.collectIsHoveredAsState()
+                val isBannerPressed by bannerInteraction.collectIsPressedAsState()
+
+                val bannerScale by animateFloatAsState(
+                    targetValue = if (isBannerPressed) 0.995f else if (isBannerHovered) 1.018f else 1f,
+                    animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+                    label = "banner_scale"
+                )
+                val bannerElevation by animateDpAsState(
+                    targetValue = if (isBannerHovered) 16.dp else 4.dp,
+                    animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+                    label = "banner_elevation"
                 )
 
-                if (savedInvoice == null) Row(
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            start = ctaStartPadding,
-                            end = ctaEndPadding,
-                            bottom = ctaBottomPadding
+                        .align(Alignment.CenterHorizontally)
+                        .width(bannerWidth)
+                        .height(bannerHeight)
+                        .shadow(
+                            elevation = bannerElevation,
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        .width(ctaWidth)
-                        .height(ctaHeight)
-                        .clip(RoundedCornerShape(if (isMobileBanner) 4.dp else 6.dp))
-                        .background(HeroInk.copy(alpha = 0.28f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .graphicsLayer {
+                            scaleX = bannerScale
+                            scaleY = bannerScale
+                        }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = bannerInteraction,
                             indication = null,
-                            onClick = onStartQuiz
+                            onClick = {
+                                if (savedInvoice != null) onOpenSavedInvoice?.invoke(savedInvoice)
+                                else onStartQuiz()
+                            }
                         )
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val shimmerBrush = Brush.linearGradient(
-                        colors = listOf(
-                            HeroCream.copy(alpha = 0.62f),
-                            HeroCream,
-                            HeroCream.copy(alpha = 0.62f)
-                        ),
-                        start = Offset(shimmerPosition - 180f, 0f),
-                        end = Offset(shimmerPosition + 180f, 0f)
+                    Image(
+                        painter = painterResource(Res.drawable.hero),
+                        contentDescription = "Ilustración principal de APAGAR.ORG",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
                     )
 
-                    Text(
-                        text = "calcula tu deuda",
-                        style = TextStyle(
-                            brush = shimmerBrush,
-                            fontSize = if (isMobileBanner) {
-                                MaterialTheme.typography.labelMedium.fontSize
-                            } else {
-                                MaterialTheme.typography.labelLarge.fontSize
-                            },
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = if (isMobileBanner) 0.4.sp else 0.8.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    )
-                } else {
-                    Card(
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .widthIn(max = 380.dp)
-                            .fillMaxWidth(),
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                start = ctaStartPadding,
+                                end = ctaEndPadding,
+                                bottom = ctaBottomPadding
+                            )
+                            .width(ctaWidth)
+                            .height(ctaHeight)
+                            .clip(RoundedCornerShape(if (isMobileBanner) 4.dp else 6.dp))
+                            .background(HeroInk.copy(alpha = 0.28f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onStartQuiz
+                            )
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val shimmerBrush = Brush.linearGradient(
+                            colors = listOf(
+                                HeroCream.copy(alpha = 0.62f),
+                                HeroCream,
+                                HeroCream.copy(alpha = 0.62f)
+                            ),
+                            start = Offset(shimmerPosition - 180f, 0f),
+                            end = Offset(shimmerPosition + 180f, 0f)
+                        )
+
+                        Text(
+                            text = "calcula tu deuda",
+                            style = TextStyle(
+                                brush = shimmerBrush,
+                                fontSize = if (isMobileBanner) {
+                                    MaterialTheme.typography.labelMedium.fontSize
+                                } else {
+                                    MaterialTheme.typography.labelLarge.fontSize
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = if (isMobileBanner) 0.4.sp else 0.8.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (savedInvoice != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(
+                            top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
+                            start = 16.dp,
+                            end = 16.dp
+                        ),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Card(
+                        modifier = Modifier.widthIn(max = if (isMobileBanner) 380.dp else 456.dp).fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                         colors = CardDefaults.cardColors(containerColor = HeroCream),
@@ -232,12 +248,8 @@ fun IntroScreen(
                             HorizontalDivider(color = HeroInk.copy(alpha = 0.35f))
                             Text("${selectedCountry.flagEmoji} Referencia base (${selectedCountry.nameEs}): ${selectedCountry.dataSourceNoteEs} (${selectedCountry.lastUpdatedYear})", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = InkMuted, textAlign = TextAlign.Center)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroCream, contentColor = HeroInk), border = BorderStroke(1.5.dp, HeroInk)) {
-                                    Text("Recalcular", fontWeight = FontWeight.Bold)
-                                }
-                                Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) {
-                                    Text("Mi Factura", fontWeight = FontWeight.Bold)
-                                }
+                                Button(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroCream, contentColor = HeroInk), border = BorderStroke(1.5.dp, HeroInk)) { Text("Recalcular", fontWeight = FontWeight.Bold) }
+                                Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) { Text("Mi Factura", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
