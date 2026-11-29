@@ -147,6 +147,11 @@ class DebtQuizViewModel(
         }
     }
 
+    fun showSavedInvoice(invoice: org.apagar.shared.domain.model.DebtInvoice) {
+        calculationJob?.cancel()
+        _uiState.update { it.copy(step = QuizScreenStep.Result(invoice)) }
+    }
+
     fun resetQuiz() {
         calculationJob?.cancel()
         _uiState.update {

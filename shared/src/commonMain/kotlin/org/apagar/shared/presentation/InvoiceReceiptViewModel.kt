@@ -28,6 +28,8 @@ class InvoiceReceiptViewModel(
     private val _saveState = MutableStateFlow<InvoiceSaveState>(InvoiceSaveState.Idle)
     val saveState: StateFlow<InvoiceSaveState> = _saveState.asStateFlow()
     private var savedInvoiceNumber: String? = null
+    private val _latestInvoice = MutableStateFlow<DebtInvoice?>(null)
+    val latestInvoice: StateFlow<DebtInvoice?> = _latestInvoice.asStateFlow()
 
     fun saveForAuthenticatedUser(invoice: DebtInvoice, accessToken: String?) {
         val token = accessToken?.trim().orEmpty()
@@ -41,13 +43,29 @@ class InvoiceReceiptViewModel(
         viewModelScope.launch {
             _saveState.update { InvoiceSaveState.Saving }
             repository.saveInvoice(invoice, token)
-                .onSuccess { _saveState.update { InvoiceSaveState.Saved } }
+                .onSuccess {
+                    _saveState.update { InvoiceSaveState.Saved }
+                    _latestInvoice.value = invoice
+                }
                 .onFailure { error ->
                     savedInvoiceNumber = null
                     _saveState.update {
                         InvoiceSaveState.Error(error.message ?: "No se pudo guardar la factura")
                     }
                 }
+        }
+    }
+
+    fun loadLatestInvoice(accessToken: String?) {
+        val token = accessToken?.trim().orEmpty()
+        if (token.isEmpty()) {
+            _latestInvoice.update { null }
+            return
+        }
+        viewModelScope.launch {
+            repository.getLatestInvoice(token)
+                .onSuccess { invoice -> _latestInvoice.update { invoice } }
+                .onFailure { _latestInvoice.update { null } }
         }
     }
 

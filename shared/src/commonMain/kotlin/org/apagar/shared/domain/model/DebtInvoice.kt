@@ -7,6 +7,7 @@ data class InvoiceLineItem(
 )
 
 data class DebtInvoice(
+    val invoiceId: String,
     val invoiceNumber: String, // e.g., "VE-2026-8334"
     val country: CountryDebtProfile,
     val basePerCapitaUsd: Double,

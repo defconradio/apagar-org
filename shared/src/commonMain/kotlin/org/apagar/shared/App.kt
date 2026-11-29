@@ -86,7 +86,10 @@ fun App(
 
     LaunchedEffect(authState) {
         when (authState) {
-            is AuthUiState.SignedIn -> showAuth = false
+            is AuthUiState.SignedIn -> {
+                showAuth = false
+                invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken())
+            }
             is AuthUiState.SignedOut,
             is AuthUiState.Error,
             is AuthUiState.Loading -> Unit
@@ -102,6 +105,11 @@ fun App(
     }
 
     val uiState by viewModel.uiState.collectAsState()
+    val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
+
+    LaunchedEffect(latestInvoice) {
+        latestInvoice?.let(viewModel::showSavedInvoice)
+    }
 
     AppTheme {
         Scaffold(
