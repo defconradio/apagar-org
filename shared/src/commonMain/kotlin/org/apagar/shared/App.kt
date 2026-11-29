@@ -1,5 +1,6 @@
 package org.apagar.shared
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,8 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.QuizActivity
+import org.apagar.shared.presentation.AuthUiState
+import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.QuizScreenStep
+import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.IntroScreen
 import org.apagar.shared.presentation.ui.InvoiceReceiptScreen
@@ -50,20 +60,42 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun App(
-    viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() }
+    viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() },
+    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() }
 ) {
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.clear() }
+    var showAuth by remember { mutableStateOf(true) }
+    val authState by authViewModel.uiState.collectAsState()
+    val accountStore by authViewModel.accountStore.collectAsState()
+    var accountMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(authState) {
+        when (authState) {
+            is AuthUiState.SignedIn -> showAuth = false
+            is AuthUiState.SignedOut,
+            is AuthUiState.Error,
+            is AuthUiState.Loading -> Unit
+        }
+    }
+
+    DisposableEffect(viewModel, authViewModel) {
+        onDispose {
+            viewModel.clear()
+            authViewModel.clear()
+        }
     }
 
     val uiState by viewModel.uiState.collectAsState()
@@ -72,140 +104,277 @@ fun App(
         Scaffold(
             containerColor = BabyBlue
         ) { paddingValues ->
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .background(BabyBlue)
             ) {
-                BoxWithConstraints {
-                    val logoWidth = if (maxWidth < 600.dp) 120.dp else 160.dp
-                    val logoHeight = if (maxWidth < 600.dp) 48.dp else 64.dp
-                    val headerTopPadding = if (maxWidth < 600.dp) 4.dp else 8.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(BabyBlue)
+                ) {
+                    BoxWithConstraints {
+                        val logoWidth = if (maxWidth < 600.dp) 120.dp else 160.dp
+                        val logoHeight = if (maxWidth < 600.dp) 48.dp else 64.dp
+                        val headerTopPadding = if (maxWidth < 600.dp) 4.dp else 8.dp
 
-                    Row(
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .background(BabyBlue)
+                                .padding(start = 16.dp, top = headerTopPadding, end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Image(
+                                painter = painterResource(Res.drawable.apagar_logo),
+                                contentDescription = "apagar.org",
+                                modifier = Modifier
+                                    .width(logoWidth)
+                                    .height(logoHeight)
+                                    .clickable(
+                                        interactionSource = null,
+                                        indication = null,
+                                        onClick = viewModel::resetQuiz
+                                    ),
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart
+                            )
+
+                            val activeAccount = accountStore.accounts.find {
+                                it.userId == accountStore.activeUserId
+                            }
+                            val otherAccounts = accountStore.accounts.filterNot {
+                                it.userId == accountStore.activeUserId
+                            }
+
+                            if (activeAccount == null) {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = null,
+                                            indication = null
+                                        ) { showAuth = true },
+                                    shape = CircleShape,
+                                    color = HeroCream,
+                                    border = BorderStroke(2.dp, HeroInk)
+                                ) {}
+                            } else {
+                                Box {
+                                    val initial = activeAccount.email.firstOrNull()?.uppercase() ?: "U"
+                                    Surface(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = null,
+                                                indication = null
+                                            ) { accountMenuExpanded = true },
+                                        shape = CircleShape,
+                                        color = Color(0xFF0284C7),
+                                        border = BorderStroke(2.dp, Color(0xFFBAE6FD))
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = initial,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = accountMenuExpanded,
+                                        onDismissRequest = { accountMenuExpanded = false },
+                                        containerColor = HeroCream,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.widthIn(min = 260.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                            Text(
+                                                text = "Sesión iniciada como",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HeroInk.copy(alpha = 0.65f)
+                                            )
+                                            Text(
+                                                text = activeAccount.email,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = HeroInk
+                                            )
+                                        }
+
+                                        HorizontalDivider()
+
+                                        if (otherAccounts.isNotEmpty()) {
+                                            Text(
+                                                text = "Cambiar de cuenta",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HeroInk.copy(alpha = 0.65f),
+                                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+                                            )
+                                            otherAccounts.forEach { account ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Surface(
+                                                                modifier = Modifier.size(24.dp),
+                                                                shape = CircleShape,
+                                                                color = Color(0xFFE0F2FE)
+                                                            ) {
+                                                                Box(contentAlignment = Alignment.Center) {
+                                                                    Text(
+                                                                        text = account.email.firstOrNull()?.uppercase() ?: "U",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = Color(0xFF0284C7),
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                }
+                                                            }
+                                                            Text(account.email, style = MaterialTheme.typography.bodySmall, color = HeroInk)
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        accountMenuExpanded = false
+                                                        authViewModel.switchAccount(account.userId)
+                                                    }
+                                                )
+                                            }
+                                            HorizontalDivider()
+                                        }
+
+                                        DropdownMenuItem(
+                                            text = { Text("Añadir otra cuenta", color = HeroInk) },
+                                            onClick = {
+                                                accountMenuExpanded = false
+                                                showAuth = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Cerrar sesión",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            },
+                                            onClick = {
+                                                accountMenuExpanded = false
+                                                authViewModel.signOutActiveAccount()
+                                                showAuth = true
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(72.dp)
-                            .background(BabyBlue)
-                            .padding(start = 16.dp, top = headerTopPadding, end = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1f)
                     ) {
-                        Image(
-                            painter = painterResource(Res.drawable.apagar_logo),
-                            contentDescription = "apagar.org",
-                            modifier = Modifier
-                                .width(logoWidth)
-                                .height(logoHeight)
-                                .weight(1f, fill = false)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClick = viewModel::resetQuiz
-                                ),
-                            contentScale = ContentScale.Fit,
-                            alignment = Alignment.CenterStart
-                        )
-                    }
-                }
+                        val contentWidth = if (uiState.step is QuizScreenStep.Intro) {
+                            minOf(maxWidth, 1680.dp)
+                        } else {
+                            minOf(maxWidth, 1680.dp)
+                        }
+                        val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
 
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    val contentWidth = if (uiState.step is QuizScreenStep.Intro) {
-                        minOf(maxWidth, 1680.dp)
-                    } else {
-                        minOf(maxWidth, 1680.dp)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(contentWidth)
+                                .fillMaxSize()
+                                .padding(horizontal = horizontalPadding)
+                        ) {
+                            when (val step = uiState.step) {
+                                is QuizScreenStep.Intro -> IntroScreen(
+                                    selectedCountry = uiState.selectedCountry,
+                                    onStartQuiz = viewModel::startQuiz
+                                )
+                                is QuizScreenStep.QuestionStep -> QuizStepperScreen(
+                                    uiState = uiState,
+                                    stepIndex = step.stepIndex,
+                                    onSelectCountry = viewModel::selectCountry,
+                                    onUpdateBirthYear = viewModel::updateBirthYear,
+                                    onSelectChildren = viewModel::selectChildren,
+                                    onSelectSector = viewModel::selectSector,
+                                    onSelectStealthOption = viewModel::selectStealthOption,
+                                    onNext = viewModel::nextStep,
+                                    onBack = viewModel::previousStep
+                                )
+                                is QuizScreenStep.Calculating -> CalculatingScreen(
+                                    statusMessageEs = step.statusMessageEs
+                                )
+                                is QuizScreenStep.Result -> InvoiceReceiptScreen(
+                                    invoice = step.invoice,
+                                    onReset = viewModel::resetQuiz
+                                )
+                            }
+                        }
                     }
-                    val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
 
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .width(contentWidth)
-                            .fillMaxSize()
-                            .padding(horizontal = horizontalPadding)
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .background(HeroInk.copy(alpha = 0.88f))
+                            .clipToBounds(),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        when (val step = uiState.step) {
-                            is QuizScreenStep.Intro -> IntroScreen(
-                                selectedCountry = uiState.selectedCountry,
-                                onStartQuiz = viewModel::startQuiz
-                            )
-                            is QuizScreenStep.QuestionStep -> QuizStepperScreen(
-                                uiState = uiState,
-                                stepIndex = step.stepIndex,
-                                onSelectCountry = viewModel::selectCountry,
-                                onUpdateBirthYear = viewModel::updateBirthYear,
-                                onSelectChildren = viewModel::selectChildren,
-                                onSelectSector = viewModel::selectSector,
-                                onSelectStealthOption = viewModel::selectStealthOption,
-                                onNext = viewModel::nextStep,
-                                onBack = viewModel::previousStep
-                            )
-                            is QuizScreenStep.Calculating -> CalculatingScreen(
-                                statusMessageEs = step.statusMessageEs
-                            )
-                            is QuizScreenStep.Result -> InvoiceReceiptScreen(
-                                invoice = step.invoice,
-                                onReset = viewModel::resetQuiz
-                            )
-                        }
-                    }
-                }
+                        val tickerScrollState = rememberScrollState()
+                        var tickerCopyWidth by remember { mutableStateOf(0f) }
+                        var tickerSnapshotText by remember { mutableStateOf("") }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .background(HeroInk.copy(alpha = 0.88f))
-                        .clipToBounds(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    val tickerScrollState = rememberScrollState()
-                    var tickerCopyWidth by remember { mutableStateOf(0f) }
-                    var tickerSnapshotText by remember { mutableStateOf("") }
-
-                    LaunchedEffect(uiState.tickerActivities) {
-                        if (tickerSnapshotText.isEmpty() && uiState.tickerActivities.isNotEmpty()) {
-                            tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
-                                "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
+                        LaunchedEffect(uiState.tickerActivities) {
+                            if (tickerSnapshotText.isEmpty() && uiState.tickerActivities.isNotEmpty()) {
+                                tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
+                                    "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
+                            }
                             }
                         }
-                    }
 
-                    LaunchedEffect(Unit) {
-                        while (true) {
-                            delay(90_000)
-                            tickerScrollState.scrollTo(0)
-                            tickerCopyWidth = 0f
-                            tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
-                                "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                delay(90_000)
+                                tickerScrollState.scrollTo(0)
+                                tickerCopyWidth = 0f
+                                tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
+                                    "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
+                            }
                             }
                         }
-                    }
 
-                    if (uiState.tickerActivities.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(tickerScrollState)
-                                .onGloballyPositioned { coordinates ->
-                                    tickerCopyWidth = coordinates.size.width / 2f
-                                },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(2) {
-                                Text(
-                                    text = tickerSnapshotText,
-                                    modifier = Modifier.padding(end = 48.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = HeroCream,
-                                    letterSpacing = 1.sp,
-                                    softWrap = false
-                                )
+                        if (uiState.tickerActivities.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .horizontalScroll(tickerScrollState)
+                                    .onGloballyPositioned { coordinates ->
+                                        tickerCopyWidth = coordinates.size.width / 2f
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(2) {
+                                    Text(
+                                        text = tickerSnapshotText,
+                                        modifier = Modifier.padding(end = 48.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HeroCream,
+                                        letterSpacing = 1.sp,
+                                        softWrap = false
+                                    )
                             }
                         }
                     }
@@ -222,6 +391,14 @@ fun App(
                     }
                 }
             }
+
+            if (showAuth) {
+                AuthScreen(
+                    viewModel = authViewModel,
+                    onClose = { showAuth = false }
+                )
+            }
+        }
         }
     }
 }

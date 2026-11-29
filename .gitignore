@@ -36,6 +36,9 @@ signing.properties
 # --- Node / JS ---
 node_modules/
 package-lock.json
+.npm/
+.vercel/
+.vercelignore
 
 # --- Test / Debug / Reports ---
 captures/
