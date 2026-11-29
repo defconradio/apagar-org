@@ -36,6 +36,7 @@ import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
+import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
@@ -75,30 +76,37 @@ import androidx.compose.ui.graphics.Color
 @Composable
 fun App(
     viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() },
-    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() }
+    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() },
+    invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get<InvoiceReceiptViewModel>() }
 ) {
-    var showAuth by remember { mutableStateOf(true) }
     val authState by authViewModel.uiState.collectAsState()
     val accountStore by authViewModel.accountStore.collectAsState()
+    val hasPersistedAccount = accountStore.activeUserId != null
+    var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(authState) {
         when (authState) {
-            is AuthUiState.SignedIn -> showAuth = false
-            is AuthUiState.SignedOut,
-            is AuthUiState.Error,
+            is AuthUiState.SignedIn -> {
+                showAuth = false
+                invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken())
+            }
+            is AuthUiState.SignedOut -> showAuth = accountStore.activeUserId == null
+            is AuthUiState.Error -> showAuth = accountStore.activeUserId == null
             is AuthUiState.Loading -> Unit
         }
     }
 
-    DisposableEffect(viewModel, authViewModel) {
+    DisposableEffect(viewModel, authViewModel, invoiceViewModel) {
         onDispose {
             viewModel.clear()
             authViewModel.clear()
+            invoiceViewModel.clear()
         }
     }
 
     val uiState by viewModel.uiState.collectAsState()
+    val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
 
     AppTheme {
         Scaffold(
@@ -300,6 +308,8 @@ fun App(
                             when (val step = uiState.step) {
                                 is QuizScreenStep.Intro -> IntroScreen(
                                     selectedCountry = uiState.selectedCountry,
+                                    savedInvoice = latestInvoice,
+                                    onOpenSavedInvoice = viewModel::openSavedInvoice,
                                     onStartQuiz = viewModel::startQuiz
                                 )
                                 is QuizScreenStep.QuestionStep -> QuizStepperScreen(
@@ -318,6 +328,8 @@ fun App(
                                 )
                                 is QuizScreenStep.Result -> InvoiceReceiptScreen(
                                     invoice = step.invoice,
+                                    accessToken = authViewModel.activeAccessToken(),
+                                    invoiceViewModel = invoiceViewModel,
                                     onReset = viewModel::resetQuiz
                                 )
                             }

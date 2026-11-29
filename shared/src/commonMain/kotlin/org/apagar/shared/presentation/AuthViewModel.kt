@@ -130,6 +130,9 @@ class AuthViewModel(
         _uiState.update { AuthUiState.SignedIn(session) }
     }
 
+    fun activeAccessToken(): String? =
+        (uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
+
     fun clear() {
         viewModelScope.cancel()
     }
