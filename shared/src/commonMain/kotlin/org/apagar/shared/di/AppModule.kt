@@ -17,8 +17,14 @@ val appModule = module {
     // Auth Config
     single<AuthConfig> {
         AuthConfig(
-            supabaseUrl = getProperty("SUPABASE_URL", ""),
-            publishableKey = getProperty("SUPABASE_PUBLISHABLE_KEY", "")
+            supabaseUrl = getProperty(
+                "SUPABASE_URL",
+                "https://jdoemiefndhijmonsypn.supabase.co"
+            ),
+            publishableKey = getProperty(
+                "SUPABASE_PUBLISHABLE_KEY",
+                "sb_publishable_RPYfXeLEcMqG9cxA6sLkJw_uc-Hxt5I"
+            )
         )
     }
 

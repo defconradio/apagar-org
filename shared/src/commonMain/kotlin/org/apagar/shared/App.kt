@@ -1,5 +1,6 @@
 package org.apagar.shared
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.QuizActivity
+import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.QuizScreenStep
@@ -52,20 +60,36 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun App(
     viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() },
     authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() }
 ) {
-    var showAuth by remember { mutableStateOf(false) }
+    var showAuth by remember { mutableStateOf(true) }
+    val authState by authViewModel.uiState.collectAsState()
+    val accountStore by authViewModel.accountStore.collectAsState()
+    var accountMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(authState) {
+        when (authState) {
+            is AuthUiState.SignedIn -> showAuth = false
+            is AuthUiState.SignedOut,
+            is AuthUiState.Error,
+            is AuthUiState.Loading -> Unit
+        }
+    }
 
     DisposableEffect(viewModel, authViewModel) {
         onDispose {
@@ -101,7 +125,8 @@ fun App(
                                 .height(72.dp)
                                 .background(BabyBlue)
                                 .padding(start = 16.dp, top = headerTopPadding, end = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Image(
                                 painter = painterResource(Res.drawable.apagar_logo),
@@ -109,7 +134,6 @@ fun App(
                                 modifier = Modifier
                                     .width(logoWidth)
                                     .height(logoHeight)
-                                    .weight(1f, fill = false)
                                     .clickable(
                                         interactionSource = null,
                                         indication = null,
@@ -119,17 +143,138 @@ fun App(
                                 alignment = Alignment.CenterStart
                             )
 
-                            Text(
-                                text = "Entrar",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                color = HeroCream,
-                                modifier = Modifier.clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClick = { showAuth = true }
-                                )
-                            )
+                            val activeAccount = accountStore.accounts.find {
+                                it.userId == accountStore.activeUserId
+                            }
+                            val otherAccounts = accountStore.accounts.filterNot {
+                                it.userId == accountStore.activeUserId
+                            }
+
+                            if (activeAccount == null) {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = null,
+                                            indication = null
+                                        ) { showAuth = true },
+                                    shape = CircleShape,
+                                    color = HeroCream,
+                                    border = BorderStroke(2.dp, HeroInk)
+                                ) {}
+                            } else {
+                                Box {
+                                    val initial = activeAccount.email.firstOrNull()?.uppercase() ?: "U"
+                                    Surface(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = null,
+                                                indication = null
+                                            ) { accountMenuExpanded = true },
+                                        shape = CircleShape,
+                                        color = Color(0xFF0284C7),
+                                        border = BorderStroke(2.dp, Color(0xFFBAE6FD))
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = initial,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = accountMenuExpanded,
+                                        onDismissRequest = { accountMenuExpanded = false },
+                                        containerColor = HeroCream,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.widthIn(min = 260.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                            Text(
+                                                text = "Sesión iniciada como",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HeroInk.copy(alpha = 0.65f)
+                                            )
+                                            Text(
+                                                text = activeAccount.email,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = HeroInk
+                                            )
+                                        }
+
+                                        HorizontalDivider()
+
+                                        if (otherAccounts.isNotEmpty()) {
+                                            Text(
+                                                text = "Cambiar de cuenta",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HeroInk.copy(alpha = 0.65f),
+                                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+                                            )
+                                            otherAccounts.forEach { account ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Surface(
+                                                                modifier = Modifier.size(24.dp),
+                                                                shape = CircleShape,
+                                                                color = Color(0xFFE0F2FE)
+                                                            ) {
+                                                                Box(contentAlignment = Alignment.Center) {
+                                                                    Text(
+                                                                        text = account.email.firstOrNull()?.uppercase() ?: "U",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = Color(0xFF0284C7),
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                }
+                                                            }
+                                                            Text(account.email, style = MaterialTheme.typography.bodySmall, color = HeroInk)
+                                                        }
+                                                    },
+                                                    onClick = {
+                                                        accountMenuExpanded = false
+                                                        authViewModel.switchAccount(account.userId)
+                                                    }
+                                                )
+                                            }
+                                            HorizontalDivider()
+                                        }
+
+                                        DropdownMenuItem(
+                                            text = { Text("Añadir otra cuenta", color = HeroInk) },
+                                            onClick = {
+                                                accountMenuExpanded = false
+                                                showAuth = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Cerrar sesión",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            },
+                                            onClick = {
+                                                accountMenuExpanded = false
+                                                authViewModel.signOutActiveAccount()
+                                                showAuth = true
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
