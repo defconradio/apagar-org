@@ -76,6 +76,10 @@ jobs:
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Clean stale Vercel preview output
+        working-directory: composeApp/build/dist/wasmJs/productionExecutable
+        run: rm -rf .vercel
+
       - name: Pull Vercel preview settings
         working-directory: composeApp/build/dist/wasmJs/productionExecutable
         env:
@@ -118,6 +122,10 @@ jobs:
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
 
+      - name: Clean stale Vercel production output
+        working-directory: composeApp/build/dist/wasmJs/productionExecutable
+        run: rm -rf .vercel
+
       - name: Pull Vercel production settings
         working-directory: composeApp/build/dist/wasmJs/productionExecutable
         env:
@@ -132,7 +140,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: vercel build --token="$VERCEL_TOKEN"
+        run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Deploy production
         working-directory: composeApp/build/dist/wasmJs/productionExecutable
