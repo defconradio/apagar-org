@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.apagar.shared.domain.model.CountryDebtProfile
+import org.apagar.shared.domain.model.DebtInvoice
 import org.apagar.shared.presentation.ui.theme.BabyBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
@@ -73,6 +74,8 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun IntroScreen(
     selectedCountry: CountryDebtProfile,
+    savedInvoice: DebtInvoice? = null,
+    onOpenSavedInvoice: ((DebtInvoice) -> Unit)? = null,
     onStartQuiz: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -162,7 +165,7 @@ fun IntroScreen(
                     contentScale = ContentScale.Crop
                 )
 
-                Row(
+                if (savedInvoice == null) Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(
@@ -207,10 +210,39 @@ fun IntroScreen(
                             textAlign = TextAlign.Center
                         )
                     )
+                } else {
+                    Card(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .widthIn(max = 380.dp)
+                            .fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = HeroCream),
+                        border = BorderStroke(2.dp, HeroInk)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("APAGAR.ORG • NOTIFICACIÓN FISCAL", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = StampRed, textAlign = TextAlign.Center)
+                            Text("¡Felicidades! Usted debe ${formatUsd(savedInvoice.totalPayableUsd)} USD.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = HeroInk, textAlign = TextAlign.Center)
+                            Text("La deuda externa no se paga sola. Calcule su cuota patriótica y descubra cuánto le toca aportar.", style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center)
+                            HorizontalDivider(color = HeroInk.copy(alpha = 0.35f))
+                            Text("${selectedCountry.flagEmoji} Referencia base (${selectedCountry.nameEs}): ${selectedCountry.dataSourceNoteEs} (${selectedCountry.lastUpdatedYear})", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = InkMuted, textAlign = TextAlign.Center)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroCream, contentColor = HeroInk), border = BorderStroke(1.5.dp, HeroInk)) {
+                                    Text("Recalcular", fontWeight = FontWeight.Bold)
+                                }
+                                Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) {
+                                    Text("Mi Factura", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(56.dp))
         }
     }
 }
