@@ -38,6 +38,10 @@ class InvoiceReceiptViewModel(
             return
         }
         if (savedInvoiceNumber == invoice.invoiceNumber) return
+        if (_latestInvoice.value?.invoiceId == invoice.invoiceId) {
+            _saveState.update { InvoiceSaveState.Saved }
+            return
+        }
 
         savedInvoiceNumber = invoice.invoiceNumber
         viewModelScope.launch {

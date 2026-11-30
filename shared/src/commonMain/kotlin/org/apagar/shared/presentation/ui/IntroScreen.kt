@@ -220,7 +220,7 @@ fun IntroScreen(
                         )
 
                         Text(
-                            text = "calcula tu deuda",
+                            text = "60 segundos",
                             style = TextStyle(
                                 brush = shimmerBrush,
                                 fontSize = if (isMobileBanner) {
