@@ -108,6 +108,12 @@ fun App(
 
     val uiState by viewModel.uiState.collectAsState()
     val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
+    val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsState()
+    var savedInvoiceCardDismissed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(latestInvoice?.invoiceId) {
+        savedInvoiceCardDismissed = false
+    }
 
     DisposableEffect(showAuth, uiState.step, latestInvoice) {
         val removeListener = addBrowserPopStateListener {
@@ -324,7 +330,9 @@ fun App(
                                     savedInvoice = latestInvoice,
                                     onOpenSavedInvoice = viewModel::openSavedInvoice,
                                     onStartQuiz = viewModel::startQuiz,
-                                    onDismissSavedInvoice = invoiceViewModel::clearLatestInvoice
+                                    onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
+                                    showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
+                                    isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice
                                 )
                                 is QuizScreenStep.QuestionStep -> QuizStepperScreen(
                                     uiState = uiState,
