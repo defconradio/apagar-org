@@ -96,6 +96,8 @@ fun IntroScreen(
     onOpenSavedInvoice: ((DebtInvoice) -> Unit)? = null,
     onStartQuiz: () -> Unit,
     onDismissSavedInvoice: (() -> Unit)? = null,
+    showSavedInvoiceCard: Boolean = savedInvoice != null,
+    isPrimaryActionLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "hero_cta_shimmer")
@@ -136,6 +138,14 @@ fun IntroScreen(
         val ctaBottomPadding = if (isMobileBanner) 8.dp else 20.dp
 
         val topBannerPadding = if (maxWidth >= 600.dp) 24.dp else 16.dp
+        val onPrimaryAction: () -> Unit = action@{
+            if (isPrimaryActionLoading) return@action
+            if (savedInvoice != null) {
+                onOpenSavedInvoice?.invoke(savedInvoice)
+            } else {
+                onStartQuiz()
+            }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -175,10 +185,7 @@ fun IntroScreen(
                         .clickable(
                             interactionSource = bannerInteraction,
                             indication = null,
-                            onClick = {
-                                if (savedInvoice != null) onOpenSavedInvoice?.invoke(savedInvoice)
-                                else onStartQuiz()
-                            }
+                            onClick = onPrimaryAction
                         )
                 ) {
                     Image(
@@ -203,7 +210,7 @@ fun IntroScreen(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = onStartQuiz
+                                onClick = onPrimaryAction
                             )
                             .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -237,15 +244,15 @@ fun IntroScreen(
                 }
             }
 
-            if (savedInvoice != null) {
+            if (showSavedInvoiceCard && savedInvoice != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(
                             top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
-                            start = 16.dp,
-                            end = 16.dp
+                            start = if (isMobileBanner) 4.dp else 16.dp,
+                            end = if (isMobileBanner) 4.dp else 16.dp
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -269,7 +276,7 @@ fun IntroScreen(
                         border = BorderStroke(2.dp, HeroInk)
                     ) {
                         Column(
-                            modifier = Modifier.padding(if (isMobileBanner) 16.dp else 20.dp),
+                            modifier = Modifier.padding(if (isMobileBanner) 10.dp else 20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -299,22 +306,37 @@ fun IntroScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val flagPainter = when (selectedCountry.code) {
+                                val invoiceCountry = savedInvoice.country
+                                val flagPainter = when (invoiceCountry.code) {
                                     "VE" -> painterResource(Res.drawable.ve_flag)
                                     "AR" -> painterResource(Res.drawable.ar_flag)
                                     "US" -> painterResource(Res.drawable.us_flag)
                                     "ES" -> painterResource(Res.drawable.es_flag)
+                                    "BO" -> painterResource(Res.drawable.bo_flag)
+                                    "CL" -> painterResource(Res.drawable.cl_flag)
+                                    "CO" -> painterResource(Res.drawable.co_flag)
+                                    "CR" -> painterResource(Res.drawable.cr_flag)
+                                    "DO" -> painterResource(Res.drawable.do_flag)
+                                    "EC" -> painterResource(Res.drawable.ec_flag)
+                                    "GT" -> painterResource(Res.drawable.gt_flag)
+                                    "HN" -> painterResource(Res.drawable.hn_flag)
+                                    "MX" -> painterResource(Res.drawable.mx_flag)
+                                    "NI" -> painterResource(Res.drawable.ni_flag)
+                                    "PA" -> painterResource(Res.drawable.pa_flag)
+                                    "PE" -> painterResource(Res.drawable.pe_flag)
+                                    "PY" -> painterResource(Res.drawable.py_flag)
+                                    "SV" -> painterResource(Res.drawable.sv_flag)
                                     else -> painterResource(Res.drawable.ve_flag)
                                 }
                                 Image(
                                     painter = flagPainter,
-                                    contentDescription = "${selectedCountry.code} flag",
+                                    contentDescription = "${invoiceCountry.nameEs} flag",
                                     modifier = Modifier.width(36.dp).height(24.dp).clip(RoundedCornerShape(3.dp)),
                                     contentScale = ContentScale.Crop
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Referencia base (${selectedCountry.nameEs}): ${selectedCountry.dataSourceNoteEs} (${selectedCountry.lastUpdatedYear})",
+                                    text = "Referencia base según la deuda pública del país seleccionado",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = InkMuted,

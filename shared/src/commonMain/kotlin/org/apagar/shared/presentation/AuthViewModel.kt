@@ -59,8 +59,24 @@ class AuthViewModel(
                     }
                 }
             }
-        } else if (!repository.isConfigured()) {
-            _uiState.update { AuthUiState.Error("Supabase no está configurado") }
+        } else {
+            val activeAccount = _accountStore.value.accounts.find {
+                it.userId == _accountStore.value.activeUserId
+            }
+            if (activeAccount != null) {
+                viewModelScope.launch {
+                    _uiState.update { AuthUiState.Loading }
+                    when (val result = repository.getUser(activeAccount.accessToken)) {
+                        is AuthResult.Success -> persistSignedInSession(result.session)
+                        is AuthResult.Failure -> {
+                            signOutActiveAccount()
+                            _uiState.update { AuthUiState.SignedOut }
+                        }
+                    }
+                }
+            } else if (!repository.isConfigured()) {
+                _uiState.update { AuthUiState.Error("Supabase no está configurado") }
+            }
         }
     }
 
