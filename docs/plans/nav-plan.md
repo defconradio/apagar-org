@@ -86,3 +86,16 @@ Use Compose Navigation routes as the primary destination hierarchy:
   - 60-second CTA starts quiz with no invoice or for anonymous user.
   - Disputar starts quiz.
   - Browser and native Back return to expected destination.
+
+## Logout and Disputar Behavior
+
+- Disputar must clear `latestInvoice` in the in-memory ViewModel and reset all quiz answers before starting a fresh quiz.
+- Clearing the in-memory invoice is not a database deletion. Supabase must retain the user's existing persisted invoice unless a separate delete feature is intentionally implemented.
+
+## Logout and Account Switching
+
+- Keep persisted accounts in `apagar_saved_accounts` for multi-account switching.
+- Remove the active account and clear `sb_access_token` when no fallback account remains.
+- If another account remains, switch active account and reload that account's latest invoice.
+- Never store invoice payloads in localStorage as authority; Supabase remains authoritative.
+- Clear `latestInvoice` and quiz state whenever the active account changes or signs out.

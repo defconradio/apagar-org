@@ -95,6 +95,7 @@ fun IntroScreen(
     savedInvoice: DebtInvoice? = null,
     onOpenSavedInvoice: ((DebtInvoice) -> Unit)? = null,
     onStartQuiz: () -> Unit,
+    onDisputeInvoice: (() -> Unit)? = null,
     onDismissSavedInvoice: (() -> Unit)? = null,
     showSavedInvoiceCard: Boolean = savedInvoice != null,
     isPrimaryActionLoading: Boolean = false,
@@ -344,7 +345,7 @@ fun IntroScreen(
                                 )
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                androidx.compose.material3.OutlinedButton(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HeroInk), border = BorderStroke(1.dp, HeroInk)) { Text("Disputar", fontWeight = FontWeight.Bold) }
+                                androidx.compose.material3.OutlinedButton(onClick = { onDisputeInvoice?.invoke() }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HeroInk), border = BorderStroke(1.dp, HeroInk)) { Text("Disputar", fontWeight = FontWeight.Bold) }
                                 androidx.compose.material3.Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) { Text("Pagar", fontWeight = FontWeight.Bold) }
                             }
                         }

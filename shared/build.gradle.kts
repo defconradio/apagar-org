@@ -112,3 +112,7 @@ android {
     }
 }
 
+// Configure JVM and Android Unit Tests to run across 8 cores
+tasks.withType<Test>().configureEach {
+    maxParallelForks = 6
+}

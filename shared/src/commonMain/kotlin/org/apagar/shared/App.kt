@@ -100,8 +100,14 @@ fun App(
                 showAuth = false
                 invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken())
             }
-            is AuthUiState.SignedOut -> showAuth = accountStore.activeUserId == null
-            is AuthUiState.Error -> showAuth = accountStore.activeUserId == null
+            is AuthUiState.SignedOut -> {
+                showAuth = accountStore.activeUserId == null
+                invoiceViewModel.clearLatestInvoice()
+            }
+            is AuthUiState.Error -> {
+                showAuth = accountStore.activeUserId == null
+                invoiceViewModel.clearLatestInvoice()
+            }
             is AuthUiState.Loading -> Unit
         }
     }
@@ -313,6 +319,10 @@ fun App(
                                                     },
                                                     onClick = {
                                                         accountMenuExpanded = false
+                                                        invoiceViewModel.clearLatestInvoice()
+                                                        savedInvoiceCardDismissed = false
+                                                        viewModel.resetQuiz()
+                                                        navController.popBackStack(AppDestination.Home.route, inclusive = false)
                                                         authViewModel.switchAccount(account.userId)
                                                     }
                                                 )
@@ -337,7 +347,11 @@ fun App(
                                             },
                                             onClick = {
                                                 accountMenuExpanded = false
+                                                invoiceViewModel.clearLatestInvoice()
+                                                savedInvoiceCardDismissed = false
+                                                viewModel.resetQuiz()
                                                 authViewModel.signOutActiveAccount()
+                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
                                                 showAuth = true
                                             }
                                         )
@@ -391,6 +405,17 @@ fun App(
                                             }
                                             pushBrowserHistoryState(destination)
                                         },
+                                        onDisputeInvoice = {
+                                            invoiceViewModel.clearLatestInvoice()
+                                            savedInvoiceCardDismissed = false
+                                            viewModel.resetQuiz()
+                                            viewModel.startQuiz()
+                                            val destination = AppDestination.Quiz.route
+                                            navController.navigate(destination) {
+                                                launchSingleTop = true
+                                            }
+                                            pushBrowserHistoryState(destination)
+                                        },
                                         onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
                                         showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
                                         isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice
@@ -424,8 +449,16 @@ fun App(
                                             accessToken = authViewModel.activeAccessToken(),
                                             invoiceViewModel = invoiceViewModel,
                                             onReset = {
+                                                invoiceViewModel.clearLatestInvoice()
+                                                savedInvoiceCardDismissed = false
                                                 viewModel.resetQuiz()
-                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                viewModel.startQuiz()
+                                                val destination = AppDestination.Quiz.route
+                                                navController.navigate(destination) {
+                                                    popUpTo(AppDestination.Invoice.ROUTE) { inclusive = true }
+                                                    launchSingleTop = true
+                                                }
+                                                pushBrowserHistoryState(destination)
                                             }
                                         )
                                         is QuizScreenStep.Intro -> Unit
@@ -441,8 +474,16 @@ fun App(
                                             accessToken = authViewModel.activeAccessToken(),
                                             invoiceViewModel = invoiceViewModel,
                                             onReset = {
+                                                invoiceViewModel.clearLatestInvoice()
+                                                savedInvoiceCardDismissed = false
                                                 viewModel.resetQuiz()
-                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                viewModel.startQuiz()
+                                                val destination = AppDestination.Quiz.route
+                                                navController.navigate(destination) {
+                                                    popUpTo(AppDestination.Invoice.ROUTE) { inclusive = true }
+                                                    launchSingleTop = true
+                                                }
+                                                pushBrowserHistoryState(destination)
                                             }
                                         )
                                     }

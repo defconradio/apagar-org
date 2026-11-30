@@ -157,6 +157,10 @@ class DebtQuizViewModel(
         _uiState.update {
             it.copy(
                 step = QuizScreenStep.Intro,
+                selectedCountry = initialCountry,
+                birthYear = 1995,
+                selectedChildren = ChildrenBracket.NONE,
+                selectedSector = WorkSector.PRIVATE_TECH,
                 stealthQuestion = repository.getRandomStealthQuestion(),
                 selectedStealthOption = null
             )
