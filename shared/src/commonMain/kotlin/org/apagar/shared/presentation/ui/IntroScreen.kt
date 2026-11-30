@@ -275,14 +275,14 @@ fun IntroScreen(
                         ) {
                             Text("APAGAR.ORG • NOTIFICACIÓN FISCAL", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = HeroInk, textAlign = TextAlign.Center)
                             Text(
-                                text = "¡Felicidades! Usted debe ${formatUsd(savedInvoice.totalPayableUsd)} USD.",
+                                text = "¡Felicidades! Usted ya nos debe!",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = HeroInk,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "La deuda externa no se paga sola. Calcule su cuota patriótica en menos de 60 segundos y descubra cuánto le toca aportar para sacar al país adelante.",
+                                text = "La deuda externa no se paga sola. Su cuota en menos de 60 segundos y descubra cuánto le toca aportar para sacar al país adelante.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkMuted,
                                 textAlign = TextAlign.Center
