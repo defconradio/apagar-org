@@ -13,3 +13,4 @@ actual fun saveAccountSession(account: SavedAccount): AccountStoreState = Accoun
 actual fun switchActiveAccount(userId: String): AccountStoreState = AccountStoreState()
 actual fun signOutActiveAccount(): AccountStoreState = AccountStoreState()
 actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit = {}
+actual fun pushBrowserHistoryState(route: String) = Unit
