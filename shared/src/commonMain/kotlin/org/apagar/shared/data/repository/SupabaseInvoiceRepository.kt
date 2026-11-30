@@ -10,6 +10,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.serialization.Serializable
 import org.apagar.shared.data.remote.dto.SavedInvoiceDto
 import org.apagar.shared.data.remote.dto.toCreateInvoiceDto
 import org.apagar.shared.data.remote.dto.toDomain
@@ -23,16 +24,30 @@ class SupabaseInvoiceRepository(
 ) : InvoiceRepository {
 
     override suspend fun saveInvoice(invoice: DebtInvoice, accessToken: String): Result<Unit> = runCatching {
+        val existing = client.get("${config.supabaseUrl.trimEnd('/')}/rest/v1/invoices") {
+            header("apikey", config.publishableKey)
+            header("Authorization", "Bearer $accessToken")
+            url {
+                parameters.append("select", "invoice_id")
+                parameters.append("invoice_id", "eq.${invoice.invoiceId}")
+                parameters.append("limit", "1")
+            }
+        }.body<List<ExistingInvoiceIdDto>>()
+
+        if (existing.isNotEmpty()) return@runCatching
+
         val response = client.post("${config.supabaseUrl.trimEnd('/')}/rest/v1/invoices") {
             header("apikey", config.publishableKey)
             header("Authorization", "Bearer $accessToken")
-            header("Prefer", "resolution=ignore-duplicates")
+            header("Prefer", "resolution=ignore-duplicates,return=minimal")
             contentType(ContentType.Application.Json)
             setBody(invoice.toCreateInvoiceDto())
         }
 
         if (!response.status.isSuccess()) {
             val details = response.bodyAsText()
+            val duplicateKey = details.contains("23505") || details.contains("duplicate key") || details.contains("invoices_invoice_id_key") || details.contains("invoices_invoice_number_key")
+            if (duplicateKey) return@runCatching
             error("Supabase no pudo guardar la factura (${response.status.value}): $details")
         }
     }
@@ -50,4 +65,7 @@ class SupabaseInvoiceRepository(
 
         rows.firstOrNull()?.toDomain()
     }
+
+    @Serializable
+    private data class ExistingInvoiceIdDto(val invoice_id: String)
 }

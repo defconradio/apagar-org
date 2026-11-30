@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.QuizActivity
+import org.apagar.shared.domain.service.addBrowserPopStateListener
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
@@ -107,6 +108,18 @@ fun App(
 
     val uiState by viewModel.uiState.collectAsState()
     val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
+
+    DisposableEffect(showAuth, uiState.step, latestInvoice) {
+        val removeListener = addBrowserPopStateListener {
+            when {
+                showAuth -> showAuth = false
+                uiState.step is QuizScreenStep.QuestionStep -> viewModel.previousStep()
+                uiState.step is QuizScreenStep.Result -> viewModel.resetQuiz()
+                latestInvoice != null -> invoiceViewModel.clearLatestInvoice()
+            }
+        }
+        onDispose(removeListener)
+    }
 
     AppTheme {
         Scaffold(
@@ -310,7 +323,8 @@ fun App(
                                     selectedCountry = uiState.selectedCountry,
                                     savedInvoice = latestInvoice,
                                     onOpenSavedInvoice = viewModel::openSavedInvoice,
-                                    onStartQuiz = viewModel::startQuiz
+                                    onStartQuiz = viewModel::startQuiz,
+                                    onDismissSavedInvoice = invoiceViewModel::clearLatestInvoice
                                 )
                                 is QuizScreenStep.QuestionStep -> QuizStepperScreen(
                                     uiState = uiState,

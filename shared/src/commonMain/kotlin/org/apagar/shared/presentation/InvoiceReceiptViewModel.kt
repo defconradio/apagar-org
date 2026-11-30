@@ -38,6 +38,10 @@ class InvoiceReceiptViewModel(
             return
         }
         if (savedInvoiceNumber == invoice.invoiceNumber) return
+        if (_latestInvoice.value?.invoiceId == invoice.invoiceId) {
+            _saveState.update { InvoiceSaveState.Saved }
+            return
+        }
 
         savedInvoiceNumber = invoice.invoiceNumber
         viewModelScope.launch {
@@ -67,6 +71,10 @@ class InvoiceReceiptViewModel(
                 .onSuccess { invoice -> _latestInvoice.update { invoice } }
                 .onFailure { _latestInvoice.update { null } }
         }
+    }
+
+    fun clearLatestInvoice() {
+        _latestInvoice.update { null }
     }
 
     fun clear() {

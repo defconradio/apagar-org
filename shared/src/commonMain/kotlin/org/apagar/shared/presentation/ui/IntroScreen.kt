@@ -68,6 +68,24 @@ import org.apagar.shared.presentation.ui.theme.StampRed
 import org.apagar.shared.resources.Res
 import org.apagar.shared.resources.hero
 import org.apagar.shared.resources.space_grotesk
+import org.apagar.shared.resources.bo_flag
+import org.apagar.shared.resources.cl_flag
+import org.apagar.shared.resources.co_flag
+import org.apagar.shared.resources.cr_flag
+import org.apagar.shared.resources.do_flag
+import org.apagar.shared.resources.ec_flag
+import org.apagar.shared.resources.gt_flag
+import org.apagar.shared.resources.hn_flag
+import org.apagar.shared.resources.mx_flag
+import org.apagar.shared.resources.ni_flag
+import org.apagar.shared.resources.pa_flag
+import org.apagar.shared.resources.pe_flag
+import org.apagar.shared.resources.py_flag
+import org.apagar.shared.resources.sv_flag
+import org.apagar.shared.resources.ve_flag
+import org.apagar.shared.resources.ar_flag
+import org.apagar.shared.resources.us_flag
+import org.apagar.shared.resources.es_flag
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 
@@ -77,6 +95,7 @@ fun IntroScreen(
     savedInvoice: DebtInvoice? = null,
     onOpenSavedInvoice: ((DebtInvoice) -> Unit)? = null,
     onStartQuiz: () -> Unit,
+    onDismissSavedInvoice: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "hero_cta_shimmer")
@@ -201,7 +220,7 @@ fun IntroScreen(
                         )
 
                         Text(
-                            text = "calcula tu deuda",
+                            text = "60 segundos",
                             style = TextStyle(
                                 brush = shimmerBrush,
                                 fontSize = if (isMobileBanner) {
@@ -227,29 +246,84 @@ fun IntroScreen(
                             top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
                             start = 16.dp,
                             end = 16.dp
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onDismissSavedInvoice?.invoke() }
                         ),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Card(
-                        modifier = Modifier.widthIn(max = if (isMobileBanner) 380.dp else 456.dp).fillMaxWidth(),
+                        modifier = Modifier
+                            .widthIn(max = 540.dp)
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
+                            ),
                         shape = RoundedCornerShape(16.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                         colors = CardDefaults.cardColors(containerColor = HeroCream),
                         border = BorderStroke(2.dp, HeroInk)
                     ) {
                         Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(if (isMobileBanner) 16.dp else 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("APAGAR.ORG • NOTIFICACIÓN FISCAL", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = StampRed, textAlign = TextAlign.Center)
-                            Text("¡Felicidades! Usted debe ${formatUsd(savedInvoice.totalPayableUsd)} USD.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = HeroInk, textAlign = TextAlign.Center)
-                            Text("La deuda externa no se paga sola. Calcule su cuota patriótica y descubra cuánto le toca aportar.", style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center)
+                            Text("APAGAR.ORG • NOTIFICACIÓN FISCAL", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = HeroInk, textAlign = TextAlign.Center)
+                            Text(
+                                text = "¡Felicidades! Usted ya nos debe!",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = HeroInk,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "La deuda externa no se paga sola. Su cuota en menos de 60 segundos y descubra cuánto le toca aportar para sacar al país adelante.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted,
+                                textAlign = TextAlign.Center
+                            )
+                            Text("N.º ${savedInvoice.invoiceNumber}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = InkMuted, textAlign = TextAlign.Center)
                             HorizontalDivider(color = HeroInk.copy(alpha = 0.35f))
-                            Text("${selectedCountry.flagEmoji} Referencia base (${selectedCountry.nameEs}): ${selectedCountry.dataSourceNoteEs} (${selectedCountry.lastUpdatedYear})", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = InkMuted, textAlign = TextAlign.Center)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text("TOTAL A PAGAR", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = HeroInk, textAlign = TextAlign.Left)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("${formatUsd(savedInvoice.totalPayableUsd)} USD", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = StampRed, textAlign = TextAlign.Right, softWrap = false)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val flagPainter = when (selectedCountry.code) {
+                                    "VE" -> painterResource(Res.drawable.ve_flag)
+                                    "AR" -> painterResource(Res.drawable.ar_flag)
+                                    "US" -> painterResource(Res.drawable.us_flag)
+                                    "ES" -> painterResource(Res.drawable.es_flag)
+                                    else -> painterResource(Res.drawable.ve_flag)
+                                }
+                                Image(
+                                    painter = flagPainter,
+                                    contentDescription = "${selectedCountry.code} flag",
+                                    modifier = Modifier.width(36.dp).height(24.dp).clip(RoundedCornerShape(3.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Referencia base (${selectedCountry.nameEs}): ${selectedCountry.dataSourceNoteEs} (${selectedCountry.lastUpdatedYear})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = InkMuted,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroCream, contentColor = HeroInk), border = BorderStroke(1.5.dp, HeroInk)) { Text("Recalcular", fontWeight = FontWeight.Bold) }
-                                Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) { Text("Mi Factura", fontWeight = FontWeight.Bold) }
+                                androidx.compose.material3.OutlinedButton(onClick = onStartQuiz, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HeroInk), border = BorderStroke(1.dp, HeroInk)) { Text("Disputar", fontWeight = FontWeight.Bold) }
+                                androidx.compose.material3.Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) { Text("Pagar", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
