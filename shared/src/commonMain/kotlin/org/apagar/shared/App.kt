@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.domain.service.addBrowserPopStateListener
+import org.apagar.shared.domain.service.pushBrowserHistoryState
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
@@ -54,6 +55,12 @@ import org.apagar.shared.resources.space_grotesk
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import org.koin.mp.KoinPlatform
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.navigation.NavType
+import org.apagar.shared.presentation.navigation.AppDestination
 
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +92,7 @@ fun App(
     val hasPersistedAccount = accountStore.activeUserId != null
     var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
+    val navController = rememberNavController()
 
     LaunchedEffect(authState) {
         when (authState) {
@@ -115,13 +123,44 @@ fun App(
         savedInvoiceCardDismissed = false
     }
 
-    DisposableEffect(showAuth, uiState.step, latestInvoice) {
+    LaunchedEffect(uiState.step) {
+        val step = uiState.step
+        if (step is QuizScreenStep.Result &&
+            navController.currentDestination?.route == AppDestination.Quiz.route
+        ) {
+            val destination = AppDestination.Invoice(step.invoice.invoiceId).route
+            navController.navigate(destination) {
+                popUpTo(AppDestination.Quiz.route) { inclusive = true }
+                launchSingleTop = true
+            }
+            pushBrowserHistoryState(destination)
+        }
+    }
+
+    DisposableEffect(showAuth, uiState.step, navController) {
         val removeListener = addBrowserPopStateListener {
             when {
                 showAuth -> showAuth = false
-                uiState.step is QuizScreenStep.QuestionStep -> viewModel.previousStep()
-                uiState.step is QuizScreenStep.Result -> viewModel.resetQuiz()
-                latestInvoice != null -> invoiceViewModel.clearLatestInvoice()
+                navController.currentDestination?.route == AppDestination.Invoice.ROUTE -> {
+                    viewModel.resetQuiz()
+                    navController.popBackStack()
+                }
+                navController.currentDestination?.route == AppDestination.Quiz.route -> {
+                    val currentStep = uiState.step
+                    if (currentStep is QuizScreenStep.QuestionStep) {
+                        if (currentStep.stepIndex > 0) viewModel.previousStep()
+                        else {
+                            viewModel.resetQuiz()
+                            navController.popBackStack()
+                        }
+                    } else if (currentStep is QuizScreenStep.Calculating) {
+                        Unit
+                    } else {
+                        viewModel.resetQuiz()
+                        navController.popBackStack()
+                    }
+                }
+                else -> navController.popBackStack()
             }
         }
         onDispose(removeListener)
@@ -164,7 +203,10 @@ fun App(
                                     .clickable(
                                         interactionSource = null,
                                         indication = null,
-                                        onClick = viewModel::resetQuiz
+                                        onClick = {
+                                            viewModel.resetQuiz()
+                                            navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                        }
                                     ),
                                 contentScale = ContentScale.Fit,
                                 alignment = Alignment.CenterStart
@@ -324,36 +366,87 @@ fun App(
                                 .fillMaxSize()
                                 .padding(horizontal = horizontalPadding)
                         ) {
-                            when (val step = uiState.step) {
-                                is QuizScreenStep.Intro -> IntroScreen(
-                                    selectedCountry = uiState.selectedCountry,
-                                    savedInvoice = latestInvoice,
-                                    onOpenSavedInvoice = viewModel::openSavedInvoice,
-                                    onStartQuiz = viewModel::startQuiz,
-                                    onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
-                                    showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
-                                    isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice
-                                )
-                                is QuizScreenStep.QuestionStep -> QuizStepperScreen(
-                                    uiState = uiState,
-                                    stepIndex = step.stepIndex,
-                                    onSelectCountry = viewModel::selectCountry,
-                                    onUpdateBirthYear = viewModel::updateBirthYear,
-                                    onSelectChildren = viewModel::selectChildren,
-                                    onSelectSector = viewModel::selectSector,
-                                    onSelectStealthOption = viewModel::selectStealthOption,
-                                    onNext = viewModel::nextStep,
-                                    onBack = viewModel::previousStep
-                                )
-                                is QuizScreenStep.Calculating -> CalculatingScreen(
-                                    statusMessageEs = step.statusMessageEs
-                                )
-                                is QuizScreenStep.Result -> InvoiceReceiptScreen(
-                                    invoice = step.invoice,
-                                    accessToken = authViewModel.activeAccessToken(),
-                                    invoiceViewModel = invoiceViewModel,
-                                    onReset = viewModel::resetQuiz
-                                )
+                            NavHost(
+                                navController = navController,
+                                startDestination = AppDestination.Home.route,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                composable(AppDestination.Home.route) {
+                                    IntroScreen(
+                                        selectedCountry = uiState.selectedCountry,
+                                        savedInvoice = latestInvoice,
+                                        onOpenSavedInvoice = { invoice ->
+                                            viewModel.openSavedInvoice(invoice)
+                                            val destination = AppDestination.Invoice(invoice.invoiceId).route
+                                            navController.navigate(destination) {
+                                                launchSingleTop = true
+                                            }
+                                            pushBrowserHistoryState(destination)
+                                        },
+                                        onStartQuiz = {
+                                            viewModel.startQuiz()
+                                            val destination = AppDestination.Quiz.route
+                                            navController.navigate(destination) {
+                                                launchSingleTop = true
+                                            }
+                                            pushBrowserHistoryState(destination)
+                                        },
+                                        onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
+                                        showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
+                                        isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice
+                                    )
+                                }
+
+                                composable(AppDestination.Quiz.route) {
+                                    when (val step = uiState.step) {
+                                        is QuizScreenStep.QuestionStep -> QuizStepperScreen(
+                                            uiState = uiState,
+                                            stepIndex = step.stepIndex,
+                                            onSelectCountry = viewModel::selectCountry,
+                                            onUpdateBirthYear = viewModel::updateBirthYear,
+                                            onSelectChildren = viewModel::selectChildren,
+                                            onSelectSector = viewModel::selectSector,
+                                            onSelectStealthOption = viewModel::selectStealthOption,
+                                            onNext = viewModel::nextStep,
+                                            onBack = {
+                                                if (step.stepIndex > 0) viewModel.previousStep()
+                                                else {
+                                                    viewModel.resetQuiz()
+                                                    navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                }
+                                            }
+                                        )
+                                        is QuizScreenStep.Calculating -> CalculatingScreen(
+                                            statusMessageEs = step.statusMessageEs
+                                        )
+                                        is QuizScreenStep.Result -> InvoiceReceiptScreen(
+                                            invoice = step.invoice,
+                                            accessToken = authViewModel.activeAccessToken(),
+                                            invoiceViewModel = invoiceViewModel,
+                                            onReset = {
+                                                viewModel.resetQuiz()
+                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                            }
+                                        )
+                                        is QuizScreenStep.Intro -> Unit
+                                    }
+                                }
+
+                                composable(AppDestination.Invoice.ROUTE) {
+                                    val invoice = (uiState.step as? QuizScreenStep.Result)?.invoice
+                                        ?: latestInvoice
+                                    if (invoice != null) {
+                                        InvoiceReceiptScreen(
+                                            invoice = invoice,
+                                            accessToken = authViewModel.activeAccessToken(),
+                                            invoiceViewModel = invoiceViewModel,
+                                            onReset = {
+                                                viewModel.resetQuiz()
+                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

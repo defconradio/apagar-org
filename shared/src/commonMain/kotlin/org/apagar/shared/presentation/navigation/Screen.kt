@@ -17,3 +17,23 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
         val bottomBarItems: List<Screen> = listOf(Home, Trade, Profile, Settings)
     }
 }
+
+sealed interface AppDestination {
+    val route: String
+
+    data object Home : AppDestination {
+        override val route: String = "home"
+    }
+
+    data object Quiz : AppDestination {
+        override val route: String = "quiz"
+    }
+
+    data class Invoice(val invoiceId: String) : AppDestination {
+        override val route: String = "invoice/$invoiceId"
+
+        companion object {
+            const val ROUTE = "invoice/{invoiceId}"
+        }
+    }
+}

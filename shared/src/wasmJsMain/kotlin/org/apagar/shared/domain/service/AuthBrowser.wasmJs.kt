@@ -87,3 +87,7 @@ actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit {
     window.addEventListener("popstate", listener)
     return { window.removeEventListener("popstate", listener) }
 }
+
+actual fun pushBrowserHistoryState(route: String) {
+    window.history.pushState(null, "", "#$route")
+}
