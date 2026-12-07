@@ -34,7 +34,8 @@ runs:
     - name: Run quality gate
       id: evaluate
       shell: bash
-      env:        APAGAR_LINT: ${{ inputs.apagar_lint }}
+      env:
+        APAGAR_LINT: ${{ inputs.apagar_lint }}
         APAGAR_SCAN: ${{ inputs.apagar_scan }}
         APAGAR_FAIL_ON_ERROR: ${{ inputs.apagar_fail_on_error }}
         APAGAR_REPORT_NAME: ${{ inputs.apagar_report_name }}
