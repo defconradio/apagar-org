@@ -63,6 +63,11 @@ jobs:
 
   quality-gate:
     name: quality-gate
+    # A called reusable workflow cannot exceed the caller's token permissions, so grant
+    # pull-requests: write here for the PR-comment signal (otherwise it is capped and no-ops).
+    permissions:
+      contents: read
+      pull-requests: write
     uses: ./.github/workflows/quality-gate.yml
     with:
       # GH-600 Domain 4 lint signal: detekt (default rules + a baseline of pre-existing findings,
