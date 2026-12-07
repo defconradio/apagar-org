@@ -44,7 +44,30 @@ jobs:
       - name: Run Tests (JVM & Android)
         run: ./gradlew :shared:jvmTest :shared:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g" -Dkotlin.daemon.jvmargs="-Xmx2g"
 
+      - name: Upload test evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            shared/build/reports/tests
+            shared/build/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+
       - name: Run Tests (Wasm)
         run: |
           export CHROME_BIN=$(which google-chrome || which chromium-browser || which chromium)
           ./gradlew :shared:wasmJsBrowserTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g" -Dkotlin.daemon.jvmargs="-Xmx2g"
+
+  quality-gate:
+    name: quality-gate
+    uses: ./.github/workflows/quality-gate.yml
+    with:
+      # The gate is tool-agnostic; today it runs the compile warnings/lint surface we have.
+      # Add `./gradlew detekt` / `./gradlew ktlintCheck` here once those plugins are adopted.
+      apagar_lint: ./gradlew :shared:compileKotlinJvm --no-daemon --max-workers=2
+      apagar_fail_on_error: false
+      apagar_setup_java: true
+

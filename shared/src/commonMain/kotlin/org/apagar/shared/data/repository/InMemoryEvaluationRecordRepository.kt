@@ -1,0 +1,22 @@
+package org.apagar.shared.data.repository
+
+import org.apagar.shared.domain.model.EvaluationRecord
+import org.apagar.shared.domain.repository.EvaluationRecordRepository
+
+/**
+ * In-memory [EvaluationRecordRepository] used for single-process evaluation and tests.
+ *
+ * Durable evidence for humans and other agents belongs in GitHub artifacts (uploads, PR comments,
+ * job summaries) — this keeps only the latest snapshot per key so a workflow step can compare the
+ * current run against the previous one.
+ */
+class InMemoryEvaluationRecordRepository : EvaluationRecordRepository {
+
+    private val records = mutableMapOf<String, EvaluationRecord>()
+
+    override suspend fun save(record: EvaluationRecord) {
+        records[record.key] = record
+    }
+
+    override suspend fun latest(key: String): EvaluationRecord? = records[key]
+}
