@@ -45,6 +45,21 @@ Signals are the proof sources. In code they are `EvaluationSignal`:
 Each observed signal becomes an `EvaluationEvidence(signal, passed, detail)`. A run is healthy only
 when every evidence entry passed and no symptoms were diagnosed (`EvaluationReport.isHealthy`).
 
+### Signal coverage in this repository
+
+| Signal | Mechanism here |
+|---|---|
+| `TESTS` | `ci.yml` test job + `test-reports` artifact |
+| `LINT_TYPECHECK` | detekt (default rules + baseline) via the quality gate |
+| `CODE_SCANNING` | `codeql.yml` → Security tab (sarif) |
+| `SECRET_SCANNING` | GitGuardian + GitHub native secret scanning |
+| `DEPENDENCY_REVIEW` | `dependabot.yml` |
+| `WORKFLOW_LOGS` | GitHub Actions built-in |
+| `WORKFLOW_ARTIFACTS` | `evaluate` action + test / wasm / durable-state artifacts |
+| `SESSION_LOGS` | Domain 3 (`session-state-recovery` skill, `~/.copilot` logs) |
+| `PR_REVIEW` | PR template evidence checklist + gate report posted as a PR comment |
+| `AUDIT_LOGS` | referenced (e.g. `artifact.destroy`); enforcement belongs to Domain 6 |
+
 ---
 
 ## 3. Root Cause Table
@@ -104,6 +119,22 @@ Artifacts are the durable form of an evaluation. The reusable gate writes
 `retention-days` bounds cost. `if-no-files-found: error` makes a missing report a failure — an
 absent evaluation must never be read as a pass. Manual artifact deletion is logged as
 `artifact.destroy` in the audit log, filterable by `actor`, `repo`, and `created_at`.
+
+### Posting evidence to the PR
+
+Set `apagar_comment: true` to post the report where review happens (the `PR_REVIEW` signal). It uses
+plain `gh pr comment` — no third-party action — and requires `pull-requests: write` on the workflow.
+It is a no-op outside `pull_request` events and never fails the job if commenting is unavailable.
+
+### Promoting the gate to a required check
+
+The evaluation gate becomes merge-governing by adding its job context to the branch ruleset:
+
+```json
+{ "context": "quality-gate / quality-gate" }
+```
+
+Add it to `required_status_checks` in `docs/ruleset.json` **after** the gate is green in CI.
 
 ---
 

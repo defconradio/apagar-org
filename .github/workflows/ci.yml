@@ -71,4 +71,6 @@ jobs:
       # The gate enforces: any finding not in the baseline fails the job.
       apagar_fail_on_error: true
       apagar_setup_java: true
+      # Surface the evidence report on the PR (Domain 4 PR-comment signal).
+      apagar_comment: true
 

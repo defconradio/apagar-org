@@ -22,6 +22,10 @@ inputs:
     description: Name of the uploaded evidence artifact.
     required: false
     default: evaluation-report
+  apagar_comment:
+    description: Post the report as a PR comment ("true" or "false"). No effect outside pull_request events.
+    required: false
+    default: "false"
 
 outputs:
   apagar_status:
@@ -39,6 +43,8 @@ runs:
         APAGAR_SCAN: ${{ inputs.apagar_scan }}
         APAGAR_FAIL_ON_ERROR: ${{ inputs.apagar_fail_on_error }}
         APAGAR_REPORT_NAME: ${{ inputs.apagar_report_name }}
+        APAGAR_COMMENT: ${{ inputs.apagar_comment }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -uo pipefail
         mkdir -p evaluation
@@ -100,6 +106,19 @@ runs:
 
         echo "apagar_status=$status" >> "$GITHUB_OUTPUT"
         cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+        # Domain 4 PR-comment signal: surface the evidence where review happens. Uses plain `gh`
+        # (no third-party action) and never fails the job if commenting is unavailable.
+        if [ "$APAGAR_COMMENT" = "true" ] && [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${GH_TOKEN:-}" ]; then
+          {
+            echo "### Domain 4 quality gate — $status"
+            echo
+            cat "$report"
+          } > evaluation/pr-comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" --body-file evaluation/pr-comment.md \
+            || echo "::warning::Could not post the evaluation comment (non-fatal)."
+        fi
 
         if [ "$APAGAR_FAIL_ON_ERROR" = "true" ] && [ "$status" = "failed" ]; then
           exit 1

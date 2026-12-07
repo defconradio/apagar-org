@@ -42,9 +42,16 @@ on:
         required: false
         type: boolean
         default: false
+      apagar_comment:
+        description: Post the evidence report as a PR comment (pull_request events only).
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  # Only needed when apagar_comment is true; required for `gh pr comment`.
+  pull-requests: write
 
 jobs:
   evaluate:
@@ -78,3 +85,4 @@ jobs:
           apagar_lint: ${{ inputs.apagar_lint }}
           apagar_scan: ${{ inputs.apagar_scan }}
           apagar_fail_on_error: ${{ inputs.apagar_fail_on_error }}
+          apagar_comment: ${{ inputs.apagar_comment }}
