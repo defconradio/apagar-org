@@ -1,4 +1,4 @@
-# Agent Plan: KMP-scaffold Domain 2 Agent Tools, Skills, and Cloud Environment Setup
+# Agent Plan: GH-600 Domain 2 Agent Tools, Skills, and Cloud Environment Setup
 
 ## Goal
 Implement GitHub-native custom agent profiles, cloud-agent setup workflow, reusable skills, and MCP configuration for the Kotlin Multiplatform (KMP) scaffold following the GH-600 Domain 2 specification.

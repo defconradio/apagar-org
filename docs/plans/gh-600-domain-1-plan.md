@@ -1,4 +1,4 @@
-# Agent Plan: KMP-scaffold Domain 1 Agent Architecture & SDLC Setup
+# Agent Plan: GH-600 Domain 1 Agent Architecture & SDLC Setup
 
 ## Goal
 Establish GitHub-native Agent Architecture and SDLC processes for the Kotlin Multiplatform (KMP) scaffold following the GH-600 Domain 1 standard.
@@ -20,7 +20,7 @@ Establish GitHub-native Agent Architecture and SDLC processes for the Kotlin Mul
 4. **CI Workflow Gating & Concurrency:**
    - Update `.github/workflows/ci.yml` with least-privilege permissions (`contents: read`) and branch concurrency (`cancel-in-progress: true`).
 5. **Branch Ruleset Policy:**
-   - Create `docs/protect-master-ruleset.json` enforcing required PR approval, last push approval, non-fast-forward, deletion protection, and required status check matching CI.
+   - Create `docs/ruleset.json` enforcing required PR approval, last push approval, non-fast-forward, deletion protection, and required status check matching CI.
 6. **Architecture & Setup Documentation:**
    - Author `docs/GH-600-Domain-1-SDLC-Guide.md` as the durable, tracked reference: SDLC
      pattern, standard file layout, ruleset schema and the step-by-step GitHub setup.

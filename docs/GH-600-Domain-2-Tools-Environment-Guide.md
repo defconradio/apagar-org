@@ -448,7 +448,7 @@ apagar-org/
     ├── GH-600-Domain-1-SDLC-Guide.md            # Domain 1 reference guide
     ├── GH-600-Domain-2-Tools-Environment-Guide.md  # This guide
     ├── GH-600-Domain-3-Memory-State-Guide.md    # Domain 3 reference guide
-    └── plans/kmp-scaffold-domain2-plan.md       # Durable Domain 2 plan artifact
+    └── plans/gh-600-domain-2-plan.md       # Durable Domain 2 plan artifact
 ```
 
 ---
