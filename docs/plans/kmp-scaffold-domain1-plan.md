@@ -21,9 +21,9 @@ Establish GitHub-native Agent Architecture and SDLC processes for the Kotlin Mul
    - Update `.github/workflows/ci.yml` with least-privilege permissions (`contents: read`) and branch concurrency (`cancel-in-progress: true`).
 5. **Branch Ruleset Policy:**
    - Create `docs/protect-master-ruleset.json` enforcing required PR approval, last push approval, non-fast-forward, deletion protection, and required status check matching CI.
-6. **Architecture Map & Setup Automation:**
-   - Create `SDLC.scp` mapping out the agent-aware architecture and SDLC workflow.
-   - Create `domain1_scaffold_kmp_steps.scp` providing instructions to configure the remote and apply the ruleset on GitHub.
+6. **Architecture & Setup Documentation:**
+   - Author `docs/GH-600-Domain-1-SDLC-Guide.md` as the durable, tracked reference: SDLC
+     pattern, standard file layout, ruleset schema and the step-by-step GitHub setup.
 
 ## Validation Criteria
 - `./gradlew :shared:assemble :shared:jvmTest` succeeds locally.

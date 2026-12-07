@@ -3,8 +3,10 @@
 > **Target Profile:** `defconradio`  
 > **Standard:** GH-600: Developing in Agentic AI Systems — Domain 1 (Prepare Agent Architecture and SDLC Processes)  
 > **Applicable Repositories:**  
-> - `defconradio/bip-frost-dkg` (Python 3.12 Normative Cryptographic Reference)
+> - `defconradio/apagar-org` (this repo — Kotlin Multiplatform Clean Architecture / MVVM)
 > - `defconradio/KMP-scaffold` (Kotlin Multiplatform Clean Architecture / MVVM)
+> - `defconradio/bip-frost-dkg` (Python 3.12 Normative Cryptographic Reference)
+> **Reference:** [GH-600 Public Study Guide §2](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74#2-domain-1-prepare-agent-architecture-and-sdlc-processes)
 
 ---
 
@@ -93,9 +95,9 @@ When bootstrapping Domain 1 in any repository, establish this uniform layout:
 ├── docs/
 │   ├── plans/
 │   │   └── <task>-plan.md                      # Durable reviewable intent before edits
+│   ├── GH-600-Domain-<n>-<topic>-Guide.md      # Per-domain reference guide
 │   └── protect-master-ruleset.json             # Branch ruleset policy schema
-├── SDLC.scp                                    # Architecture & SDLC map
-└── README.md                                   # Project documentation
+└── README.md                                   # Project documentation (domain status table)
 ```
 
 ---
@@ -124,6 +126,20 @@ When bootstrapping Domain 1 in any repository, establish this uniform layout:
   - Applies to `{shared/**,composeApp/**}`.
   - Enforces pure Kotlin domain use-cases and immutable `StateFlow<UiState>` in ViewModels.
 * **Status Check Gate:** `build`.
+
+### C. This repository (`apagar-org`) — same pattern, both gates
+
+* **Repository Instructions (`.github/copilot-instructions.md`):**
+  - Clean Architecture + MVVM rules, secret/keystore/`local.properties` protection,
+    domain purity for `shared/**`.
+* **Path Instructions:** `kmp-architecture.instructions.md` (Domain 1 era) plus
+  `state-persistence.instructions.md` (Domain 3 era) — each scoped with `applyTo`.
+* **PR template:** `.github/pull_request_template.md` requires Risk Notes and
+  Validation Evidence on every PR.
+* **CI:** `.github/workflows/ci.yml` uses least-privilege `contents: read` and
+  `concurrency: cancel-in-progress: true`.
+* **Status Check Gates:** `build` (JVM/Android) and `build-and-test-wasm` (web target) —
+  both enforced by `docs/protect-master-ruleset.json`.
 
 ---
 
@@ -168,6 +184,9 @@ Deploy this ruleset to GitHub to enforce Domain 1 branch protection:
         "required_status_checks": [
           {
             "context": "build"
+          },
+          {
+            "context": "build-and-test-wasm"
           }
         ]
       }
@@ -209,5 +228,6 @@ Copy and paste the `.github/pull_request_template.md` content into the PR descri
    - Restrict deletions
    - Block force pushes
    - Require a pull request before merging (1 review, dismiss stale approvals, require last push approval)
-   - Require status checks to pass (`build` or `validate-chilldkg`)
+   - Require status checks to pass (`build` and `build-and-test-wasm` here;
+     `validate-chilldkg` if applying this to `bip-frost-dkg`)
 6. Save changes.

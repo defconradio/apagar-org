@@ -17,7 +17,7 @@ data sources, the command line, and ephemeral cloud environments. Four principle
 |---|---|
 | Least-privilege specialization | Split agent roles into narrow profiles instead of one all-powerful agent. |
 | Environment determinism | Cloud agents run in ephemeral Linux VMs with no cache; toolchains must be warmed. |
-| Durable skills & prompts | Recurring diagnostics and scaffolding become versioned, reviewable repo assets. |
+| Durable skills | Recurring diagnostics and scaffolding become versioned, reviewable repo assets. |
 | Secure MCP | Connect external systems with least-privilege tool exposure and `COPILOT_MCP_` hygiene. |
 
 ---
@@ -31,9 +31,8 @@ Know these paths cold — most Domain 2 questions resolve to "which file holds t
 | `.github/copilot-instructions.md` | Repository-wide instructions |
 | `.github/instructions/*.instructions.md` | Path-specific instructions (`applyTo` glob) |
 | `AGENTS.md` | Agent-oriented instructions; the nearest file can take precedence |
-| `.github/prompts/*.prompt.md` | Reusable prompt templates |
 | `.github/agents/*.md` or `.github/agents/*.agent.md` | Custom agent profiles |
-| `.github/skills/<skill-name>/SKILL.md` | Agent skills |
+| `.github/skills/<skill-name>/SKILL.md` | Agent skills (auto-loaded, cross-surface; prompt files still exist but are IDE-only) |
 | `.github/hooks/*.json` | CLI / cloud-agent hooks |
 | `.github/workflows/copilot-setup-steps.yml` | Cloud-agent environment setup |
 | `.mcp.json`, `.github/mcp.json`, `.vscode/mcp.json` | MCP config, depending on surface |
@@ -151,7 +150,7 @@ Both profiles below are the ones shipped on the
 [Domain 2 branch](https://github.com/defconradio/apagar-org/tree/feat/domain-2-agent-tools-and-environment)
 (and merged to `master` via PR #2).
 
-**A. Read-only architecture reviewer — [`.github/agents/kmp-reviewer.agent.md`](../../.github/agents/kmp-reviewer.agent.md)**
+**A. Read-only architecture reviewer — [`.github/agents/kmp-reviewer.agent.md`](../.github/agents/kmp-reviewer.agent.md)**
 
 ```markdown
 ---
@@ -166,7 +165,7 @@ Verify that `domain/` remains pure Kotlin with zero Android, Ktor, or Compose im
 Do not edit files or execute shell commands. Report findings by file path and line number.
 ```
 
-**B. Scoped KMP implementer — [`.github/agents/kmp-implementer.agent.md`](../../.github/agents/kmp-implementer.agent.md)**
+**B. Scoped KMP implementer — [`.github/agents/kmp-implementer.agent.md`](../.github/agents/kmp-implementer.agent.md)**
 
 ```markdown
 ---
@@ -241,7 +240,7 @@ mcp-servers:
 Use Jira only for issue context. Never print secrets.
 ```
 
-### Project MCP JSON — [`.github/mcp.json`](../../.github/mcp.json)
+### Project MCP JSON — [`.github/mcp.json`](../.github/mcp.json)
 
 ```json
 {
@@ -354,7 +353,7 @@ jobs:
 
 ## 8. Cloud-Agent Environment Setup
 
-File: [`.github/workflows/copilot-setup-steps.yml`](../../.github/workflows/copilot-setup-steps.yml)
+File: [`.github/workflows/copilot-setup-steps.yml`](../.github/workflows/copilot-setup-steps.yml)
 
 ```yaml
 name: Copilot Setup Steps
@@ -395,9 +394,9 @@ Remember:
 
 ---
 
-## 9. Skills & Reusable Prompts
+## 9. Reusable Skills
 
-**A. Diagnostic skill — [`.github/skills/kmp-gradle-debugging/SKILL.md`](../../.github/skills/kmp-gradle-debugging/SKILL.md)**
+**A. Diagnostic skill — [`.github/skills/kmp-gradle-debugging/SKILL.md`](../.github/skills/kmp-gradle-debugging/SKILL.md)**
 
 ```markdown
 ---
@@ -409,7 +408,7 @@ description: Diagnoses Kotlin Multiplatform compilation, dependency, and expect/
 3. Verify every `expect` declaration in `commonMain` has matching `actual` implementations in `androidMain`, `jvmMain`, and `wasmJsMain`.
 ```
 
-**B. Use-case prompt — [`.github/prompts/new-usecase.prompt.md`](../../.github/prompts/new-usecase.prompt.md)**
+**B. Use-case skill — [`.github/skills/new-usecase/SKILL.md`](../.github/skills/new-usecase/SKILL.md)**
 
 ```markdown
 ---
@@ -438,9 +437,8 @@ apagar-org/
 │   │   ├── ci.yml                               # Concurrency-controlled CI gate [Domain 1]
 │   │   └── copilot-setup-steps.yml              # Cloud-agent environment setup [Domain 2]
 │   ├── skills/
-│   │   └── kmp-gradle-debugging/SKILL.md        # Reusable diagnostic skill [Domain 2]
-│   ├── prompts/
-│   │   └── new-usecase.prompt.md                # Reusable use-case prompt [Domain 2]
+│   │   ├── kmp-gradle-debugging/SKILL.md        # Reusable diagnostic skill [Domain 2]
+│   │   └── new-usecase/SKILL.md                 # Use-case scaffolding skill [Domain 2]
 │   ├── mcp.json                                 # Project MCP configuration [Domain 2]
 │   ├── copilot-instructions.md                  # Repo-wide guardrails [Domain 1]
 │   └── pull_request_template.md                 # PR gate template [Domain 1]
@@ -497,6 +495,6 @@ git commit -m "chore: scaffold GH-600 domain 2 agent tools, skills, and cloud en
 git push -u origin feat/domain-2-agent-tools-and-environment
 ```
 
-Open a PR against `master` using [`.github/pull_request_template.md`](../../.github/pull_request_template.md),
+Open a PR against `master` using [`.github/pull_request_template.md`](../.github/pull_request_template.md),
 then fill in Risk Notes and Validation Evidence. Reference the implementation branch:
 [`feat/domain-2-agent-tools-and-environment`](https://github.com/defconradio/apagar-org/tree/feat/domain-2-agent-tools-and-environment).
