@@ -37,6 +37,9 @@
           },
           {
             "context": "build-and-test-wasm"
+          },
+          {
+            "context": "quality-gate / quality-gate"
           }
         ]
       }

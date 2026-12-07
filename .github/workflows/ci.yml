@@ -44,7 +44,38 @@ jobs:
       - name: Run Tests (JVM & Android)
         run: ./gradlew :shared:jvmTest :shared:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g" -Dkotlin.daemon.jvmargs="-Xmx2g"
 
+      - name: Upload test evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            shared/build/reports/tests
+            shared/build/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+
       - name: Run Tests (Wasm)
         run: |
           export CHROME_BIN=$(which google-chrome || which chromium-browser || which chromium)
           ./gradlew :shared:wasmJsBrowserTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g" -Dkotlin.daemon.jvmargs="-Xmx2g"
+
+  quality-gate:
+    name: quality-gate
+    # A called reusable workflow cannot exceed the caller's token permissions, so grant
+    # pull-requests: write here for the PR-comment signal (otherwise it is capped and no-ops).
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/quality-gate.yml
+    with:
+      # GH-600 Domain 4 lint signal: detekt (default rules + a baseline of pre-existing findings,
+      # so the gate fails only on new debt). Regenerate with `./gradlew :shared:detektBaseline`.
+      apagar_lint: ./gradlew :shared:detekt --no-daemon --max-workers=2
+      # The gate enforces: any finding not in the baseline fails the job.
+      apagar_fail_on_error: true
+      apagar_setup_java: true
+      # Surface the evidence report on the PR (Domain 4 PR-comment signal).
+      apagar_comment: true
+
