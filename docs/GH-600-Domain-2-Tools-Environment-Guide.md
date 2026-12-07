@@ -32,7 +32,7 @@ Know these paths cold — most Domain 2 questions resolve to "which file holds t
 | `.github/instructions/*.instructions.md` | Path-specific instructions (`applyTo` glob) |
 | `AGENTS.md` | Agent-oriented instructions; the nearest file can take precedence |
 | `.github/agents/*.md` or `.github/agents/*.agent.md` | Custom agent profiles |
-| `.github/skills/<skill-name>/SKILL.md` | Agent skills (reusable routines — the successor to the retired `*.prompt.md` format) |
+| `.github/skills/<skill-name>/SKILL.md` | Agent skills (auto-loaded, cross-surface; prompt files still exist but are IDE-only) |
 | `.github/hooks/*.json` | CLI / cloud-agent hooks |
 | `.github/workflows/copilot-setup-steps.yml` | Cloud-agent environment setup |
 | `.mcp.json`, `.github/mcp.json`, `.vscode/mcp.json` | MCP config, depending on surface |
