@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.jetbrains.compose)
+    alias(libs.plugins.detekt)
 }
 
 kotlin {
@@ -115,4 +116,24 @@ android {
 // Configure JVM and Android Unit Tests to run across 8 cores
 tasks.withType<Test>().configureEach {
     maxParallelForks = 6
+}
+
+// GH-600 Domain 4 lint signal: generic detekt with its default rules.
+detekt {
+    buildUponDefaultConfig = true
+    parallel = true
+    config.setFrom(rootProject.files("config/detekt/detekt.yml"))
+    // Standard adoption pattern: baseline existing findings so the gate passes today and fails only
+    // on new debt. Regenerate with `./gradlew :shared:detektBaseline`.
+    baseline = rootProject.file("config/detekt/detekt-baseline.xml")
+    // The detekt plugin does not auto-discover Kotlin Multiplatform source sets; point it at them.
+    source.setFrom(
+        files(
+            "src/commonMain/kotlin",
+            "src/androidMain/kotlin",
+            "src/iosMain/kotlin",
+            "src/jvmMain/kotlin",
+            "src/wasmJsMain/kotlin",
+        )
+    )
 }

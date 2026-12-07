@@ -186,6 +186,9 @@ apagar-org/
 ├── docs/
 │   ├── plans/gh-600-domain-4-plan.md             # Durable plan artifact
 │   └── GH-600-Domain-4-Evaluation-Guide.md       # This guide
+├── config/detekt/
+│   ├── detekt.yml                                # Generic detekt config (default rules + warningsAsErrors)
+│   └── detekt-baseline.xml                       # Known pre-existing findings; new debt fails the gate
 └── shared/src/
     ├── commonMain/kotlin/org/apagar/shared/
     │   ├── domain/model/EvaluationModels.kt       # Signals, levers, signatures, report, record
@@ -217,7 +220,7 @@ jobs:
   quality-gate:
     uses: ./.github/workflows/quality-gate.yml
     with:
-      apagar_lint: ./gradlew ktlintCheck detekt
+      apagar_lint: ./gradlew :shared:detekt
       apagar_scan: ./gradlew dependencyCheckAnalyze
       apagar_fail_on_error: true
       apagar_setup_java: true
@@ -233,6 +236,9 @@ Start with `apagar_fail_on_error: false`, confirm the gate is green, then flip i
 ```bash
 # Pure-Kotlin evaluation logic + root-cause/precedence tests
 ./gradlew :shared:assemble :shared:jvmTest
+
+# Lint signal (fails only on new debt; regenerate the baseline with `:shared:detektBaseline`)
+./gradlew :shared:detekt
 
 # Workflow / action / config sanity
 python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')+['.github/actions/evaluate/action.yml','.github/dependabot.yml']]"

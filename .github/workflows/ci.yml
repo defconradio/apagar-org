@@ -65,9 +65,10 @@ jobs:
     name: quality-gate
     uses: ./.github/workflows/quality-gate.yml
     with:
-      # The gate is tool-agnostic; today it runs the compile warnings/lint surface we have.
-      # Add `./gradlew detekt` / `./gradlew ktlintCheck` here once those plugins are adopted.
-      apagar_lint: ./gradlew :shared:compileKotlinJvm --no-daemon --max-workers=2
-      apagar_fail_on_error: false
+      # GH-600 Domain 4 lint signal: detekt (default rules + a baseline of pre-existing findings,
+      # so the gate fails only on new debt). Regenerate with `./gradlew :shared:detektBaseline`.
+      apagar_lint: ./gradlew :shared:detekt --no-daemon --max-workers=2
+      # The gate enforces: any finding not in the baseline fails the job.
+      apagar_fail_on_error: true
       apagar_setup_java: true
 
