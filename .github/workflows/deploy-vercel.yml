@@ -54,13 +54,19 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
         run: ./gradlew :shared:wasmJsBrowserTest --no-daemon
 
+      # The production dist is only consumed by the deploy jobs below, which run on push
+      # events only. Skip it on pull_request so PR checks don't burn the optimize step
+      # twice (ci.yml already validates the web build separately).
       - name: Build production Wasm distribution
+        if: github.event_name == 'push'
         run: ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon
 
       - name: Add Vercel configuration to output
+        if: github.event_name == 'push'
         run: cp vercel.json composeApp/build/dist/wasmJs/productionExecutable/vercel.json
 
       - name: Upload Wasm production artifact
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: wasm-dist
