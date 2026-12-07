@@ -5,7 +5,11 @@ on:
     branches:
       - master
       - WIP
-      - "feat/**"
+      # GH-600 Domain 4 WIP: preview deploys for feature branches are paused to save
+      # resources while the domain work is in progress. Required checks come from the
+      # pull_request event below, so branch protection is unaffected.
+      # Re-enable this entry when Domain 4 is merged.
+      # - "feat/**"
   pull_request:
     branches:
       - master
