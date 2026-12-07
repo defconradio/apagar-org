@@ -96,7 +96,7 @@ When bootstrapping Domain 1 in any repository, establish this uniform layout:
 │   ├── plans/
 │   │   └── <task>-plan.md                      # Durable reviewable intent before edits
 │   ├── GH-600-Domain-<n>-<topic>-Guide.md      # Per-domain reference guide
-│   └── protect-master-ruleset.json             # Branch ruleset policy schema
+│   └── ruleset.json             # Branch ruleset policy schema
 └── README.md                                   # Project documentation (domain status table)
 ```
 
@@ -139,11 +139,11 @@ When bootstrapping Domain 1 in any repository, establish this uniform layout:
 * **CI:** `.github/workflows/ci.yml` uses least-privilege `contents: read` and
   `concurrency: cancel-in-progress: true`.
 * **Status Check Gates:** `build` (JVM/Android) and `build-and-test-wasm` (web target) —
-  both enforced by `docs/protect-master-ruleset.json`.
+  both enforced by `docs/ruleset.json`.
 
 ---
 
-## 5. GitHub Ruleset Schema (`docs/protect-master-ruleset.json`)
+## 5. GitHub Ruleset Schema (`docs/ruleset.json`)
 
 Deploy this ruleset to GitHub to enforce Domain 1 branch protection:
 

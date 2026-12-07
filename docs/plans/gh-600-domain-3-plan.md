@@ -1,4 +1,4 @@
-# Agent Plan: KMP-scaffold Domain 3 Memory, State & Execution Setup
+# Agent Plan: GH-600 Domain 3 Memory, State & Execution Setup
 
 ## Goal
 Implement GH-600 Domain 3 ("Manage Memory, State, and Execution") in `apagar-org` so the
@@ -12,7 +12,7 @@ and how stale context is detected — with GitHub-native, auditable boundaries.
   the Domain 1–2 pattern already merged in this repository.
 - **Outputs:**
   - `docs/GH-600-Domain-3-Memory-State-Guide.md` — domain reference guide.
-  - `docs/plans/kmp-scaffold-domain3-plan.md` — this durable plan artifact.
+  - `docs/plans/gh-600-domain-3-plan.md` — this durable plan artifact.
   - `.github/instructions/state-persistence.instructions.md` — path-scoped state/persistence rules.
   - `.github/workflows/durable-state.yml` — cross-job handoff artifact + job summary (least privilege).
   - `.github/skills/session-state-recovery/SKILL.md` — reusable session/log recovery playbook.
