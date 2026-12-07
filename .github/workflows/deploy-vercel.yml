@@ -19,7 +19,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name || github.run_id }}
+  # Scope by event name so the push run (preview deploy) and the pull_request
+  # run (required checks) never cancel each other. Within one event, rapid
+  # successive pushes to the same ref still cancel older runs.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -63,7 +66,9 @@ jobs:
   deploy-preview:
     name: deploy-preview
     needs: build-and-test-wasm
-    if: github.ref != 'refs/heads/master'
+    # Deploy previews from pushes (any feat/WIP branch), including branches with
+    # no pull request yet. The pull_request run only repeats the required checks.
+    if: github.event_name == 'push' && github.ref != 'refs/heads/master'
     runs-on: ubuntu-latest
 
     steps:
