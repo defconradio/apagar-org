@@ -116,7 +116,7 @@ Interpretation: an existing session was resumed.
 ## 5. SDK Session Persistence
 
 A stable `sessionId` enables resume; see
-[`docs/examples/sdk-session-persistence.md`](../examples/sdk-session-persistence.md) for TypeScript and
+[`docs/examples/sdk-session-persistence.md`](examples/sdk-session-persistence.md) for TypeScript and
 Python snippets. Remember:
 
 - A stable `sessionId` enables resume.
@@ -137,7 +137,7 @@ editing the same files · a missing handoff artifact · the wrong session resume
 **Fixes:** re-read files · check the current branch/ref · store handoff notes in a PR/artifact ·
 update instructions or memory · re-run tests/scans · use branch isolation and concurrency control.
 
-In this repository, [`DetectContextDriftUseCase`](../../shared/src/commonMain/kotlin/org/apagar/shared/domain/usecase/DetectContextDriftUseCase.kt)
+In this repository, [`DetectContextDriftUseCase`](../shared/src/commonMain/kotlin/org/apagar/shared/domain/usecase/DetectContextDriftUseCase.kt)
 turns that into code: given a captured `SessionState` and the current branch/commit/memory revision, it
 returns a `DriftReport` so callers know when to re-read and re-validate.
 

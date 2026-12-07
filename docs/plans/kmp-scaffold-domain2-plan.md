@@ -5,7 +5,7 @@ Implement GitHub-native custom agent profiles, cloud-agent setup workflow, reusa
 
 ## Scope & Autonomy Level
 - **Autonomy Level:** Medium (scaffolding custom agent profiles, environment workflow, reusable prompts/skills, and MCP configuration).
-- **Inputs:** Requirements from `/home/blackbox/KMP-scaffold/domain2.scp` and GH-600 Domain 2 ("Implement tool use and environment interaction").
+- **Inputs:** GH-600 Domain 2 requirements ("Implement tool use and environment interaction") from the public study guide.
 - **Outputs:**
   - Read-only architecture reviewer agent (`.github/agents/kmp-reviewer.agent.md`)
   - Scoped KMP implementer agent (`.github/agents/kmp-implementer.agent.md`)
@@ -13,7 +13,7 @@ Implement GitHub-native custom agent profiles, cloud-agent setup workflow, reusa
   - Gradle debugging skill (`.github/skills/kmp-gradle-debugging/SKILL.md`)
   - Use case scaffolding prompt template (`.github/prompts/new-usecase.prompt.md`)
   - Project MCP configuration (`.github/mcp.json`)
-  - Execution and remote setup steps (`domain2_scaffold_kmp_steps.scp`)
+  - Domain reference guide (`docs/GH-600-Domain-2-Tools-Environment-Guide.md`)
 
 ## Steps
 1. **Branch Isolation:**
@@ -29,10 +29,10 @@ Implement GitHub-native custom agent profiles, cloud-agent setup workflow, reusa
    - Author `.github/prompts/new-usecase.prompt.md` to enforce Clean Architecture use-case structure.
 5. **MCP Configuration:**
    - Author `.github/mcp.json` using `mcpServers` format and standard `COPILOT_MCP_` secret naming.
-6. **Validation & Synchronization:**
-   - Verify workflow YAML and agent markdown frontmatter.
-   - Mirror configuration to `/home/blackbox/apagar-org`.
-   - Commit and push both repositories to GitHub.
+6. **Validation:**
+   - Verify workflow YAML parses and the setup job id is exactly `copilot-setup-steps`.
+   - Verify agent/skill/prompt frontmatter carries the mandatory `description`.
+   - Commit and push this repository's feature branch.
 
 ## Validation Criteria
 - Agent YAML frontmatter contains required `description` and valid tool arrays.

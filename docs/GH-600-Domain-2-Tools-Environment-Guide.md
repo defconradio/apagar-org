@@ -151,7 +151,7 @@ Both profiles below are the ones shipped on the
 [Domain 2 branch](https://github.com/defconradio/apagar-org/tree/feat/domain-2-agent-tools-and-environment)
 (and merged to `master` via PR #2).
 
-**A. Read-only architecture reviewer — [`.github/agents/kmp-reviewer.agent.md`](../../.github/agents/kmp-reviewer.agent.md)**
+**A. Read-only architecture reviewer — [`.github/agents/kmp-reviewer.agent.md`](../.github/agents/kmp-reviewer.agent.md)**
 
 ```markdown
 ---
@@ -166,7 +166,7 @@ Verify that `domain/` remains pure Kotlin with zero Android, Ktor, or Compose im
 Do not edit files or execute shell commands. Report findings by file path and line number.
 ```
 
-**B. Scoped KMP implementer — [`.github/agents/kmp-implementer.agent.md`](../../.github/agents/kmp-implementer.agent.md)**
+**B. Scoped KMP implementer — [`.github/agents/kmp-implementer.agent.md`](../.github/agents/kmp-implementer.agent.md)**
 
 ```markdown
 ---
@@ -241,7 +241,7 @@ mcp-servers:
 Use Jira only for issue context. Never print secrets.
 ```
 
-### Project MCP JSON — [`.github/mcp.json`](../../.github/mcp.json)
+### Project MCP JSON — [`.github/mcp.json`](../.github/mcp.json)
 
 ```json
 {
@@ -354,7 +354,7 @@ jobs:
 
 ## 8. Cloud-Agent Environment Setup
 
-File: [`.github/workflows/copilot-setup-steps.yml`](../../.github/workflows/copilot-setup-steps.yml)
+File: [`.github/workflows/copilot-setup-steps.yml`](../.github/workflows/copilot-setup-steps.yml)
 
 ```yaml
 name: Copilot Setup Steps
@@ -397,7 +397,7 @@ Remember:
 
 ## 9. Skills & Reusable Prompts
 
-**A. Diagnostic skill — [`.github/skills/kmp-gradle-debugging/SKILL.md`](../../.github/skills/kmp-gradle-debugging/SKILL.md)**
+**A. Diagnostic skill — [`.github/skills/kmp-gradle-debugging/SKILL.md`](../.github/skills/kmp-gradle-debugging/SKILL.md)**
 
 ```markdown
 ---
@@ -409,7 +409,7 @@ description: Diagnoses Kotlin Multiplatform compilation, dependency, and expect/
 3. Verify every `expect` declaration in `commonMain` has matching `actual` implementations in `androidMain`, `jvmMain`, and `wasmJsMain`.
 ```
 
-**B. Use-case prompt — [`.github/prompts/new-usecase.prompt.md`](../../.github/prompts/new-usecase.prompt.md)**
+**B. Use-case prompt — [`.github/prompts/new-usecase.prompt.md`](../.github/prompts/new-usecase.prompt.md)**
 
 ```markdown
 ---
@@ -497,6 +497,6 @@ git commit -m "chore: scaffold GH-600 domain 2 agent tools, skills, and cloud en
 git push -u origin feat/domain-2-agent-tools-and-environment
 ```
 
-Open a PR against `master` using [`.github/pull_request_template.md`](../../.github/pull_request_template.md),
+Open a PR against `master` using [`.github/pull_request_template.md`](../.github/pull_request_template.md),
 then fill in Risk Notes and Validation Evidence. Reference the implementation branch:
 [`feat/domain-2-agent-tools-and-environment`](https://github.com/defconradio/apagar-org/tree/feat/domain-2-agent-tools-and-environment).
