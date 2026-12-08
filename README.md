@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml)
 
-A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** and the first four domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
+A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its Vercel-deployed Wasm web app) and all six domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
 
 ## GH-600 Domain Status
 
@@ -12,10 +12,10 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** and the first f
 | **Domain 2: Implement Tool Use and Environment Interaction** | ✅ Implemented | [Implementer agent](.github/agents/kmp-implementer.agent.md), [Reviewer agent](.github/agents/kmp-reviewer.agent.md), [Use-case skill](.github/skills/new-usecase/SKILL.md), [KMP debugging skill](.github/skills/kmp-gradle-debugging/SKILL.md), [Cloud setup](.github/workflows/copilot-setup-steps.yml), [Domain 2 guide](docs/GH-600-Domain-2-Tools-Environment-Guide.md), [Domain 2 plan](docs/plans/gh-600-domain-2-plan.md) |
 | **Domain 3: Manage Memory, State, and Execution** | ✅ Implemented | [State instructions](.github/instructions/state-persistence.instructions.md), [Session recovery skill](.github/skills/session-state-recovery/SKILL.md), [Durable handoff workflow](.github/workflows/durable-state.yml), [Session state slice](shared/src/commonMain/kotlin/org/apagar/shared/domain/model/SessionState.kt), [SDK examples](docs/examples/sdk-session-persistence.md), [Domain 3 guide](docs/GH-600-Domain-3-Memory-State-Guide.md), [Domain 3 plan](docs/plans/gh-600-domain-3-plan.md) |
 | **Domain 4: Evaluation, Error Analysis, and Tuning** | ✅ Implemented | [Reusable quality gate](.github/workflows/quality-gate.yml), [evaluate action](.github/actions/evaluate/action.yml), [CodeQL](.github/workflows/codeql.yml), [Dependabot](.github/dependabot.yml), [Triage instructions](.github/instructions/evaluation-tuning.instructions.md), [Root-cause skill](.github/skills/root-cause-triage/SKILL.md), [Evaluation slice](shared/src/commonMain/kotlin/org/apagar/shared/domain/model/EvaluationModels.kt), [Domain 4 guide](docs/GH-600-Domain-4-Evaluation-Guide.md), [Domain 4 plan](docs/plans/gh-600-domain-4-plan.md) |
-| **Domain 5: Orchestrate Multi-Agent Coordination** | ⬜ Planned | `/fleet`, matrix jobs, agent handoffs, conflict prevention, artifact-based consolidation |
-| **Domain 6: Implement Guardrails and Accountability** | ⬜ Planned | Branch protection, least privilege, hooks, approvals, audit logs, security scans |
+| **Domain 5: Orchestrate Multi-Agent Coordination** | ✅ Implemented | [Orchestration workflow](.github/workflows/orchestration.yml), [Orchestrator agent](.github/agents/coordination-orchestrator.agent.md), [Coordination instructions](.github/instructions/multi-agent-coordination.instructions.md), [Handoff skill](.github/skills/multi-agent-handoff/SKILL.md), [Coordination slice](shared/src/commonMain/kotlin/org/apagar/shared/domain/model/CoordinationModels.kt), [Consolidation seam](scripts/consolidate_handoffs.py), [Domain 5 guide](docs/GH-600-Domain-5-Multi-Agent-Guide.md), [Domain 5 plan](docs/plans/gh-600-domain-5-plan.md) |
+| **Domain 6: Implement Guardrails and Accountability** | ✅ Implemented | [Hook policy](.github/hooks/pre-tool-policy.json), [Push guardrail](.github/hooks/scripts/pre-tool-policy.sh), [Activity observer](.github/hooks/scripts/post-tool-observe.sh), [Auditor agent](.github/agents/kmp-auditor.agent.md), [Guardrails instructions](.github/instructions/guardrails-accountability.instructions.md), [Recovery skill](.github/skills/stalled-agent-recovery/SKILL.md), [Guardrail slice](shared/src/commonMain/kotlin/org/apagar/shared/domain/model/GuardrailModels.kt), [Ruleset](docs/ruleset.json), [Control inventory](docs/ruleset.md), [Domain 6 guide](docs/GH-600-Domain-6-Guardrails-Accountability-Guide.md), [Domain 6 plan](docs/plans/gh-600-domain-6-plan.md) |
 
-### Domain 1–4 Todo / Roadmap
+### Domain 1–6 Todo / Roadmap
 
 - [x] Repository-wide Copilot instructions
 - [x] Path-specific KMP architecture instructions
@@ -27,8 +27,8 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** and the first f
 - [x] Copilot cloud environment setup workflow
 - [x] Memory/session handoff conventions, durable-state workflow, and resume/drift domain slice (Domain 3)
 - [x] Add evaluation artifacts and root-cause run reports (Domain 4)
-- [ ] Add multi-agent orchestration examples and matrix workflow (Domain 5)
-- [ ] Add repository hooks and stricter guardrail checks (Domain 6)
+- [x] Multi-agent orchestration: disjoint-ownership matrix, `needs` consolidation, durable handoff artifacts, and the coordination Kotlin slice (Domain 5)
+- [x] Repository hooks (`preToolUse` push guardrail + `postToolUse` observer), guardrail Kotlin slice, recovery skill, control inventory, and a CI hook self-test (Domain 6)
 
 ## KMP MVVM Features
 
