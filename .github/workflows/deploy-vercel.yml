@@ -57,7 +57,7 @@ jobs:
         run: cp vercel.json composeApp/build/dist/wasmJs/productionExecutable/vercel.json
 
       - name: Upload Wasm production artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wasm-dist
           path: composeApp/build/dist/wasmJs/productionExecutable
