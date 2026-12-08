@@ -29,8 +29,10 @@ jetbrainsNavigation = "2.9.0"
 koin = "4.0.0"
 napier = "2.7.1"
 detekt = "1.23.8"
+composeRules = "0.4.22"
 
 [libraries]
+compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRules" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastorePreferences" }

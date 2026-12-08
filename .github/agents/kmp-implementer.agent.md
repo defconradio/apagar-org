@@ -8,4 +8,5 @@ tools:
   - execute
 ---
 Follow `.github/copilot-instructions.md` and `.github/instructions/kmp-architecture.instructions.md`.
-Implement changes on a feature branch and verify using `./gradlew :shared:assemble :shared:jvmTest`.
+Implement changes on a feature branch and verify using `./gradlew :shared:assemble :shared:jvmTest :shared:detekt :androidApp:detekt :composeApp:detekt`.
+For Android or Compose UI changes, also run `./gradlew :androidApp:assembleDebug :androidApp:lintDebug` (and `:composeApp:wasmJsBrowserDistribution` for Wasm changes).

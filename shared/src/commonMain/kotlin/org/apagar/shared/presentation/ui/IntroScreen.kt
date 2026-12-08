@@ -92,14 +92,14 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun IntroScreen(
     selectedCountry: CountryDebtProfile,
+    onStartQuiz: () -> Unit,
+    modifier: Modifier = Modifier,
     savedInvoice: DebtInvoice? = null,
     onOpenSavedInvoice: ((DebtInvoice) -> Unit)? = null,
-    onStartQuiz: () -> Unit,
     onDisputeInvoice: (() -> Unit)? = null,
     onDismissSavedInvoice: (() -> Unit)? = null,
     showSavedInvoiceCard: Boolean = savedInvoice != null,
     isPrimaryActionLoading: Boolean = false,
-    modifier: Modifier = Modifier
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "hero_cta_shimmer")
     val shimmerPosition by shimmerTransition.animateFloat(

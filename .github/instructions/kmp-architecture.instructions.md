@@ -1,5 +1,5 @@
 ---
-applyTo: "{shared/**,composeApp/**}"
+applyTo: "{shared/**,composeApp/**,androidApp/**}"
 ---
 # KMP Clean Architecture & Multiplatform Guidelines
 
@@ -12,6 +12,9 @@ applyTo: "{shared/**,composeApp/**}"
 - **Presentation & State:**
   - ViewModels in `presentation/` must expose immutable state flows (`StateFlow<UiState>`) and consume intent/action events.
   - Avoid launching unconfined coroutines; use the lifecycle-aware coroutine scope.
+  - Public `@Composable` entry points should accept an optional `modifier: Modifier = Modifier` and use `rememberUpdatedState` for lambdas invoked inside restartable effects.
+- **Android Host (`androidApp/`):**
+  - Keep `androidApp/` thin: host `App()`, initialize Koin Android and debug-gated Napier (`BuildConfig.DEBUG`), and maintain R8/ProGuard rules and `lint { abortOnError = true }`.
 - **Dependency Injection:**
   - Register new services, repositories, and ViewModels in Koin modules under `shared/src/commonMain/kotlin/.../di/`.
 - **Testing Requirements:**
