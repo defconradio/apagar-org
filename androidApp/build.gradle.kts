@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // AGP 9 ships built-in Kotlin support; the separate Kotlin Android plugin is no longer applied.
     alias(libs.plugins.kotlin.compose)
 }
 

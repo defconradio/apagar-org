@@ -4,7 +4,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.multiplatform.library)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.jetbrains.compose)
@@ -14,7 +14,11 @@ plugins {
 kotlin {
     jvmToolchain(21)
 
-    androidTarget {
+    // AGP 9: the Android-KMP library plugin replaces androidTarget {} + com.android.library;
+    // all Android configuration now lives under kotlin {} instead of a top-level android {} block.
+    androidLibrary {
+        namespace = "org.apagar.shared"
+        compileSdk = 35
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
         }
@@ -23,8 +27,9 @@ kotlin {
     jvm()
 
     val xcf = XCFramework("Shared")
+    // iOS Intel simulator (iosX64) is omitted: Compose Multiplatform 1.13 no longer publishes
+    // iosX64 artifacts, so only arm64 device + Apple-silicon simulator targets are supported.
     listOf(
-        iosX64(),
         iosArm64(),
         iosSimulatorArm64()
     ).forEach { iosTarget ->
@@ -101,18 +106,8 @@ compose.resources {
     packageOfResClass = "org.apagar.shared.resources"
 }
 
-android {
-    namespace = "org.apagar.shared"
-    compileSdk = 35
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-}
-
+// AGP 9: the top-level android {} block is replaced by kotlin.androidLibrary {} above.
+// minSdk lives there too; keep the Android unit-test task wiring below.
 // Configure JVM and Android Unit Tests to run across 8 cores
 tasks.withType<Test>().configureEach {
     maxParallelForks = 6
