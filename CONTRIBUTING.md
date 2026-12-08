@@ -16,8 +16,8 @@ runs (and your review) aren't wasted on an avoidable failure.
 # 1. Shared module builds and JVM + Android unit tests pass (required)
 ./gradlew :shared:assemble :shared:jvmTest :shared:testDebugUnitTest
 
-# 2. Quality gate: detekt must pass (fails only on findings not in the baseline)
-./gradlew :shared:detekt
+# 2. Quality gate: detekt + Compose rules must pass (fails only on findings not in the baseline)
+./gradlew :shared:detekt :androidApp:detekt :composeApp:detekt
 
 # 3. Touched a UI, DI, serialization, or target? Validate the affected targets too
 ./gradlew :androidApp:assembleDebug :androidApp:lintDebug
