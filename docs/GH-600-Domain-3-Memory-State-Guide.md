@@ -185,6 +185,16 @@ argv=["copilot","--disable-builtin-mcps","-p","review"]
 | Preserve a long-term repo convention | instructions or repository memory |
 | Preserve an audit trail | PR / session / workflow / audit logs |
 
+### Application State Tiers (Compose Multiplatform / Android)
+
+The same durability separation applies inside the KMP app itself:
+
+| App State Tier | Mechanism | Lifetime |
+|---|---|---|
+| Ephemeral UI state | `remember` / `rememberSaveable` | Composition / configuration change |
+| Screen / feature state | `ViewModel` (`StateFlow<UiState>` + `Channel` events) | Navigation backstack entry |
+| Durable device state | `datastore-preferences-core` (Android/iOS/JVM) or browser storage (`wasmJsMain`) behind `domain/repository` | Across app restarts |
+
 **Domain 3 traps**
 
 - Memory is not secret storage.

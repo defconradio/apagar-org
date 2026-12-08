@@ -4,7 +4,20 @@
       "type": "local",
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-github"],
-      "tools": ["*"],
+      "tools": [
+        "get_file_contents",
+        "get_issue",
+        "list_issues",
+        "get_pull_request",
+        "list_pull_requests",
+        "get_pull_request_files",
+        "get_pull_request_status",
+        "get_pull_request_comments",
+        "get_pull_request_reviews",
+        "search_code",
+        "search_issues",
+        "list_commits"
+      ],
       "env": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "$COPILOT_MCP_GITHUB_TOKEN"
       }

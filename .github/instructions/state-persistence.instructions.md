@@ -18,5 +18,11 @@ applyTo: "{shared/src/commonMain/kotlin/org/apagar/shared/domain/**,shared/src/c
   in a PR description, issue comment, workflow artifact, or job summary — not in hidden session context.
 - **Domain purity:** keep everything under `domain/` pure Kotlin (no Android, Ktor, Compose, or
   JVM-only APIs). Put platform-backed persistence behind a `domain/repository` interface.
+- **Compose & Android UI state tiers:** keep app state layered to match the same durability rules:
+  - Ephemeral UI state: `remember` / `rememberSaveable` inside Composables.
+  - Screen/feature state: `ViewModel` (`StateFlow<UiState>` + `Channel`-backed one-off events).
+  - Durable device state: `datastore-preferences-core` (Android/iOS/JVM) behind a `domain/repository`
+    port; for `wasmJsMain`, adapt browser `localStorage`/`sessionStorage` behind the same port when
+    moving beyond in-memory repositories.
 - **Testing:** any new state/usecase logic must ship with unit tests under
   `shared/src/commonTest/` and stay deterministic (no wall-clock or random dependence).

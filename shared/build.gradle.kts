@@ -121,7 +121,7 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = 6
 }
 
-// GH-600 Domain 4 lint signal: generic detekt with its default rules.
+// GH-600 Domain 4 lint signal: generic detekt + Compose ruleset.
 detekt {
     buildUponDefaultConfig = true
     parallel = true
@@ -133,6 +133,7 @@ detekt {
     source.setFrom(
         files(
             "src/commonMain/kotlin",
+            "src/commonTest/kotlin",
             "src/androidMain/kotlin",
             "src/iosMain/kotlin",
             "src/jvmMain/kotlin",
@@ -140,3 +141,8 @@ detekt {
         )
     )
 }
+
+dependencies {
+    detektPlugins(libs.compose.rules.detekt)
+}
+

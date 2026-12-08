@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,14 +75,17 @@ import org.apagar.shared.resources.apagar_logo
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.KoinContext
 import org.koin.compose.viewmodel.koinViewModel
+
 @Composable
-fun App() {
+fun App(modifier: Modifier = Modifier) {
     KoinContext {
-        AppContent()
+        AppContent(modifier = modifier)
     }
 }
+
 @Composable
 private fun AppContent(
+    modifier: Modifier = Modifier,
     viewModel: DebtQuizViewModel = koinViewModel(),
     authViewModel: AuthViewModel = koinViewModel(),
     invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(),
@@ -112,6 +116,7 @@ private fun AppContent(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val latestInvoice by invoiceViewModel.latestInvoice.collectAsStateWithLifecycle()
     val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
+    val invoiceSaveState by invoiceViewModel.saveState.collectAsStateWithLifecycle()
     var savedInvoiceCardDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(latestInvoice?.invoiceId) {
         savedInvoiceCardDismissed = false
@@ -159,6 +164,7 @@ private fun AppContent(
     }
     AppTheme {
         Scaffold(
+            modifier = modifier,
             containerColor = BabyBlue
         ) { paddingValues ->
             Box(
@@ -438,7 +444,8 @@ private fun AppContent(
                                         is QuizScreenStep.Result -> InvoiceReceiptScreen(
                                             invoice = step.invoice,
                                             accessToken = authViewModel.activeAccessToken(),
-                                            invoiceViewModel = invoiceViewModel,
+                                            saveState = invoiceSaveState,
+                                            onSaveInvoice = invoiceViewModel::saveForAuthenticatedUser,
                                             onReset = {
                                                 invoiceViewModel.clearLatestInvoice()
                                                 savedInvoiceCardDismissed = false
@@ -461,7 +468,8 @@ private fun AppContent(
                                         InvoiceReceiptScreen(
                                             invoice = invoice,
                                             accessToken = authViewModel.activeAccessToken(),
-                                            invoiceViewModel = invoiceViewModel,
+                                            saveState = invoiceSaveState,
+                                            onSaveInvoice = invoiceViewModel::saveForAuthenticatedUser,
                                             onReset = {
                                                 invoiceViewModel.clearLatestInvoice()
                                                 savedInvoiceCardDismissed = false
@@ -488,7 +496,7 @@ private fun AppContent(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         val tickerScrollState = rememberScrollState()
-                        var tickerCopyWidth by remember { mutableStateOf(0f) }
+                        var tickerCopyWidth by remember { mutableFloatStateOf(0f) }
                         var tickerSnapshotText by remember { mutableStateOf("") }
                         LaunchedEffect(uiState.tickerActivities) {
                             if (tickerSnapshotText.isEmpty() && uiState.tickerActivities.isNotEmpty()) {
@@ -544,7 +552,10 @@ private fun AppContent(
                 }
                 if (showAuth) {
                     AuthScreen(
-                        viewModel = authViewModel,
+                        authState = authState,
+                        onSignIn = authViewModel::signIn,
+                        onSignUp = authViewModel::signUp,
+                        onLaunchOAuth = authViewModel::launchOAuth,
                         onClose = { showAuth = false }
                     )
                 }

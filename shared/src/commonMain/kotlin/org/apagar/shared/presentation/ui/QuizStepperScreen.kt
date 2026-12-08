@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -129,7 +130,7 @@ fun QuizStepperScreen(
 }
 
 @Composable
-private fun CountryStep(
+private fun ColumnScope.CountryStep(
     countries: List<CountryDebtProfile>,
     selected: CountryDebtProfile,
     onSelect: (CountryDebtProfile) -> Unit
@@ -157,7 +158,7 @@ private fun CountryStep(
 }
 
 @Composable
-private fun BirthYearStep(
+private fun ColumnScope.BirthYearStep(
     birthYear: Int,
     onUpdateBirthYear: (Int) -> Unit
 ) {
@@ -233,7 +234,7 @@ private fun BirthYearStep(
 }
 
 @Composable
-private fun ChildrenStep(
+private fun ColumnScope.ChildrenStep(
     selected: ChildrenBracket,
     onSelect: (ChildrenBracket) -> Unit
 ) {
@@ -258,7 +259,7 @@ private fun ChildrenStep(
 }
 
 @Composable
-private fun WorkSectorStep(
+private fun ColumnScope.WorkSectorStep(
     selected: WorkSector,
     onSelect: (WorkSector) -> Unit
 ) {
@@ -282,7 +283,7 @@ private fun WorkSectorStep(
 }
 
 @Composable
-private fun StealthQuestionStep(
+private fun ColumnScope.StealthQuestionStep(
     questionEs: String,
     options: List<StealthOption>,
     selected: StealthOption?,

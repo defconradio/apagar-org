@@ -23,4 +23,4 @@ jobs:
           gradle-version: wrapper
 
       - name: Warm Gradle dependencies
-        run: ./gradlew :shared:dependencies --no-daemon
+        run: ./gradlew :shared:dependencies :androidApp:dependencies --no-daemon

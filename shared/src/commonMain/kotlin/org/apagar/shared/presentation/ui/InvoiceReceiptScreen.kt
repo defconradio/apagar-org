@@ -27,10 +27,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DebtInvoice
-import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -61,7 +60,8 @@ import org.jetbrains.compose.resources.painterResource
 fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
     accessToken: String?,
-    invoiceViewModel: InvoiceReceiptViewModel,
+    saveState: InvoiceSaveState,
+    onSaveInvoice: (DebtInvoice, String?) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -69,11 +69,10 @@ fun InvoiceReceiptScreen(
     val clipboardManager = LocalClipboardManager.current
     var copied by remember(invoice.invoiceNumber) { mutableStateOf(false) }
     var paymentRequested by remember(invoice.invoiceNumber) { mutableStateOf(false) }
-
-    val saveState by invoiceViewModel.saveState.collectAsState()
+    val currentOnSaveInvoice by rememberUpdatedState(onSaveInvoice)
 
     LaunchedEffect(invoice.invoiceNumber, accessToken) {
-        invoiceViewModel.saveForAuthenticatedUser(invoice, accessToken)
+        currentOnSaveInvoice(invoice, accessToken)
     }
 
     Column(

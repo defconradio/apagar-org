@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.presentation.AuthUiState
-import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.resources.Res
@@ -56,14 +54,16 @@ import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun AuthScreen(
-    viewModel: AuthViewModel,
+    authState: AuthUiState,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onLaunchOAuth: (AuthProvider) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUpMode by remember { mutableStateOf(false) }
-    val authState by viewModel.uiState.collectAsState()
     val isLoading = authState is AuthUiState.Loading
 
     Box(
@@ -155,8 +155,8 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         if (email.isBlank() || password.length < 6) return@Button
-                        if (isSignUpMode) viewModel.signUp(email.trim(), password)
-                        else viewModel.signIn(email.trim(), password)
+                        if (isSignUpMode) onSignUp(email.trim(), password)
+                        else onSignIn(email.trim(), password)
                     },
                     enabled = !isLoading && email.isNotBlank() && password.length >= 6,
                     shape = RoundedCornerShape(10.dp),
@@ -206,7 +206,7 @@ fun AuthScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { viewModel.launchOAuth(AuthProvider.GOOGLE) },
+                    onClick = { onLaunchOAuth(AuthProvider.GOOGLE) },
                     enabled = !isLoading,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF747775)),
@@ -235,7 +235,7 @@ fun AuthScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { viewModel.launchOAuth(AuthProvider.GITHUB) },
+                    onClick = { onLaunchOAuth(AuthProvider.GITHUB) },
                     enabled = !isLoading,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF24292F)),
