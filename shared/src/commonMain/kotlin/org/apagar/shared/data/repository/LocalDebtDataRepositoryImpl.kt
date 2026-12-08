@@ -8,9 +8,7 @@ import kotlinx.coroutines.isActive
 import org.apagar.shared.data.dummy.DummyQuizActivityData
 import org.apagar.shared.data.dummy.StealthQuestionBank
 import org.apagar.shared.domain.model.CountryDebtProfile
-import org.apagar.shared.domain.model.IdeologyAlignment
 import org.apagar.shared.domain.model.QuizActivity
-import org.apagar.shared.domain.model.StealthOption
 import org.apagar.shared.domain.model.StealthQuestion
 import org.apagar.shared.domain.repository.DebtDataRepository
 
