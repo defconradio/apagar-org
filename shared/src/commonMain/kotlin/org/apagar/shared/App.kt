@@ -384,7 +384,6 @@ private fun AppContent(
                             ) {
                                 composable<AppDestination.Home> {
                                     IntroScreen(
-                                        selectedCountry = uiState.selectedCountry,
                                         savedInvoice = latestInvoice,
                                         onOpenSavedInvoice = { invoice ->
                                             viewModel.openSavedInvoice(invoice)

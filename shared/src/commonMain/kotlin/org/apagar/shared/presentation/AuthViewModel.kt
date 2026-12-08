@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.AuthSession
@@ -33,7 +32,6 @@ sealed interface AuthUiState {
 
 class AuthViewModel(
     private val repository: AuthRepository,
-    private val config: AuthConfig,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.SignedOut)

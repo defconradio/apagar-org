@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +36,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.apagar.shared.domain.model.CountryDebtProfile
 import org.apagar.shared.domain.model.DebtInvoice
 import org.apagar.shared.presentation.ui.theme.BabyBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -67,7 +63,6 @@ import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 import org.apagar.shared.resources.Res
 import org.apagar.shared.resources.hero
-import org.apagar.shared.resources.space_grotesk
 import org.apagar.shared.resources.bo_flag
 import org.apagar.shared.resources.cl_flag
 import org.apagar.shared.resources.co_flag
@@ -86,12 +81,10 @@ import org.apagar.shared.resources.ve_flag
 import org.apagar.shared.resources.ar_flag
 import org.apagar.shared.resources.us_flag
 import org.apagar.shared.resources.es_flag
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun IntroScreen(
-    selectedCountry: CountryDebtProfile,
     onStartQuiz: () -> Unit,
     modifier: Modifier = Modifier,
     savedInvoice: DebtInvoice? = null,
