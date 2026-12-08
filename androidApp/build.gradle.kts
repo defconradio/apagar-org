@@ -20,7 +20,12 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -31,11 +36,12 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {
         disable += "ModifierDeclarationDetector"
-        abortOnError = false
+        abortOnError = true
     }
 
     packaging {

@@ -52,16 +52,20 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.client.logging)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.koin.core)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
             implementation(libs.napier)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
-            implementation(compose.materialIconsExtended)
             implementation(compose.ui)
             implementation(compose.components.resources)
             implementation(libs.androidx.navigation.compose)
+            implementation(libs.jetbrains.lifecycle.viewmodel.compose)
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
 
         commonTest.dependencies {
@@ -71,23 +75,22 @@ kotlin {
         }
 
         androidMain.dependencies {
+            // Note: ktor-client-okhttp:3.6.2 pulls okhttp-android:5.5.1 (requires compileSdk 37+,
+            // unsupported by AGP 8.10.1). Keep CIO until AGP & compileSdk are upgraded.
             implementation(libs.ktor.client.cio)
-            implementation(libs.androidx.lifecycle.viewmodel)
-            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.androidx.datastore.preferences.core)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
         }
 
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
-            implementation(libs.androidx.lifecycle.viewmodel)
-            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.androidx.datastore.preferences.core)
         }
 
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
-            implementation(libs.androidx.lifecycle.viewmodel)
-            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.androidx.datastore.preferences.core)
         }
 
         wasmJsMain.dependencies {

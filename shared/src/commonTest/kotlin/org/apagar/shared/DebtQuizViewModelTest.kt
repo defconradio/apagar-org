@@ -1,15 +1,20 @@
 package org.apagar.shared
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.apagar.shared.data.repository.LocalDebtDataRepositoryImpl
 import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.QuizScreenStep
 import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,13 +22,23 @@ import kotlin.test.assertIs
 @OptIn(ExperimentalCoroutinesApi::class)
 class DebtQuizViewModelTest {
 
+    private val testDispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
     @Test
-    fun fullQuizFlowProducesInvoiceAndResetsCleanly() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
+    fun fullQuizFlowProducesInvoiceAndResetsCleanly() = runTest(testDispatcher) {
         val viewModel = DebtQuizViewModel(
             repository = LocalDebtDataRepositoryImpl(),
             calculateDebtInvoiceUseCase = CalculateDebtInvoiceUseCase(random = Random(1)),
-            dispatcher = dispatcher
         )
 
         assertIs<QuizScreenStep.Intro>(viewModel.uiState.value.step)
@@ -40,7 +55,6 @@ class DebtQuizViewModelTest {
         viewModel.selectStealthOption(option)
         viewModel.nextStep()
 
-        // Complete simulated delays
         // Complete the three 700/700/600 ms calculation phases
         advanceTimeBy(700)
         runCurrent()
@@ -54,7 +68,7 @@ class DebtQuizViewModelTest {
         viewModel.resetQuiz()
         assertIs<QuizScreenStep.Intro>(viewModel.uiState.value.step)
 
-        viewModel.clear()
+        viewModel.stopTicker()
     }
 }
 

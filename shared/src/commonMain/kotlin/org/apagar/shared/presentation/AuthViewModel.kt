@@ -1,10 +1,7 @@
 package org.apagar.shared.presentation
 
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,9 +34,7 @@ sealed interface AuthUiState {
 class AuthViewModel(
     private val repository: AuthRepository,
     private val config: AuthConfig,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default
-) {
-    private val viewModelScope = CoroutineScope(SupervisorJob() + dispatcher)
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.SignedOut)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -148,8 +143,4 @@ class AuthViewModel(
 
     fun activeAccessToken(): String? =
         (uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
-
-    fun clear() {
-        viewModelScope.cancel()
-    }
 }
