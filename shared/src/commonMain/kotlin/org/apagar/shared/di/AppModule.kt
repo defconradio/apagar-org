@@ -1,22 +1,30 @@
 package org.apagar.shared.di
 
+import org.apagar.shared.data.repository.InMemoryEvaluationRecordRepository
+import org.apagar.shared.data.repository.InMemoryHandoffRepository
+import org.apagar.shared.data.repository.InMemorySessionStateRepository
 import org.apagar.shared.data.repository.LocalDebtDataRepositoryImpl
 import org.apagar.shared.data.repository.SupabaseAuthRepository
-import org.apagar.shared.data.repository.InMemoryEvaluationRecordRepository
-import org.apagar.shared.data.repository.InMemorySessionStateRepository
 import org.apagar.shared.data.repository.SupabaseInvoiceRepository
 import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.repository.DebtDataRepository
 import org.apagar.shared.domain.repository.EvaluationRecordRepository
+import org.apagar.shared.domain.repository.HandoffRepository
 import org.apagar.shared.domain.repository.InvoiceRepository
 import org.apagar.shared.domain.repository.SessionStateRepository
 import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
+import org.apagar.shared.domain.usecase.ConsolidateHandoffsUseCase
 import org.apagar.shared.domain.usecase.DetectContextDriftUseCase
+import org.apagar.shared.domain.usecase.DetectOwnershipConflictsUseCase
 import org.apagar.shared.domain.usecase.DiagnoseRootCauseUseCase
+import org.apagar.shared.domain.usecase.EvaluatePreToolUseUseCase
 import org.apagar.shared.domain.usecase.EvaluateRunUseCase
+import org.apagar.shared.domain.usecase.ExtractGitPushUseCase
+import org.apagar.shared.domain.usecase.PlanOrchestrationUseCase
 import org.apagar.shared.domain.usecase.RecordEvaluationUseCase
 import org.apagar.shared.domain.usecase.RecordSessionCheckpointUseCase
+import org.apagar.shared.domain.usecase.SelectGuardrailControlUseCase
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
@@ -30,6 +38,8 @@ val appModule = module {
     single<SessionStateRepository> { InMemorySessionStateRepository() }
     // GH-600 Domain 4: durable evaluation evidence
     single<EvaluationRecordRepository> { InMemoryEvaluationRecordRepository() }
+    // GH-600 Domain 5: multi-agent handoff persistence
+    single<HandoffRepository> { InMemoryHandoffRepository() }
 
     // Auth Config
     single<AuthConfig> {
@@ -69,6 +79,16 @@ val appModule = module {
     factory { DiagnoseRootCauseUseCase() }
     factory { EvaluateRunUseCase(diagnoseRootCause = get()) }
     factory { RecordEvaluationUseCase(repository = get(), evaluateRun = get()) }
+
+    // GH-600 Domain 5: multi-agent coordination
+    factory { DetectOwnershipConflictsUseCase() }
+    factory { PlanOrchestrationUseCase() }
+    factory { ConsolidateHandoffsUseCase() }
+
+    // GH-600 Domain 6: guardrails and accountability
+    factory { ExtractGitPushUseCase() }
+    factory { EvaluatePreToolUseUseCase(extractGitPush = get()) }
+    factory { SelectGuardrailControlUseCase() }
 
     // Presentation Layer (lifecycle-scoped via koin-compose-viewmodel)
     viewModelOf(::DebtQuizViewModel)
