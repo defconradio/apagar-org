@@ -13,6 +13,15 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(deps)"
+    # Batch the routine Gradle bumps into one PR; major-version bumps still get
+    # their own PR because they are the ones worth reviewing individually.
+    groups:
+      gradle-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -25,3 +34,9 @@ updates:
       - github-actions
     commit-message:
       prefix: "chore(ci)"
+    # Collapse all GitHub Actions bumps into a single PR so one review (and one CI
+    # run) covers them, instead of one expensive build per action.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
