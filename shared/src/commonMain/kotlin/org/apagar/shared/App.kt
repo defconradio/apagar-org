@@ -1,5 +1,4 @@
 package org.apagar.shared
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,20 +16,40 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.domain.service.addBrowserPopStateListener
@@ -40,6 +59,7 @@ import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.QuizScreenStep
+import org.apagar.shared.presentation.navigation.AppDestination
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.IntroScreen
@@ -51,49 +71,27 @@ import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.resources.Res
 import org.apagar.shared.resources.apagar_logo
-import org.apagar.shared.resources.space_grotesk
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
-import org.koin.mp.KoinPlatform
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import androidx.navigation.NavType
-import org.apagar.shared.presentation.navigation.AppDestination
-
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-
+import org.koin.compose.KoinContext
+import org.koin.compose.viewmodel.koinViewModel
 @Composable
-fun App(
-    viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get<DebtQuizViewModel>() },
-    authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get<AuthViewModel>() },
-    invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get<InvoiceReceiptViewModel>() }
+fun App() {
+    KoinContext {
+        AppContent()
+    }
+}
+@Composable
+private fun AppContent(
+    viewModel: DebtQuizViewModel = koinViewModel(),
+    authViewModel: AuthViewModel = koinViewModel(),
+    invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(),
 ) {
-    val authState by authViewModel.uiState.collectAsState()
-    val accountStore by authViewModel.accountStore.collectAsState()
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val accountStore by authViewModel.accountStore.collectAsStateWithLifecycle()
     val hasPersistedAccount = accountStore.activeUserId != null
     var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     val navController = rememberNavController()
-
     LaunchedEffect(authState) {
         when (authState) {
             is AuthUiState.SignedIn -> {
@@ -111,47 +109,35 @@ fun App(
             is AuthUiState.Loading -> Unit
         }
     }
-
-    DisposableEffect(viewModel, authViewModel, invoiceViewModel) {
-        onDispose {
-            viewModel.clear()
-            authViewModel.clear()
-            invoiceViewModel.clear()
-        }
-    }
-
-    val uiState by viewModel.uiState.collectAsState()
-    val latestInvoice by invoiceViewModel.latestInvoice.collectAsState()
-    val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val latestInvoice by invoiceViewModel.latestInvoice.collectAsStateWithLifecycle()
+    val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
     var savedInvoiceCardDismissed by remember { mutableStateOf(false) }
-
     LaunchedEffect(latestInvoice?.invoiceId) {
         savedInvoiceCardDismissed = false
     }
-
     LaunchedEffect(uiState.step) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
-            navController.currentDestination?.route == AppDestination.Quiz.route
+            navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true
         ) {
-            val destination = AppDestination.Invoice(step.invoice.invoiceId).route
+            val destination = AppDestination.Invoice(step.invoice.invoiceId)
             navController.navigate(destination) {
-                popUpTo(AppDestination.Quiz.route) { inclusive = true }
+                popUpTo<AppDestination.Quiz> { inclusive = true }
                 launchSingleTop = true
             }
-            pushBrowserHistoryState(destination)
+            pushBrowserHistoryState(destination.browserPath())
         }
     }
-
     DisposableEffect(showAuth, uiState.step, navController) {
         val removeListener = addBrowserPopStateListener {
             when {
                 showAuth -> showAuth = false
-                navController.currentDestination?.route == AppDestination.Invoice.ROUTE -> {
+                navController.currentDestination?.hasRoute<AppDestination.Invoice>() == true -> {
                     viewModel.resetQuiz()
                     navController.popBackStack()
                 }
-                navController.currentDestination?.route == AppDestination.Quiz.route -> {
+                navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true -> {
                     val currentStep = uiState.step
                     if (currentStep is QuizScreenStep.QuestionStep) {
                         if (currentStep.stepIndex > 0) viewModel.previousStep()
@@ -171,7 +157,6 @@ fun App(
         }
         onDispose(removeListener)
     }
-
     AppTheme {
         Scaffold(
             containerColor = BabyBlue
@@ -190,7 +175,6 @@ fun App(
                         val logoWidth = if (maxWidth < 600.dp) 120.dp else 160.dp
                         val logoHeight = 48.dp
                         val headerTopPadding = if (maxWidth < 600.dp) 4.dp else 8.dp
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -211,20 +195,20 @@ fun App(
                                         indication = null,
                                         onClick = {
                                             viewModel.resetQuiz()
-                                            navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                            navController.popBackStack<AppDestination.Home>(
+                                                inclusive = false
+                                            )
                                         }
                                     ),
                                 contentScale = ContentScale.Fit,
                                 alignment = Alignment.CenterStart
                             )
-
                             val activeAccount = accountStore.accounts.find {
                                 it.userId == accountStore.activeUserId
                             }
                             val otherAccounts = accountStore.accounts.filterNot {
                                 it.userId == accountStore.activeUserId
                             }
-
                             if (activeAccount == null) {
                                 Surface(
                                     modifier = Modifier
@@ -262,7 +246,6 @@ fun App(
                                             )
                                         }
                                     }
-
                                     DropdownMenu(
                                         expanded = accountMenuExpanded,
                                         onDismissRequest = { accountMenuExpanded = false },
@@ -270,7 +253,12 @@ fun App(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.widthIn(min = 260.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Column(
+                                            modifier = Modifier.padding(
+                                                horizontal = 16.dp,
+                                                vertical = 10.dp
+                                            )
+                                        ) {
                                             Text(
                                                 text = "Sesión iniciada como",
                                                 style = MaterialTheme.typography.labelSmall,
@@ -283,15 +271,17 @@ fun App(
                                                 color = HeroInk
                                             )
                                         }
-
                                         HorizontalDivider()
-
                                         if (otherAccounts.isNotEmpty()) {
                                             Text(
                                                 text = "Cambiar de cuenta",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = HeroInk.copy(alpha = 0.65f),
-                                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+                                                modifier = Modifier.padding(
+                                                    start = 16.dp,
+                                                    top = 8.dp,
+                                                    bottom = 4.dp
+                                                )
                                             )
                                             otherAccounts.forEach { account ->
                                                 DropdownMenuItem(
@@ -314,7 +304,11 @@ fun App(
                                                                     )
                                                                 }
                                                             }
-                                                            Text(account.email, style = MaterialTheme.typography.bodySmall, color = HeroInk)
+                                                            Text(
+                                                                account.email,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = HeroInk
+                                                            )
                                                         }
                                                     },
                                                     onClick = {
@@ -322,14 +316,15 @@ fun App(
                                                         invoiceViewModel.clearLatestInvoice()
                                                         savedInvoiceCardDismissed = false
                                                         viewModel.resetQuiz()
-                                                        navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                        navController.popBackStack<AppDestination.Home>(
+                                                            inclusive = false
+                                                        )
                                                         authViewModel.switchAccount(account.userId)
                                                     }
                                                 )
                                             }
                                             HorizontalDivider()
                                         }
-
                                         DropdownMenuItem(
                                             text = { Text("Añadir otra cuenta", color = HeroInk) },
                                             onClick = {
@@ -351,7 +346,9 @@ fun App(
                                                 savedInvoiceCardDismissed = false
                                                 viewModel.resetQuiz()
                                                 authViewModel.signOutActiveAccount()
-                                                navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                navController.popBackStack<AppDestination.Home>(
+                                                    inclusive = false
+                                                )
                                                 showAuth = true
                                             }
                                         )
@@ -360,19 +357,13 @@ fun App(
                             }
                         }
                     }
-
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        val contentWidth = if (uiState.step is QuizScreenStep.Intro) {
-                            minOf(maxWidth, 1680.dp)
-                        } else {
-                            minOf(maxWidth, 1680.dp)
-                        }
+                        val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
-
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -382,47 +373,45 @@ fun App(
                         ) {
                             NavHost(
                                 navController = navController,
-                                startDestination = AppDestination.Home.route,
+                                startDestination = AppDestination.Home,
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                composable(AppDestination.Home.route) {
+                                composable<AppDestination.Home> {
                                     IntroScreen(
                                         selectedCountry = uiState.selectedCountry,
                                         savedInvoice = latestInvoice,
                                         onOpenSavedInvoice = { invoice ->
                                             viewModel.openSavedInvoice(invoice)
-                                            val destination = AppDestination.Invoice(invoice.invoiceId).route
+                                            val destination = AppDestination.Invoice(invoice.invoiceId)
                                             navController.navigate(destination) {
                                                 launchSingleTop = true
                                             }
-                                            pushBrowserHistoryState(destination)
+                                            pushBrowserHistoryState(destination.browserPath())
                                         },
                                         onStartQuiz = {
                                             viewModel.startQuiz()
-                                            val destination = AppDestination.Quiz.route
-                                            navController.navigate(destination) {
+                                            navController.navigate(AppDestination.Quiz) {
                                                 launchSingleTop = true
                                             }
-                                            pushBrowserHistoryState(destination)
+                                            pushBrowserHistoryState(AppDestination.Quiz.browserPath())
                                         },
                                         onDisputeInvoice = {
                                             invoiceViewModel.clearLatestInvoice()
                                             savedInvoiceCardDismissed = false
                                             viewModel.resetQuiz()
                                             viewModel.startQuiz()
-                                            val destination = AppDestination.Quiz.route
-                                            navController.navigate(destination) {
+                                            navController.navigate(AppDestination.Quiz) {
                                                 launchSingleTop = true
                                             }
-                                            pushBrowserHistoryState(destination)
+                                            pushBrowserHistoryState(AppDestination.Quiz.browserPath())
                                         },
                                         onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
                                         showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
-                                        isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice
+                                        isPrimaryActionLoading = authState is AuthUiState.Loading ||
+                                            isLoadingLatestInvoice
                                     )
                                 }
-
-                                composable(AppDestination.Quiz.route) {
+                                composable<AppDestination.Quiz> {
                                     when (val step = uiState.step) {
                                         is QuizScreenStep.QuestionStep -> QuizStepperScreen(
                                             uiState = uiState,
@@ -437,7 +426,9 @@ fun App(
                                                 if (step.stepIndex > 0) viewModel.previousStep()
                                                 else {
                                                     viewModel.resetQuiz()
-                                                    navController.popBackStack(AppDestination.Home.route, inclusive = false)
+                                                    navController.popBackStack<AppDestination.Home>(
+                                                        inclusive = false
+                                                    )
                                                 }
                                             }
                                         )
@@ -453,19 +444,17 @@ fun App(
                                                 savedInvoiceCardDismissed = false
                                                 viewModel.resetQuiz()
                                                 viewModel.startQuiz()
-                                                val destination = AppDestination.Quiz.route
-                                                navController.navigate(destination) {
-                                                    popUpTo(AppDestination.Invoice.ROUTE) { inclusive = true }
+                                                navController.navigate(AppDestination.Quiz) {
+                                                    popUpTo<AppDestination.Invoice> { inclusive = true }
                                                     launchSingleTop = true
                                                 }
-                                                pushBrowserHistoryState(destination)
+                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
                                             }
                                         )
                                         is QuizScreenStep.Intro -> Unit
                                     }
                                 }
-
-                                composable(AppDestination.Invoice.ROUTE) {
+                                composable<AppDestination.Invoice> {
                                     val invoice = (uiState.step as? QuizScreenStep.Result)?.invoice
                                         ?: latestInvoice
                                     if (invoice != null) {
@@ -478,12 +467,11 @@ fun App(
                                                 savedInvoiceCardDismissed = false
                                                 viewModel.resetQuiz()
                                                 viewModel.startQuiz()
-                                                val destination = AppDestination.Quiz.route
-                                                navController.navigate(destination) {
-                                                    popUpTo(AppDestination.Invoice.ROUTE) { inclusive = true }
+                                                navController.navigate(AppDestination.Quiz) {
+                                                    popUpTo<AppDestination.Invoice> { inclusive = true }
                                                     launchSingleTop = true
                                                 }
-                                                pushBrowserHistoryState(destination)
+                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
                                             }
                                         )
                                     }
@@ -491,7 +479,6 @@ fun App(
                             }
                         }
                     }
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -503,15 +490,13 @@ fun App(
                         val tickerScrollState = rememberScrollState()
                         var tickerCopyWidth by remember { mutableStateOf(0f) }
                         var tickerSnapshotText by remember { mutableStateOf("") }
-
                         LaunchedEffect(uiState.tickerActivities) {
                             if (tickerSnapshotText.isEmpty() && uiState.tickerActivities.isNotEmpty()) {
                                 tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
                                     "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
-                            }
+                                }
                             }
                         }
-
                         LaunchedEffect(Unit) {
                             while (true) {
                                 delay(90_000)
@@ -519,10 +504,9 @@ fun App(
                                 tickerCopyWidth = 0f
                                 tickerSnapshotText = uiState.tickerActivities.joinToString("   •   ") { activity ->
                                     "${activity.fullName}(${activity.countryCode}) · $${formatTickerAmount(activity)}"
-                            }
+                                }
                             }
                         }
-
                         if (uiState.tickerActivities.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
@@ -543,34 +527,31 @@ fun App(
                                         letterSpacing = 1.sp,
                                         softWrap = false
                                     )
+                                }
                             }
                         }
-                    }
-
-                    LaunchedEffect(tickerCopyWidth) {
-                        while (tickerCopyWidth > 0f) {
-                            if (tickerScrollState.value >= tickerCopyWidth.toInt()) {
-                                tickerScrollState.scrollTo(0)
-                            } else {
-                                tickerScrollState.scrollBy(0.6f)
+                        LaunchedEffect(tickerCopyWidth) {
+                            while (tickerCopyWidth > 0f) {
+                                if (tickerScrollState.value >= tickerCopyWidth.toInt()) {
+                                    tickerScrollState.scrollTo(0)
+                                } else {
+                                    tickerScrollState.scrollBy(0.6f)
+                                }
+                                delay(16)
                             }
-                            delay(16)
                         }
                     }
                 }
+                if (showAuth) {
+                    AuthScreen(
+                        viewModel = authViewModel,
+                        onClose = { showAuth = false }
+                    )
+                }
             }
-
-            if (showAuth) {
-                AuthScreen(
-                    viewModel = authViewModel,
-                    onClose = { showAuth = false }
-                )
-            }
-        }
         }
     }
 }
-
 private fun formatTickerAmount(activity: QuizActivity): String {
     val cents = (activity.debtAmountUsd * 100).toLong()
     val whole = cents / 100
@@ -580,6 +561,5 @@ private fun formatTickerAmount(activity: QuizActivity): String {
         .chunked(3)
         .joinToString(".")
         .reversed()
-
     return "$grouped,$fraction"
 }

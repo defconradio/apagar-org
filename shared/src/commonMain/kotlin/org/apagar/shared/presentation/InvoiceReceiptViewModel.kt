@@ -1,10 +1,7 @@
 package org.apagar.shared.presentation
 
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,9 +19,7 @@ sealed interface InvoiceSaveState {
 
 class InvoiceReceiptViewModel(
     private val repository: InvoiceRepository,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default
-) {
-    private val viewModelScope = CoroutineScope(SupervisorJob() + dispatcher)
+) : ViewModel() {
     private val _saveState = MutableStateFlow<InvoiceSaveState>(InvoiceSaveState.Idle)
     val saveState: StateFlow<InvoiceSaveState> = _saveState.asStateFlow()
     private var savedInvoiceNumber: String? = null
@@ -86,9 +81,5 @@ class InvoiceReceiptViewModel(
     fun clearLatestInvoice() {
         _isLoadingLatestInvoice.update { false }
         _latestInvoice.update { null }
-    }
-
-    fun clear() {
-        viewModelScope.cancel()
     }
 }

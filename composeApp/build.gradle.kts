@@ -8,16 +8,15 @@ plugins {
 }
 
 kotlin {
+    val projectDirPath = project.projectDir.path
+
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser {
             commonWebpackConfig {
                 outputFileName = "composeApp.js"
                 devServer = (devServer ?: KotlinWebpackConfig.DevServer()).apply {
-                    static = (static ?: mutableListOf()).apply {
-                        // Serve project sources to enable Wasm debugging in browser DevTools
-                        add(project.projectDir.path)
-                    }
+                    static(projectDirPath)
                 }
             }
         }

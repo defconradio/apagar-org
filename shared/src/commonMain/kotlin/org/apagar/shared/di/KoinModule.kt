@@ -21,8 +21,18 @@ fun initKoin() {
 
 /**
  * Initializes cross-platform Napier logging. Call once at app startup on each platform.
+ * Only installs [DebugAntilog] when [isDebug] is true so release builds do not emit debug logs.
+ */
+fun initLogger(isDebug: Boolean) {
+    if (isDebug) {
+        Napier.base(DebugAntilog())
+    }
+}
+
+/**
+ * Convenience zero-arg overload for Swift/Wasm entry points.
  */
 fun initLogger() {
-    Napier.base(DebugAntilog())
+    initLogger(isDebug = true)
 }
 

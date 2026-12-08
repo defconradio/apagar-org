@@ -10,10 +10,12 @@ class AndroidApp : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        initLogger()
+        initLogger(isDebug = BuildConfig.DEBUG)
 
         initKoin {
-            androidLogger()
+            if (BuildConfig.DEBUG) {
+                androidLogger()
+            }
             androidContext(this@AndroidApp)
         }
     }

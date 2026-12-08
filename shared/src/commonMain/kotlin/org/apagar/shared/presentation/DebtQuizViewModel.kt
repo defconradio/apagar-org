@@ -1,20 +1,17 @@
 package org.apagar.shared.presentation
 
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apagar.shared.domain.model.ChildrenBracket
 import org.apagar.shared.domain.model.CountryDebtProfile
+import org.apagar.shared.domain.model.DebtInvoice
 import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.domain.model.QuizSubmission
 import org.apagar.shared.domain.model.StealthOption
@@ -25,9 +22,7 @@ import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
 class DebtQuizViewModel(
     private val repository: DebtDataRepository,
     private val calculateDebtInvoiceUseCase: CalculateDebtInvoiceUseCase,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default
-) {
-    private val viewModelScope = CoroutineScope(SupervisorJob() + dispatcher)
+) : ViewModel() {
     private var calculationJob: Job? = null
 
     private val countries = repository.getCountries()
@@ -147,7 +142,7 @@ class DebtQuizViewModel(
         }
     }
 
-    fun openSavedInvoice(invoice: org.apagar.shared.domain.model.DebtInvoice) {
+    fun openSavedInvoice(invoice: DebtInvoice) {
         calculationJob?.cancel()
         _uiState.update { it.copy(step = QuizScreenStep.Result(invoice)) }
     }
@@ -167,13 +162,12 @@ class DebtQuizViewModel(
         }
     }
 
-    fun clear() {
-        viewModelScope.cancel()
+    internal fun stopTicker() {
+        tickerJob?.cancel()
     }
 
     companion object {
         const val TOTAL_STEPS = 5
         private const val LAST_STEP_INDEX = TOTAL_STEPS - 1
-        private const val TICKER_INTERVAL_MS = 6500L
     }
 }

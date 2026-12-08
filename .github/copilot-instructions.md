@@ -4,18 +4,20 @@ This repository is a production-ready Kotlin Multiplatform (KMP) scaffold with C
 
 ## Architecture & Code Standards
 - **Multiplatform Structure:**
-  - `shared/`: Cross-platform core with Clean Architecture layers:
-    - `domain/`: Pure Kotlin business logic (entities, use cases, repository interfaces). No UI or platform framework dependencies.
-    - `data/`: Network clients (Ktor 3.0.1), persistence (DataStore), DTOs, and repository implementations.
-    - `presentation/`: UI state holders (ViewModels, `StateFlow`).
-    - `di/`: Dependency injection modules using Koin 4.0.0 (`CommonModule.kt`, `platformModule`).
-  - `composeApp/`: JetBrains Compose Multiplatform UI targeting Android, Desktop JVM, and Wasm (Web).
-  - `androidApp/`: Android application launcher & configuration.
-  - `desktopApp/`: Desktop JVM runner.
+  - `shared/`: Cross-platform core & shared Compose Multiplatform UI (`App.kt`, `MainViewController.kt`) with Clean Architecture layers:
+    - `domain/`: Pure Kotlin business logic (entities, use cases, repository interfaces). No UI, DI, or platform framework dependencies.
+    - `data/`: Network clients (Ktor 3.6.2 — CIO on Android/JVM, Darwin on iOS, JS on Wasm), persistence (`datastore-preferences-core`), DTOs, and repository implementations.
+    - `presentation/`: MVVM state holders (`ViewModel` via JetBrains Lifecycle, `StateFlow<UiState>`), type-safe `@Serializable` navigation (`presentation/navigation/`), theme (`presentation/ui/theme/`), and screens (`presentation/ui/`).
+    - `di/`: Dependency injection modules using Koin 4.0.0 (`KoinModule.kt`, `AppModule.kt`, `NetworkModule.kt`, `platformModule`), with `viewModelOf(...)` and `koinViewModel()`.
+  - `composeApp/`: Wasm (Web) Compose Multiplatform executable launcher (`wasmJsMain/kotlin/main.kt`).
+  - `androidApp/`: Android application launcher (`AndroidApp.kt`, `MainActivity.kt`), R8/ProGuard config, and lint enforcement.
+  - `iosApp/`: SwiftUI host wrapping `Shared.xcframework`.
+  - `desktopApp/`: Optional Desktop JVM runner.
   - `serverApp/`: Optional backend service.
 - **Tech Stack & Toolchain:**
-  - Kotlin 2.1.20, Java JDK 21 (Toolchain enforced), Gradle wrapper.
-  - Logging via Napier (`initLogger()`).
+  - Kotlin 2.3.21, Java JDK 21 (Toolchain enforced), Gradle wrapper.
+  - KSP plugin staged in root `build.gradle.kts` (`apply false`); when adding KSP processors, wire them per supported target (`kspAndroid`, `kspJvm`, `kspIos*`).
+  - Logging via Napier (`initLogger(isDebug = BuildConfig.DEBUG)` on Android; zero-arg `initLogger()` for Swift/Wasm).
   - Resources via Compose Multiplatform Resources (`Res`).
 
 ## Agent Guardrails & Security Policies

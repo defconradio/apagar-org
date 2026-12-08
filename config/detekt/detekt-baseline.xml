@@ -1,6 +1,6 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ConstructorParameterNaming:InvoiceDto.kt$CreateInvoiceDto$val base_per_capita_usd: Double</ID>
     <ID>ConstructorParameterNaming:InvoiceDto.kt$CreateInvoiceDto$val country_code: String</ID>
@@ -25,10 +25,11 @@
     <ID>ConstructorParameterNaming:SupabaseAuthRepository.kt$SupabaseAuthResponse$val error_description: String? = null</ID>
     <ID>ConstructorParameterNaming:SupabaseAuthRepository.kt$SupabaseAuthResponse$val refresh_token: String? = null</ID>
     <ID>ConstructorParameterNaming:SupabaseInvoiceRepository.kt$SupabaseInvoiceRepository.ExistingInvoiceIdDto$val invoice_id: String</ID>
-    <ID>CyclomaticComplexMethod:App.kt$@Composable fun App( viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get&lt;DebtQuizViewModel&gt;() }, authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get&lt;AuthViewModel&gt;() }, invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get&lt;InvoiceReceiptViewModel&gt;() } )</ID>
+    <ID>CyclomaticComplexMethod:App.kt$@Composable private fun AppContent( viewModel: DebtQuizViewModel = koinViewModel(), authViewModel: AuthViewModel = koinViewModel(), invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(), )</ID>
     <ID>CyclomaticComplexMethod:IntroScreen.kt$@Composable fun IntroScreen( selectedCountry: CountryDebtProfile, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onStartQuiz: () -&gt; Unit, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:InvoiceReceiptScreen.kt$@Composable fun InvoiceReceiptScreen( invoice: DebtInvoice, accessToken: String?, invoiceViewModel: InvoiceReceiptViewModel, onReset: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
-    <ID>FunctionNaming:App.kt$@Composable fun App( viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get&lt;DebtQuizViewModel&gt;() }, authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get&lt;AuthViewModel&gt;() }, invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get&lt;InvoiceReceiptViewModel&gt;() } )</ID>
+    <ID>FunctionNaming:App.kt$@Composable fun App()</ID>
+    <ID>FunctionNaming:App.kt$@Composable private fun AppContent( viewModel: DebtQuizViewModel = koinViewModel(), authViewModel: AuthViewModel = koinViewModel(), invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(), )</ID>
     <ID>FunctionNaming:AuthScreen.kt$@Composable fun AuthScreen( viewModel: AuthViewModel, onClose: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:CalculatingScreen.kt$@Composable fun CalculatingScreen( statusMessageEs: String, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:IntroScreen.kt$@Composable fun IntroScreen( selectedCountry: CountryDebtProfile, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onStartQuiz: () -&gt; Unit, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, modifier: Modifier = Modifier )</ID>
@@ -42,17 +43,13 @@
     <ID>FunctionNaming:QuizStepperScreen.kt$@Composable private fun SelectableOptionCard( title: String, subtitle: String?, selected: Boolean, onClick: () -&gt; Unit, leadingContent: (@Composable () -&gt; Unit)? = null, showRadio: Boolean = true )</ID>
     <ID>FunctionNaming:QuizStepperScreen.kt$@Composable private fun StealthQuestionStep( questionEs: String, options: List&lt;StealthOption&gt;, selected: StealthOption?, onSelect: (StealthOption) -&gt; Unit )</ID>
     <ID>FunctionNaming:QuizStepperScreen.kt$@Composable private fun WorkSectorStep( selected: WorkSector, onSelect: (WorkSector) -&gt; Unit )</ID>
-    <ID>FunctionNaming:ScreenA.kt$@Composable fun ScreenA( onNavigateToTrade: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
-    <ID>FunctionNaming:ScreenB.kt$@Composable fun ScreenB( onNavigateToProfile: () -&gt; Unit, onNavigateBack: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
-    <ID>FunctionNaming:ScreenC.kt$@Composable fun ScreenC( onNavigateToHome: () -&gt; Unit, onNavigateBack: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:Theme.android.kt$@Composable actual fun SystemBarColoring()</ID>
     <ID>FunctionNaming:Theme.ios.kt$@Composable actual fun SystemBarColoring()</ID>
     <ID>FunctionNaming:Theme.jvm.kt$@Composable actual fun SystemBarColoring()</ID>
     <ID>FunctionNaming:Theme.kt$@Composable expect fun SystemBarColoring()</ID>
     <ID>FunctionNaming:Theme.kt$@Composable fun AppTheme( content: @Composable () -&gt; Unit )</ID>
     <ID>FunctionNaming:Theme.wasmJs.kt$@Composable actual fun SystemBarColoring()</ID>
-    <ID>FunctionOnlyReturningConstant:Greeting.kt$Greeting$fun greeting(): String</ID>
-    <ID>LongMethod:App.kt$@Composable fun App( viewModel: DebtQuizViewModel = remember { KoinPlatform.getKoin().get&lt;DebtQuizViewModel&gt;() }, authViewModel: AuthViewModel = remember { KoinPlatform.getKoin().get&lt;AuthViewModel&gt;() }, invoiceViewModel: InvoiceReceiptViewModel = remember { KoinPlatform.getKoin().get&lt;InvoiceReceiptViewModel&gt;() } )</ID>
+    <ID>LongMethod:App.kt$@Composable private fun AppContent( viewModel: DebtQuizViewModel = koinViewModel(), authViewModel: AuthViewModel = koinViewModel(), invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(), )</ID>
     <ID>LongMethod:AuthScreen.kt$@Composable fun AuthScreen( viewModel: AuthViewModel, onClose: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:IntroScreen.kt$@Composable fun IntroScreen( selectedCountry: CountryDebtProfile, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onStartQuiz: () -&gt; Unit, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:InvoiceReceiptScreen.kt$@Composable fun InvoiceReceiptScreen( invoice: DebtInvoice, accessToken: String?, invoiceViewModel: InvoiceReceiptViewModel, onReset: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
@@ -111,12 +108,8 @@
     <ID>MagicNumber:IntroScreen.kt$180f</ID>
     <ID>MagicNumber:IntroScreen.kt$592f</ID>
     <ID>MagicNumber:LocalDebtDataRepositoryImpl.kt$LocalDebtDataRepositoryImpl$6500</ID>
-    <ID>MagicNumber:NetworkModule.kt$15_000</ID>
     <ID>MagicNumber:QuizStepperScreen.kt$2026</ID>
     <ID>MagicNumber:QuizStepperScreen.kt$3</ID>
-    <ID>MaxLineLength:App.kt$Text(account.email, style = MaterialTheme.typography.bodySmall, color = HeroInk)</ID>
-    <ID>MaxLineLength:App.kt$isPrimaryActionLoading = authState is AuthUiState.Loading || isLoadingLatestInvoice</ID>
-    <ID>MaxLineLength:App.kt$navController.popBackStack(AppDestination.Home.route, inclusive = false)</ID>
     <ID>MaxLineLength:App.kt$text = account.email.firstOrNull()?.uppercase() ?: "U"</ID>
     <ID>MaxLineLength:AuthBrowser.android.kt$actual fun saveAccountSession(account: SavedAccount): AccountStoreState</ID>
     <ID>MaxLineLength:AuthBrowser.ios.kt$actual fun saveAccountSession(account: SavedAccount): AccountStoreState</ID>
@@ -259,7 +252,6 @@
     <ID>MaxLineLength:StealthQuestionBank.kt$StealthQuestionBank$StealthOption("q_wifi_3", "Conectarme solo para mandar un mensaje y avisarle que le ponga clave", IdeologyAlignment.NEUTRAL_PRAGMATIC)</ID>
     <ID>MaxLineLength:StealthQuestionBank.kt$StealthQuestionBank$StealthQuestion</ID>
     <ID>MaxLineLength:SupabaseInvoiceRepository.kt$SupabaseInvoiceRepository$val duplicateKey = details.contains("23505") || details.contains("duplicate key") || details.contains("invoices_invoice_id_key") || details.contains("invoices_invoice_number_key")</ID>
-    <ID>MemberNameEqualsClassName:Greeting.kt$Greeting$fun greeting(): String</ID>
     <ID>ReturnCount:InvoiceReceiptViewModel.kt$InvoiceReceiptViewModel$fun saveForAuthenticatedUser(invoice: DebtInvoice, accessToken: String?)</ID>
     <ID>TooGenericExceptionCaught:SupabaseAuthRepository.kt$SupabaseAuthRepository$error: Throwable</ID>
     <ID>TooManyFunctions:AuthBrowser.android.kt$org.apagar.shared.domain.service.AuthBrowser.android.kt</ID>
@@ -267,10 +259,9 @@
     <ID>TooManyFunctions:AuthBrowser.jvm.kt$org.apagar.shared.domain.service.AuthBrowser.jvm.kt</ID>
     <ID>TooManyFunctions:AuthBrowser.kt$org.apagar.shared.domain.service.AuthBrowser.kt</ID>
     <ID>TooManyFunctions:AuthBrowser.wasmJs.kt$org.apagar.shared.domain.service.AuthBrowser.wasmJs.kt</ID>
-    <ID>TooManyFunctions:DebtQuizViewModel.kt$DebtQuizViewModel</ID>
+    <ID>TooManyFunctions:DebtQuizViewModel.kt$DebtQuizViewModel : ViewModel</ID>
     <ID>UnusedParameter:IntroScreen.kt$selectedCountry: CountryDebtProfile</ID>
     <ID>UnusedParameter:QuizStepperScreen.kt$showRadio: Boolean = true</ID>
     <ID>UnusedPrivateProperty:AuthViewModel.kt$AuthViewModel$private val config: AuthConfig</ID>
-    <ID>UnusedPrivateProperty:DebtQuizViewModel.kt$DebtQuizViewModel.Companion$private const val TICKER_INTERVAL_MS = 6500L</ID>
   </CurrentIssues>
 </SmellBaseline>

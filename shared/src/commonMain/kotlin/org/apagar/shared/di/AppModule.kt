@@ -20,6 +20,7 @@ import org.apagar.shared.domain.usecase.RecordSessionCheckpointUseCase
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val appModule = module {
@@ -69,20 +70,8 @@ val appModule = module {
     factory { EvaluateRunUseCase(diagnoseRootCause = get()) }
     factory { RecordEvaluationUseCase(repository = get(), evaluateRun = get()) }
 
-    // Presentation Layer
-    factory {
-        DebtQuizViewModel(
-            repository = get(),
-            calculateDebtInvoiceUseCase = get()
-        )
-    }
-    factory {
-        AuthViewModel(
-            repository = get(),
-            config = get()
-        )
-    }
-    factory {
-        InvoiceReceiptViewModel(repository = get())
-    }
+    // Presentation Layer (lifecycle-scoped via koin-compose-viewmodel)
+    viewModelOf(::DebtQuizViewModel)
+    viewModelOf(::AuthViewModel)
+    viewModelOf(::InvoiceReceiptViewModel)
 }

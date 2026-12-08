@@ -13,14 +13,15 @@ runs (and your review) aren't wasted on an avoidable failure.
 ## Pre-PR checklist (run these, in order)
 
 ```bash
-# 1. Shared module builds and unit tests pass (required)
-./gradlew :shared:assemble :shared:jvmTest
+# 1. Shared module builds and JVM + Android unit tests pass (required)
+./gradlew :shared:assemble :shared:jvmTest :shared:testDebugUnitTest
 
-# 2. Quality gate: lint must pass (fails only on findings not in the baseline)
+# 2. Quality gate: detekt must pass (fails only on findings not in the baseline)
 ./gradlew :shared:detekt
 
-# 3. Touched a UI or target? Validate that target too
-./gradlew :androidApp:assembleDebug
+# 3. Touched a UI, DI, serialization, or target? Validate the affected targets too
+./gradlew :androidApp:assembleDebug :androidApp:lintDebug
+./gradlew :androidApp:assembleRelease   # validates R8/ProGuard rules
 ./gradlew :composeApp:wasmJsBrowserDistribution
 
 # 4. Touched workflows/config? Sanity-check the YAML/JSON parses
@@ -28,8 +29,13 @@ python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('.gith
 python3 -c "import json; json.load(open('docs/ruleset.json'))"
 ```
 
-Modified Kotlin domain logic? Make sure tests cover it under `shared/src/commonTest/` and keep the
-domain layer pure (no Android/Ktor/Compose/JVM-only imports under `domain/`).
+## Architecture & MVVM conventions
+
+- **Clean Architecture:** Keep `shared/src/commonMain/.../domain/` pure Kotlin (no Android, Ktor, Compose, Koin, or JVM-only imports). Guard shared in-memory state with `kotlinx.coroutines.sync.Mutex`.
+- **ViewModels & DI:** Extend `androidx.lifecycle.ViewModel` (JetBrains Lifecycle) using `viewModelScope`, register with `viewModelOf(...)` in `AppModule.kt`, inject in Compose via `koinViewModel()`, and collect flows with `collectAsStateWithLifecycle()`.
+- **Navigation:** Use `@Serializable` type-safe routes under `presentation/navigation/` (`AppDestination`).
+- **Logging & Networking:** Gate debug logging via `initLogger(isDebug = BuildConfig.DEBUG)` on Android (zero-arg `initLogger()` on iOS/Wasm). Never log unredacted `Authorization` or `apikey` headers.
+- **Tests:** Add unit tests under `shared/src/commonTest/` (using `Dispatchers.setMain` / `resetMain` for ViewModel tests).
 
 ## Required checks (CI must be green before merge)
 
