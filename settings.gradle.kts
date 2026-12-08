@@ -15,6 +15,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
+}
 dependencyResolutionManagement {
     // PREFER_PROJECT is required by Kotlin/Wasm & JS plugins which register Node/Yarn/Binaryen repositories
     repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
