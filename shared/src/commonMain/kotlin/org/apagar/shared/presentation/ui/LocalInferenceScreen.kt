@@ -4,12 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,20 +40,21 @@ import org.apagar.shared.presentation.ui.theme.PaperVariant
 import org.apagar.shared.presentation.ui.theme.StampRed
 
 private const val MOBILE_BREAKPOINT_DP = 600
-private const val WIDE_BREAKPOINT_DP = 840
-private const val OUTER_VERTICAL_PADDING_DP = 20
+private const val CONTENT_MAX_WIDTH_DP = 520
+private const val OUTER_VERTICAL_PADDING_DP = 24
 private const val SECTION_GAP_DP = 16
 private const val CARD_CORNER_DP = 12
 private const val CARD_PADDING_DP = 16
+private const val BUTTON_HEIGHT_DP = 48
 
 private const val EMPTY_OUTPUT_HINT =
     "Escribe un problema y ejecútalo. La respuesta aparecerá aquí y podrás seleccionarla para copiarla."
 
 /**
- * On-device inference test bench. Layout follows the responsive pattern used across screens
- * (see medicina-vial): full available width, tighter padding below the 600dp mobile breakpoint,
- * and prompt/result columns side by side above 840dp. Model output and status text are wrapped in
- * [SelectionContainer] so they can be selected and copied on desktop and mobile alike.
+ * On-device inference test bench. Uses the same sizing as the quiz screen: content is centered in a
+ * [CONTENT_MAX_WIDTH_DP]-wide column with 16dp (mobile) / 32dp (desktop) side padding, so it looks
+ * identical on phone and desktop. Model output and status text sit in a [SelectionContainer] so they
+ * can be selected and copied.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -62,56 +65,84 @@ fun LocalInferenceScreen(
     onDownloadModel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier) {
         val isMobile = maxWidth < MOBILE_BREAKPOINT_DP.dp
-        val isWide = maxWidth >= WIDE_BREAKPOINT_DP.dp
-        val horizontalPadding = if (isMobile) 16.dp else 24.dp
+        val horizontalPadding = if (isMobile) 16.dp else 32.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = horizontalPadding, vertical = OUTER_VERTICAL_PADDING_DP.dp),
-            verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = "Gemini Nano en el dispositivo",
-                    style = if (isMobile) MaterialTheme.typography.titleLarge
-                    else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = HeroInk,
-                )
-            }
-            SupportCard(
-                support = uiState.support,
-                isDownloading = uiState.isDownloading,
-                downloadProgress = uiState.downloadProgress,
-                onDownloadModel = onDownloadModel,
-            )
-            if (isWide) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp),
-                ) {
-                    PromptPane(
-                        uiState = uiState,
-                        onPromptChange = onPromptChange,
-                        onRun = onRun,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ResultPane(uiState = uiState, modifier = Modifier.weight(1f))
-                }
-            } else {
-                PromptPane(
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalPadding, vertical = OUTER_VERTICAL_PADDING_DP.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                InferenceContent(
                     uiState = uiState,
                     onPromptChange = onPromptChange,
                     onRun = onRun,
-                    modifier = Modifier.fillMaxWidth(),
+                    onDownloadModel = onDownloadModel,
                 )
-                ResultPane(uiState = uiState, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun InferenceContent(
+    uiState: LocalInferenceUiState,
+    onPromptChange: (String) -> Unit,
+    onRun: () -> Unit,
+    onDownloadModel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = CONTENT_MAX_WIDTH_DP.dp)
+            .fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp),
+    ) {
+        Text(
+            text = "GEMINI NANO · EN EL DISPOSITIVO",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = HeroInk,
+        )
+        SupportCard(
+            support = uiState.support,
+            isDownloading = uiState.isDownloading,
+            downloadProgress = uiState.downloadProgress,
+            onDownloadModel = onDownloadModel,
+        )
+        OutlinedTextField(
+            value = uiState.prompt,
+            onValueChange = onPromptChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Escribe tu problema") },
+            minLines = 4,
+            maxLines = 12,
+        )
+        Button(
+            onClick = onRun,
+            enabled = uiState.prompt.isNotBlank() &&
+                !uiState.isRunning &&
+                uiState.support.availability == EngineAvailability.AVAILABLE,
+            modifier = Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT_DP.dp),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = HeroInk,
+                contentColor = HeroCream,
+                disabledContainerColor = HeroInk.copy(alpha = 0.38f),
+                disabledContentColor = HeroCream.copy(alpha = 0.55f),
+            ),
+        ) {
+            Text(
+                text = if (uiState.isRunning) "Procesando…" else "Ejecutar en el dispositivo",
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        ResultSection(uiState = uiState)
     }
 }
 
@@ -164,54 +195,17 @@ private fun SupportCard(
     }
 }
 
+/** Notice and output, all wrapped in a [SelectionContainer] so text can be copied. */
 @Suppress("FunctionNaming")
 @Composable
-private fun PromptPane(
-    uiState: LocalInferenceUiState,
-    onPromptChange: (String) -> Unit,
-    onRun: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp)) {
-        OutlinedTextField(
-            value = uiState.prompt,
-            onValueChange = onPromptChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Escribe tu problema") },
-            minLines = 4,
-            maxLines = 12,
-        )
-        Button(
-            onClick = onRun,
-            enabled = uiState.prompt.isNotBlank() &&
-                !uiState.isRunning &&
-                uiState.support.availability == EngineAvailability.AVAILABLE,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
-        ) {
-            Text(
-                text = if (uiState.isRunning) "Procesando…" else "Ejecutar en el dispositivo",
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-/**
- * Result column: everything here (notice and output) is selectable so the model's answer can be
- * copied straight to the clipboard.
- */
-@Suppress("FunctionNaming")
-@Composable
-private fun ResultPane(uiState: LocalInferenceUiState, modifier: Modifier = Modifier) {
-    SelectionContainer(modifier = modifier) {
+private fun ResultSection(uiState: LocalInferenceUiState) {
+    SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp)) {
             uiState.notice?.let { NoticeCard(message = it) }
             if (uiState.output == null) {
-                ResultCard(title = "Respuesta del modelo local", body = EMPTY_OUTPUT_HINT, muted = true)
+                ResultCard(body = EMPTY_OUTPUT_HINT, muted = true)
             } else {
-                ResultCard(title = "Respuesta del modelo local", body = uiState.output, muted = false)
+                ResultCard(body = uiState.output, muted = false)
             }
         }
     }
@@ -237,7 +231,7 @@ private fun NoticeCard(message: String) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ResultCard(title: String, body: String, muted: Boolean) {
+private fun ResultCard(body: String, muted: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CARD_CORNER_DP.dp),
@@ -251,7 +245,7 @@ private fun ResultCard(title: String, body: String, muted: Boolean) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = title,
+                text = "Respuesta del modelo local",
                 style = MaterialTheme.typography.labelSmall,
                 color = InkMuted,
             )
