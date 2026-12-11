@@ -18,8 +18,8 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
  * MVVM state holder for on-device inference. Exposes an immutable [StateFlow] and consumes intent
  * events; it never reaches the network for inference because the underlying engine is local-only.
  *
- * The ViewModel pre-warms the model while the user types, streams partial text into the UI, and cancels
- * an in-flight generation when a new one starts.
+ * The ViewModel pre-warms the model while the user types, streams partial text into the active
+ * assistant message bubble, and supports cancelling or clearing the conversation.
  */
 class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
@@ -29,6 +29,7 @@ class LocalInferenceViewModel(
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
+    private var nextMessageId: Long = 1L
 
     init {
         refreshSupport()
@@ -50,13 +51,71 @@ class LocalInferenceViewModel(
     }
 
     fun run() {
-        val current = _uiState.value
-        if (current.prompt.isBlank() || current.isRunning) return
+        sendPrompt(_uiState.value.prompt)
+    }
+
+    fun sendPrompt(rawPrompt: String) {
+        val trimmed = rawPrompt.trim()
+        if (trimmed.isEmpty() || _uiState.value.isRunning) return
+
+        val userMsgId = nextMessageId++
+        val assistantMsgId = nextMessageId++
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
-            _uiState.update { it.copy(isRunning = true, output = null, notice = null) }
-            prepareLocalInference(current.prompt).collect(::onEvent)
+            _uiState.update { state ->
+                state.copy(
+                    prompt = "",
+                    isRunning = true,
+                    notice = null,
+                    messages = state.messages + listOf(
+                        ChatMessage(id = userMsgId, role = ChatRole.USER, text = trimmed),
+                        ChatMessage(
+                            id = assistantMsgId,
+                            role = ChatRole.ASSISTANT,
+                            text = "",
+                            isStreaming = true,
+                        ),
+                    ),
+                )
+            }
+            prepareLocalInference(trimmed).collect { event ->
+                when (event) {
+                    is LocalGenerationEvent.Partial -> _uiState.update { state ->
+                        state.copy(
+                            messages = replaceMessage(state.messages, assistantMsgId, event.text, true),
+                        )
+                    }
+                    is LocalGenerationEvent.Done -> applyResult(event.result, assistantMsgId, trimmed)
+                }
+            }
         }
+    }
+
+    fun stop() {
+        generationJob?.cancel()
+        generationJob = null
+        _uiState.update { state ->
+            state.copy(
+                isRunning = false,
+                messages = state.messages.mapNotNull { msg ->
+                    when {
+                        !msg.isStreaming -> msg
+                        msg.text.isBlank() -> null
+                        else -> msg.copy(isStreaming = false)
+                    }
+                },
+            )
+        }
+    }
+
+    fun clearConversation() {
+        generationJob?.cancel()
+        generationJob = null
+        _uiState.update { it.copy(messages = emptyList(), isRunning = false, notice = null) }
+    }
+
+    fun dismissNotice() {
+        _uiState.update { it.copy(notice = null) }
     }
 
     fun downloadModel() {
@@ -82,41 +141,63 @@ class LocalInferenceViewModel(
         super.onCleared()
     }
 
-    private fun onEvent(event: LocalGenerationEvent) {
-        when (event) {
-            is LocalGenerationEvent.Partial -> _uiState.update { it.copy(output = event.text) }
-            is LocalGenerationEvent.Done -> {
-                _uiState.update { it.copy(isRunning = false) }
-                applyResult(event.result)
-            }
-        }
-    }
+    private fun applyResult(
+        result: LlmGenerationResult,
+        assistantMsgId: Long,
+        submittedPrompt: String,
+    ) {
+        _uiState.update { state ->
+            when (result) {
+                is LlmGenerationResult.Success -> state.copy(
+                    isRunning = false,
+                    notice = null,
+                    messages = replaceMessage(state.messages, assistantMsgId, result.text, false),
+                )
 
-    private fun applyResult(result: LlmGenerationResult) {
-        when (result) {
-            is LlmGenerationResult.Success -> _uiState.update {
-                it.copy(output = result.text, notice = null)
-            }
+                LlmGenerationResult.ModelUnavailable -> failedTurnState(
+                    state = state,
+                    assistantMsgId = assistantMsgId,
+                    notice = state.support.summary,
+                )
 
-            LlmGenerationResult.ModelUnavailable -> _uiState.update {
-                it.copy(output = null, notice = it.support.summary)
-            }
+                is LlmGenerationResult.PromptTooLong -> failedTurnState(
+                    state = state,
+                    assistantMsgId = assistantMsgId,
+                    notice = "El texto es demasiado largo para el modelo local " +
+                        "(${result.estimatedTokens} tokens estimados, máximo ${result.budget}). " +
+                        "Reduce tu problema y vuelve a intentar.",
+                    restorePrompt = submittedPrompt,
+                )
 
-            is LlmGenerationResult.PromptTooLong -> _uiState.update {
-                it.copy(
-                    output = null,
-                    notice = tooLongMessage(result.estimatedTokens, result.budget),
+                is LlmGenerationResult.Failed -> failedTurnState(
+                    state = state,
+                    assistantMsgId = assistantMsgId,
+                    notice = result.message,
                 )
             }
-
-            is LlmGenerationResult.Failed -> _uiState.update {
-                it.copy(output = null, notice = result.message)
-            }
         }
     }
+}
 
-    private fun tooLongMessage(estimatedTokens: Int, budget: Int): String =
-        "El texto es demasiado largo para el modelo local " +
-            "($estimatedTokens tokens estimados, máximo $budget). " +
-            "Reduce tu problema y vuelve a intentar."
+private fun failedTurnState(
+    state: LocalInferenceUiState,
+    assistantMsgId: Long,
+    notice: String,
+    restorePrompt: String? = null,
+): LocalInferenceUiState = state.copy(
+    isRunning = false,
+    notice = notice,
+    prompt = restorePrompt ?: state.prompt,
+    messages = state.messages
+        .filterNot { it.id == assistantMsgId && it.text.isBlank() }
+        .map { if (it.id == assistantMsgId) it.copy(isStreaming = false) else it },
+)
+
+private fun replaceMessage(
+    messages: List<ChatMessage>,
+    id: Long,
+    text: String,
+    isStreaming: Boolean,
+): List<ChatMessage> = messages.map { msg ->
+    if (msg.id == id) msg.copy(text = text, isStreaming = isStreaming) else msg
 }

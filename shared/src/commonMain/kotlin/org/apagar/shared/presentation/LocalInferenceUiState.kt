@@ -2,11 +2,27 @@ package org.apagar.shared.presentation
 
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
+
+/** Sender role for a message in the on-device chat feed. */
+enum class ChatRole {
+    USER,
+    ASSISTANT,
+}
+
+/** One message bubble in the local-only AI chat history. */
+data class ChatMessage(
+    val id: Long,
+    val role: ChatRole,
+    val text: String,
+    val isStreaming: Boolean = false,
+)
 
 /**
- * State for the local-only inference screen. [support] carries the user-facing availability summary
- * and whether a download can be triggered; [notice] carries an actionable message for the
- * non-success generation outcomes (model unavailable, prompt over budget, failure).
+ * State for the local-only inference chat screen. [support] carries the user-facing availability
+ * summary and whether a download can be triggered; [messages] holds the conversation history;
+ * [notice] carries an actionable message for non-success outcomes (model unavailable, prompt over
+ * budget, failure).
  */
 data class LocalInferenceUiState(
     val support: DeviceSupport = DeviceSupport(
@@ -14,9 +30,16 @@ data class LocalInferenceUiState(
         summary = "Comprobando disponibilidad del modelo local…",
     ),
     val prompt: String = "",
+    val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgress: Float? = null,
-    val output: String? = null,
     val notice: String? = null,
-)
+    val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
+) {
+    val estimatedTokens: Int
+        get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())
+
+    val isOverBudget: Boolean
+        get() = estimatedTokens > tokenBudget
+}

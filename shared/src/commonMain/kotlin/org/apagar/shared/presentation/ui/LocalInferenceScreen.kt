@@ -1,91 +1,137 @@
 package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.presentation.LocalInferenceUiState
-import org.apagar.shared.presentation.ui.theme.BabyBlue
+import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.HeroCream
-import org.apagar.shared.presentation.ui.theme.appTextFieldColors
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
+import org.apagar.shared.presentation.ui.theme.HeroIceBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.PaperVariant
 import org.apagar.shared.presentation.ui.theme.StampRed
+import kotlin.math.roundToInt
 
 private const val MOBILE_BREAKPOINT_DP = 600
-private const val CONTENT_MAX_WIDTH_DP = 520
-private const val OUTER_VERTICAL_PADDING_DP = 24
-private const val SECTION_GAP_DP = 16
-private const val CARD_CORNER_DP = 12
-private const val CARD_PADDING_DP = 16
-private const val BUTTON_HEIGHT_DP = 48
+private const val CHAT_MAX_WIDTH_DP = 720
+private const val SHELL_CORNER_DP = 16
+private const val HEADER_BADGE_SIZE_DP = 36
+private const val HEADER_ICON_SIZE_DP = 18
+private const val STATUS_DOT_SIZE_DP = 8
+private const val DIVIDER_ALPHA = 0.16f
+private const val PERCENT_SCALE = 100
 
-private const val EMPTY_OUTPUT_HINT =
-    "Escribe un problema y ejecútalo. La respuesta aparecerá aquí y podrás seleccionarla para copiarla."
+/** Callbacks for [LocalInferenceScreen]. */
+@Immutable
+data class LocalInferenceActions(
+    val onPromptChange: (String) -> Unit,
+    val onRun: () -> Unit,
+    val onSelectStarter: (String) -> Unit,
+    val onStop: () -> Unit,
+    val onClear: () -> Unit,
+    val onDownloadModel: () -> Unit,
+    val onDismissNotice: () -> Unit,
+)
 
 /**
- * On-device inference test bench. Uses the same sizing as the quiz screen: content is centered in a
- * [CONTENT_MAX_WIDTH_DP]-wide column with 16dp (mobile) / 32dp (desktop) side padding, so it looks
- * identical on phone and desktop. Model output and status text sit in a [SelectionContainer] so they
- * can be selected and copied.
+ * Framed on-device AI chat workspace. Sits on the app's blue canvas as a crisp [HeroCream] card
+ * with a compact status header, scrollable chat bubbles, starter prompt suggestions, and a docked
+ * composer bar.
  */
 @Suppress("FunctionNaming")
 @Composable
 fun LocalInferenceScreen(
     uiState: LocalInferenceUiState,
-    onPromptChange: (String) -> Unit,
-    onRun: () -> Unit,
-    onDownloadModel: () -> Unit,
+    actions: LocalInferenceActions,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val isMobile = maxWidth < MOBILE_BREAKPOINT_DP.dp
-        val horizontalPadding = if (isMobile) 16.dp else 32.dp
+    val isModelReady = uiState.support.availability == EngineAvailability.AVAILABLE
+    val showStatusBanner = !isModelReady || uiState.isDownloading
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = OUTER_VERTICAL_PADDING_DP.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                InferenceContent(
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val isMobile = maxWidth < MOBILE_BREAKPOINT_DP.dp
+        val verticalPadding = if (isMobile) 8.dp else 16.dp
+
+        Surface(
+            modifier = Modifier
+                .widthIn(max = CHAT_MAX_WIDTH_DP.dp)
+                .fillMaxSize()
+                .padding(vertical = verticalPadding),
+            shape = RoundedCornerShape(SHELL_CORNER_DP.dp),
+            color = HeroCream,
+            border = BorderStroke(2.dp, HeroInk),
+            shadowElevation = 2.dp,
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ChatHeader(
+                    availability = uiState.support.availability,
+                    hasMessages = uiState.messages.isNotEmpty(),
+                    onClear = actions.onClear,
+                )
+                HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
+                if (showStatusBanner) {
+                    ModelStatusBanner(
+                        support = uiState.support,
+                        isDownloading = uiState.isDownloading,
+                        downloadProgress = uiState.downloadProgress,
+                        onDownloadModel = actions.onDownloadModel,
+                    )
+                    HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
+                }
+                ChatMessageFeed(
+                    messages = uiState.messages,
+                    isModelReady = isModelReady,
+                    onSelectStarter = actions.onSelectStarter,
+                    modifier = Modifier.weight(1f),
+                )
+                uiState.notice?.let { message ->
+                    NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
+                }
+                HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
+                ChatComposer(
                     uiState = uiState,
-                    onPromptChange = onPromptChange,
-                    onRun = onRun,
-                    onDownloadModel = onDownloadModel,
+                    isModelReady = isModelReady,
+                    onPromptChange = actions.onPromptChange,
+                    onSend = actions.onRun,
+                    onStop = actions.onStop,
                 )
             }
         }
@@ -94,73 +140,81 @@ fun LocalInferenceScreen(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun InferenceContent(
-    uiState: LocalInferenceUiState,
-    onPromptChange: (String) -> Unit,
-    onRun: () -> Unit,
-    onDownloadModel: () -> Unit,
+private fun ChatHeader(
+    availability: EngineAvailability,
+    hasMessages: Boolean,
+    onClear: () -> Unit,
 ) {
-    Column(
+    val (dotColor, statusText) = statusVisuals(availability)
+    Row(
         modifier = Modifier
-            .widthIn(max = CONTENT_MAX_WIDTH_DP.dp)
-            .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp),
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = "GEMINI NANO · EN EL DISPOSITIVO",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = HeroInk,
-        )
-        SupportCard(
-            support = uiState.support,
-            isDownloading = uiState.isDownloading,
-            downloadProgress = uiState.downloadProgress,
-            onDownloadModel = onDownloadModel,
-        )
-        OutlinedTextField(
-            value = uiState.prompt,
-            onValueChange = onPromptChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Escribe tu problema", color = HeroInk) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = HeroInk),
-            minLines = 4,
-            maxLines = 12,
-            colors = appTextFieldColors(),
-        )
-        Button(
-            onClick = onRun,
-            enabled = uiState.prompt.isNotBlank() &&
-                !uiState.isRunning &&
-                uiState.support.availability == EngineAvailability.AVAILABLE,
-            modifier = Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT_DP.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = HeroInk,
-                contentColor = HeroCream,
-                disabledContainerColor = HeroInk.copy(alpha = 0.38f),
-                disabledContentColor = HeroCream.copy(alpha = 0.55f),
-            ),
+        Surface(
+            modifier = Modifier.size(HEADER_BADGE_SIZE_DP.dp),
+            shape = CircleShape,
+            color = HeroIceBlue,
+            border = BorderStroke(1.5.dp, HeroInk),
         ) {
-            Text(
-                text = "Ejecutar en el dispositivo",
-                fontWeight = FontWeight.Bold,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                SparkleIcon(size = HEADER_ICON_SIZE_DP.dp, tint = HeroInk)
+            }
         }
-        if (uiState.isRunning) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Generando… la respuesta se escribe a medida que llega.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
+                text = "Gemini Nano",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = HeroInk,
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(STATUS_DOT_SIZE_DP.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkMuted,
+                )
+            }
         }
-        ResultSection(uiState = uiState)
+        if (hasMessages) {
+            ClearChatButton(onClick = onClear)
+        }
     }
 }
 
 @Suppress("FunctionNaming")
 @Composable
-private fun SupportCard(
+private fun ClearChatButton(onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, HeroInk),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.height(34.dp),
+    ) {
+        Text(
+            text = "Nuevo chat",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = HeroInk,
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ModelStatusBanner(
     support: DeviceSupport,
     isDownloading: Boolean,
     downloadProgress: Float?,
@@ -168,102 +222,78 @@ private fun SupportCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CARD_CORNER_DP.dp),
         color = PaperVariant,
-        border = BorderStroke(1.dp, HeroInk),
     ) {
         Column(
-            modifier = Modifier.padding(CARD_PADDING_DP.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SelectionContainer {
                 Text(
                     text = support.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
                     color = HeroInk,
                 )
             }
             if (isDownloading) {
-                if (downloadProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { downloadProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = HeroCream,
-                        trackColor = BabyBlue.copy(alpha = 0.55f),
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = HeroCream,
-                        trackColor = BabyBlue.copy(alpha = 0.55f),
-                    )
-                }
+                DownloadProgressRow(progress = downloadProgress)
             } else if (support.canDownload) {
-                OutlinedButton(
+                Button(
                     onClick = onDownloadModel,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HeroInk),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = HeroInk,
+                        contentColor = HeroCream,
+                    ),
                 ) {
-                    Text("Descargar modelo local", color = HeroInk)
+                    Text(
+                        text = "Descargar modelo local",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
     }
 }
 
-/** Notice and output, all wrapped in a [SelectionContainer] so text can be copied. */
 @Suppress("FunctionNaming")
 @Composable
-private fun ResultSection(uiState: LocalInferenceUiState) {
-    SelectionContainer {
-        Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp)) {
-            uiState.notice?.let { NoticeCard(message = it) }
-            val output = uiState.output
-            when {
-                output != null -> ResultCard(body = output, muted = false)
-                else -> ResultCard(body = EMPTY_OUTPUT_HINT, muted = true)
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun NoticeCard(message: String) {
-    Text(
-        text = message,
-        modifier = Modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.bodySmall,
-        color = StampRed,
-        textAlign = TextAlign.Center,
-    )
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun ResultCard(body: String, muted: Boolean) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CARD_CORNER_DP.dp),
-        colors = CardDefaults.cardColors(containerColor = HeroCream),
-        border = BorderStroke(1.dp, HeroInk),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+private fun DownloadProgressRow(progress: Float?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = HeroInk,
+                trackColor = HeroIceBlue,
+            )
             Text(
-                text = "Respuesta del modelo local",
+                text = "Descargando… ${(progress * PERCENT_SCALE).roundToInt()}%",
                 style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
                 color = InkMuted,
             )
-            Spacer(modifier = Modifier.height(2.dp))
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = HeroInk,
+                trackColor = HeroIceBlue,
+            )
             Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (muted) InkMuted else HeroInk,
+                text = "Descargando modelo local…",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = InkMuted,
             )
         }
     }
+}
+
+private fun statusVisuals(availability: EngineAvailability): Pair<Color, String> = when (availability) {
+    EngineAvailability.AVAILABLE -> DiscountGreen to "Listo · 100% en el dispositivo"
+    EngineAvailability.DOWNLOADABLE -> HeroDeepBlue to "Descarga disponible"
+    EngineAvailability.DOWNLOADING -> HeroDeepBlue to "Descargando modelo…"
+    EngineAvailability.UNAVAILABLE -> StampRed to "No disponible en este dispositivo"
 }

@@ -69,6 +69,7 @@ import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.DrawerSelection
 import org.apagar.shared.presentation.ui.IntroScreen
 import org.apagar.shared.presentation.ui.InvoiceReceiptScreen
+import org.apagar.shared.presentation.ui.LocalInferenceActions
 import org.apagar.shared.presentation.ui.LocalInferenceScreen
 import org.apagar.shared.presentation.ui.QuizStepperScreen
 import org.apagar.shared.presentation.ui.theme.AppTheme
@@ -367,9 +368,15 @@ private fun AppContent(
                                         .collectAsStateWithLifecycle()
                                     LocalInferenceScreen(
                                         uiState = aiState,
-                                        onPromptChange = localInferenceViewModel::updatePrompt,
-                                        onRun = localInferenceViewModel::run,
-                                        onDownloadModel = localInferenceViewModel::downloadModel,
+                                        actions = LocalInferenceActions(
+                                            onPromptChange = localInferenceViewModel::updatePrompt,
+                                            onRun = localInferenceViewModel::run,
+                                            onSelectStarter = localInferenceViewModel::sendPrompt,
+                                            onStop = localInferenceViewModel::stop,
+                                            onClear = localInferenceViewModel::clearConversation,
+                                            onDownloadModel = localInferenceViewModel::downloadModel,
+                                            onDismissNotice = localInferenceViewModel::dismissNotice,
+                                        ),
                                     )
                                 }
                                 composable<AppDestination.Invoice> {
