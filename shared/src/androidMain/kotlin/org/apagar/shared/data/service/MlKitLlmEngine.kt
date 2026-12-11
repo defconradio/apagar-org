@@ -6,7 +6,9 @@ import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -79,25 +81,42 @@ class MlKitLlmEngine : LlmEngine {
         }
     }
 
-    override suspend fun generate(prompt: String, tokenBudget: Int): LlmGenerationResult {
-        if (support().availability != EngineAvailability.AVAILABLE) {
-            return LlmGenerationResult.ModelUnavailable
-        }
-        return try {
-            val text = model.generateContent(prompt).candidates.firstOrNull()?.text
-            if (text.isNullOrBlank()) {
-                LlmGenerationResult.Failed("El modelo devolvió una respuesta vacía")
-            } else {
-                LlmGenerationResult.Success(text)
-            }
+    /**
+     * Warms AICore up before the real request. Model load is the single biggest contributor to
+     * time-to-first-token, so calling this while the user is still typing moves that cost off the
+     * critical path. Failures are non-fatal: the model simply loads during [generateStream] instead.
+     */
+    override suspend fun warmUp() {
+        try {
+            model.warmup()
         } catch (e: GenAiException) {
-            Napier.w("generateContent falló", e)
-            LlmGenerationResult.Failed(e.message ?: "Falló la inferencia en el dispositivo")
+            Napier.w("warmup de AICore falló", e)
         }
     }
 
+    /**
+     * Streams the response as cumulative snapshots. A partial response is rendered as soon as the
+     * first chunk arrives instead of after the whole generation completes.
+     */
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
+        if (support().availability != EngineAvailability.AVAILABLE) {
+            return@flow
+        }
+        val accumulator = StreamingTextAccumulator()
+        try {
+            model.generateContentStream(prompt).collect { response ->
+                val chunk = response.candidates.firstOrNull()?.text
+                val accumulated = accumulator.append(chunk.orEmpty())
+                if (accumulated.isNotEmpty()) emit(accumulated)
+            }
+        } catch (e: GenAiException) {
+            Napier.w("generateContentStream falló", e)
+        }
+        if (accumulator.text().isEmpty()) emit("")
+    }
+
     /** Releases the AICore client; call when the owning ViewModel is destroyed. */
-    fun close() {
+    override fun close() {
         if (modelRef.isInitialized()) model.close()
     }
 

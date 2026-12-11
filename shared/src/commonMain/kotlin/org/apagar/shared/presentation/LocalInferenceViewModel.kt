@@ -2,18 +2,24 @@ package org.apagar.shared.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /**
  * MVVM state holder for on-device inference. Exposes an immutable [StateFlow] and consumes intent
  * events; it never reaches the network for inference because the underlying engine is local-only.
+ *
+ * The ViewModel pre-warms the model while the user types, streams partial text into the UI, and cancels
+ * an in-flight generation when a new one starts.
  */
 class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
@@ -21,6 +27,8 @@ class LocalInferenceViewModel(
 
     private val _uiState = MutableStateFlow(LocalInferenceUiState())
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
+
+    private var generationJob: Job? = null
 
     init {
         refreshSupport()
@@ -30,6 +38,10 @@ class LocalInferenceViewModel(
         viewModelScope.launch {
             val support = prepareLocalInference.support()
             _uiState.update { it.copy(support = support) }
+            // Load the model now so the first real request does not pay for it.
+            if (support.availability == EngineAvailability.AVAILABLE) {
+                prepareLocalInference.warmUp()
+            }
         }
     }
 
@@ -40,30 +52,10 @@ class LocalInferenceViewModel(
     fun run() {
         val current = _uiState.value
         if (current.prompt.isBlank() || current.isRunning) return
-        viewModelScope.launch {
+        generationJob?.cancel()
+        generationJob = viewModelScope.launch {
             _uiState.update { it.copy(isRunning = true, output = null, notice = null) }
-            val result = prepareLocalInference(current.prompt)
-            _uiState.update { state ->
-                when (result) {
-                    is LlmGenerationResult.Success ->
-                        state.copy(isRunning = false, output = result.text, notice = null)
-
-                    LlmGenerationResult.ModelUnavailable -> state.copy(
-                        isRunning = false,
-                        output = null,
-                        notice = state.support.summary,
-                    )
-
-                    is LlmGenerationResult.PromptTooLong -> state.copy(
-                        isRunning = false,
-                        output = null,
-                        notice = tooLongMessage(result.estimatedTokens, result.budget),
-                    )
-
-                    is LlmGenerationResult.Failed ->
-                        state.copy(isRunning = false, output = null, notice = result.message)
-                }
-            }
+            prepareLocalInference(current.prompt).collect(::onEvent)
         }
     }
 
@@ -81,6 +73,44 @@ class LocalInferenceViewModel(
                     it.copy(notice = "La descarga del modelo local no está disponible aquí.")
                 }
                 is DownloadOutcome.Failed -> _uiState.update { it.copy(notice = outcome.message) }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        prepareLocalInference.close()
+        super.onCleared()
+    }
+
+    private fun onEvent(event: LocalGenerationEvent) {
+        when (event) {
+            is LocalGenerationEvent.Partial -> _uiState.update { it.copy(output = event.text) }
+            is LocalGenerationEvent.Done -> {
+                _uiState.update { it.copy(isRunning = false) }
+                applyResult(event.result)
+            }
+        }
+    }
+
+    private fun applyResult(result: LlmGenerationResult) {
+        when (result) {
+            is LlmGenerationResult.Success -> _uiState.update {
+                it.copy(output = result.text, notice = null)
+            }
+
+            LlmGenerationResult.ModelUnavailable -> _uiState.update {
+                it.copy(output = null, notice = it.support.summary)
+            }
+
+            is LlmGenerationResult.PromptTooLong -> _uiState.update {
+                it.copy(
+                    output = null,
+                    notice = tooLongMessage(result.estimatedTokens, result.budget),
+                )
+            }
+
+            is LlmGenerationResult.Failed -> _uiState.update {
+                it.copy(output = null, notice = result.message)
             }
         }
     }

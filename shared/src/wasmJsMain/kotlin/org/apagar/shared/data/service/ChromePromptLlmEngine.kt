@@ -7,11 +7,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.await
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
-import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -25,55 +28,70 @@ private const val STATUS_DOWNLOADING = "downloading"
 private const val MIN_CHROME_VERSION = 148
 private const val POLL_INTERVAL_MS = 200L
 
-/**
- * Chrome's built-in Prompt API surface (the `LanguageModel` global). In Kotlin/Wasm, `external`
- * declarations map to the JavaScript global scope by default, so no `@JsGlobal` is needed. Wasm
- * interop requires `Promise` type arguments to be `JsAny` subtypes, hence [JsString] rather than
- * Kotlin `String`. See
- * https://developer.chrome.com/docs/modern-web-guidance/guides/built-in-ai/language-model
- */
-@OptIn(ExperimentalWasmJsInterop::class)
-private external interface LanguageModelSession : JsAny {
-    fun prompt(input: String): Promise<JsString>
-    fun destroy()
-}
+/** Poll cadence while draining streamed tokens; small enough to read as a typewriter effect. */
+private const val STREAM_POLL_MS = 50L
+private const val STREAM_TIMEOUT_MS = 180_000L
 
-@OptIn(ExperimentalWasmJsInterop::class)
-private external object LanguageModel : JsAny {
-    fun availability(): Promise<JsString>
-    fun create(): Promise<LanguageModelSession>
-}
-
-/**
- * Reads a JS string into a Kotlin [String] through the Wasm JS interop adapter. The parameter is
- * referenced by the `js("value")` snippet even though the compiler cannot see that use.
- */
-@Suppress("UnusedParameter")
-@OptIn(ExperimentalWasmJsInterop::class)
-private fun jsStringToKotlin(value: JsString): String = js("value")
-
-/** True when the Prompt API global exists (Chrome 148+ desktop only). */
-private fun hasLanguageModel(): Boolean = js("typeof LanguageModel !== 'undefined'")
-
-/** Major Chrome version from the user agent, or 0 when it cannot be parsed. */
-private fun chromeMajorVersion(): Int = js(
-    "(() => { const m = (navigator.userAgent || '').match(/Chrome\\/(\\d+)/); " +
-        "return m ? parseInt(m[1], 10) : 0; })()"
+private fun unsupportedBrowser(): DeviceSupport = DeviceSupport(
+    availability = EngineAvailability.UNAVAILABLE,
+    summary = "Tu navegador no expone la Prompt API (LanguageModel). Usa Chrome " +
+        "$MIN_CHROME_VERSION+ de escritorio (Windows, macOS, Linux o Chromebook Plus) " +
+        "con 16 GB de RAM y 22 GB libres.",
 )
 
-/**
- * Starts `LanguageModel.create()` with a download-progress monitor that writes the fraction to
- * `globalThis.__apagarLlmProgress`. Called from a user gesture (button click), as Chrome requires
- * for a first-time model download. Returns a promise that resolves once the model is ready.
- */
-private fun beginModelDownload(): Promise<JsAny?> = js(
-    "(() => { globalThis.__apagarLlmProgress = 0; " +
-        "return LanguageModel.create({ monitor(m) { " +
-        "m.addEventListener('downloadprogress', (e) => { globalThis.__apagarLlmProgress = e.loaded; }); " +
-        "} }).then((s) => { s.destroy(); globalThis.__apagarLlmProgress = 1; }); })()"
+private fun outdatedChrome(): DeviceSupport = DeviceSupport(
+    availability = EngineAvailability.UNAVAILABLE,
+    summary = "Tu Chrome es anterior a la versión $MIN_CHROME_VERSION. " +
+        "Actualiza Chrome de escritorio para usar Gemini Nano.",
 )
 
-private fun currentDownloadProgress(): Double = js("globalThis.__apagarLlmProgress || 0")
+@Suppress("TooGenericExceptionCaught")
+private suspend fun availabilitySupport(): DeviceSupport =
+    try {
+        val availability = toAvailability(jsStringToKotlin(LanguageModel.availability().await()))
+        DeviceSupport(
+            availability = availability,
+            summary = summaryFor(availability),
+            canDownload = availability == EngineAvailability.DOWNLOADABLE,
+        )
+    } catch (e: Throwable) {
+        Napier.w("LanguageModel.availability() falló", e)
+        DeviceSupport(
+            availability = EngineAvailability.UNAVAILABLE,
+            summary = "La Prompt API respondió con un error. Comprueba que usas Chrome " +
+                "$MIN_CHROME_VERSION+ de escritorio con 16 GB de RAM.",
+        )
+    }
+
+@Suppress("TooGenericExceptionCaught")
+private suspend fun CoroutineScope.downloadAndWait(onProgress: (Float?) -> Unit): DownloadOutcome =
+    try {
+        val monitor = launch {
+            while (true) {
+                onProgress(currentDownloadProgress().toFloat())
+                delay(POLL_INTERVAL_MS)
+            }
+        }
+        beginModelDownload().await()
+        monitor.cancel()
+        onProgress(1f)
+        DownloadOutcome.Completed
+    } catch (e: Throwable) {
+        Napier.w("Descarga del modelo local falló", e)
+        DownloadOutcome.Failed(e.message ?: "Falló la descarga del modelo local")
+    }
+
+private fun summaryFor(availability: EngineAvailability): String = when (availability) {
+    EngineAvailability.AVAILABLE ->
+        "Modelo Gemini Nano disponible en el navegador."
+    EngineAvailability.DOWNLOADABLE ->
+        "El modelo Gemini Nano aún no está descargado. Pulsa el botón para descargarlo " +
+            "(requiere un gesto del usuario)."
+    EngineAvailability.DOWNLOADING ->
+        "El modelo Gemini Nano se está descargando."
+    EngineAvailability.UNAVAILABLE ->
+        "Este equipo no puede ejecutar Gemini Nano (revisa RAM, núcleos de CPU y espacio libre)."
+}
 
 private fun toAvailability(status: String): EngineAvailability = when (status) {
     STATUS_AVAILABLE -> EngineAvailability.AVAILABLE
@@ -86,8 +104,14 @@ private fun toAvailability(status: String): EngineAvailability = when (status) {
  * Wasm/Web on-device engine backed by Chrome's Prompt API (Gemini Nano). Local-only: when the model
  * is not [EngineAvailability.AVAILABLE] a request is never made. Downloads are only triggered from
  * an explicit user gesture.
+ *
+ * Responses are streamed rather than awaited whole, because waiting for the complete generation
+ * leaves the screen blank for seconds. The session created by [warmUp] is consumed by the next
+ * request, so the model is already loaded when the user submits a prompt.
  */
 class ChromePromptLlmEngine : LlmEngine {
+
+    private var warmedSession: LanguageModelSession? = null
 
     override suspend fun support(): DeviceSupport = when {
         !hasLanguageModel() -> unsupportedBrowser()
@@ -106,103 +130,82 @@ class ChromePromptLlmEngine : LlmEngine {
             downloadAndWait(onProgress)
         }
 
-    override suspend fun generate(prompt: String, tokenBudget: Int): LlmGenerationResult {
-        if (support().availability != EngineAvailability.AVAILABLE) {
-            return LlmGenerationResult.ModelUnavailable
+    /**
+     * Pre-creates a session so the model is loaded before the user submits. `LanguageModel.create()`
+     * dominates the first request's latency, and it is wasted work to pay it after the click.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun warmUp() {
+        if (warmedSession != null) return
+        if (support().availability != EngineAvailability.AVAILABLE) return
+        warmedSession = try {
+            createSession().await()
+        } catch (e: Throwable) {
+            Napier.w("No se pudo precalentar la sesión local", e)
+            null
         }
-        return withSession { promptOn(it, prompt) }
     }
 
-    private fun unsupportedBrowser(): DeviceSupport = DeviceSupport(
-        availability = EngineAvailability.UNAVAILABLE,
-        summary = "Tu navegador no expone la Prompt API (LanguageModel). Usa Chrome " +
-            "$MIN_CHROME_VERSION+ de escritorio (Windows, macOS, Linux o Chromebook Plus) " +
-            "con 16 GB de RAM y 22 GB libres.",
-    )
-
-    private fun outdatedChrome(): DeviceSupport = DeviceSupport(
-        availability = EngineAvailability.UNAVAILABLE,
-        summary = "Tu Chrome es anterior a la versión $MIN_CHROME_VERSION. " +
-            "Actualiza Chrome de escritorio para usar Gemini Nano.",
-    )
-
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun availabilitySupport(): DeviceSupport =
-        try {
-            val availability = toAvailability(jsStringToKotlin(LanguageModel.availability().await()))
-            DeviceSupport(
-                availability = availability,
-                summary = summaryFor(availability),
-                canDownload = availability == EngineAvailability.DOWNLOADABLE,
-            )
-        } catch (e: Throwable) {
-            Napier.w("LanguageModel.availability() falló", e)
-            DeviceSupport(
-                availability = EngineAvailability.UNAVAILABLE,
-                summary = "La Prompt API respondió con un error. Comprueba que usas Chrome " +
-                    "$MIN_CHROME_VERSION+ de escritorio con 16 GB de RAM.",
-            )
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
+        if (support().availability != EngineAvailability.AVAILABLE) {
+            return@flow
         }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun CoroutineScope.downloadAndWait(onProgress: (Float?) -> Unit): DownloadOutcome =
-        try {
-            val monitor = launch {
-                while (true) {
-                    onProgress(currentDownloadProgress().toFloat())
-                    delay(POLL_INTERVAL_MS)
-                }
-            }
-            beginModelDownload().await()
-            monitor.cancel()
-            onProgress(1f)
-            DownloadOutcome.Completed
-        } catch (e: Throwable) {
-            Napier.w("Descarga del modelo local falló", e)
-            DownloadOutcome.Failed(e.message ?: "Falló la descarga del modelo local")
-        }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun withSession(
-        block: suspend (LanguageModelSession) -> LlmGenerationResult,
-    ): LlmGenerationResult {
         val session = try {
-            LanguageModel.create().await()
+            takeSession()
         } catch (e: Throwable) {
             Napier.w("LanguageModel.create() falló", e)
-            return LlmGenerationResult.Failed("No se pudo iniciar el modelo local")
+            emit("")
+            return@flow
         }
-        return try {
-            block(session)
+        try {
+            emitStream(session, prompt)
         } finally {
+            clearStreamState()
             session.destroy()
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun promptOn(
-        session: LanguageModelSession,
-        prompt: String,
-    ): LlmGenerationResult {
-        val text = try {
-            jsStringToKotlin(session.prompt(prompt).await())
-        } catch (e: Throwable) {
-            Napier.w("session.prompt() falló", e)
-            return LlmGenerationResult.Failed("Falló la inferencia en el dispositivo")
-        }
-        return if (text.isBlank()) LlmGenerationResult.Failed("El modelo devolvió una respuesta vacía")
-        else LlmGenerationResult.Success(text)
+    /** Destroys the unused pre-warmed session so it does not outlive the screen. */
+    override fun close() {
+        warmedSession?.destroy()
+        warmedSession = null
     }
 
-    private fun summaryFor(availability: EngineAvailability): String = when (availability) {
-        EngineAvailability.AVAILABLE ->
-            "Modelo Gemini Nano disponible en el navegador."
-        EngineAvailability.DOWNLOADABLE ->
-            "El modelo Gemini Nano aún no está descargado. Pulsa el botón para descargarlo " +
-                "(requiere un gesto del usuario)."
-        EngineAvailability.DOWNLOADING ->
-            "El modelo Gemini Nano se está descargando."
-        EngineAvailability.UNAVAILABLE ->
-            "Este equipo no puede ejecutar Gemini Nano (revisa RAM, núcleos de CPU y espacio libre)."
+    private suspend fun takeSession(): LanguageModelSession {
+        val warmed = warmedSession
+        warmedSession = null
+        return warmed ?: createSession().await()
     }
+
+    /** Emits cumulative snapshots until the stream closes, so partial text renders immediately. */
+    private suspend fun FlowCollector<String>.emitStream(session: LanguageModelSession, prompt: String) {
+        val accumulator = StreamingTextAccumulator()
+        startStreamPump(session, prompt)
+        withTimeoutOrNull(STREAM_TIMEOUT_MS) {
+            while (!isStreamDone()) {
+                delay(STREAM_POLL_MS)
+                emitPendingChunks(accumulator)
+            }
+        }
+        emitPendingChunks(accumulator)
+        val error = streamError()
+        if (error.isNotEmpty()) {
+            Napier.w("promptStreaming() falló: $error")
+        }
+        if (accumulator.text().isEmpty()) {
+            emit("")
+        }
+    }
+
+    private suspend fun FlowCollector<String>.emitPendingChunks(
+        accumulator: StreamingTextAccumulator,
+    ) {
+        var chunk = shiftStreamChunk()
+        while (chunk.isNotEmpty()) {
+            emit(accumulator.append(chunk))
+            chunk = shiftStreamChunk()
+        }
+    }
+
 }

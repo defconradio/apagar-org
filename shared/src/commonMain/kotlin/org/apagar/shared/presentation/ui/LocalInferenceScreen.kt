@@ -143,8 +143,15 @@ private fun InferenceContent(
             ),
         ) {
             Text(
-                text = if (uiState.isRunning) "Procesando…" else "Ejecutar en el dispositivo",
+                text = "Ejecutar en el dispositivo",
                 fontWeight = FontWeight.Bold,
+            )
+        }
+        if (uiState.isRunning) {
+            Text(
+                text = "Generando… la respuesta se escribe a medida que llega.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
             )
         }
         ResultSection(uiState = uiState)
@@ -212,10 +219,10 @@ private fun ResultSection(uiState: LocalInferenceUiState) {
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp)) {
             uiState.notice?.let { NoticeCard(message = it) }
-            if (uiState.output == null) {
-                ResultCard(body = EMPTY_OUTPUT_HINT, muted = true)
-            } else {
-                ResultCard(body = uiState.output, muted = false)
+            val output = uiState.output
+            when {
+                output != null -> ResultCard(body = output, muted = false)
+                else -> ResultCard(body = EMPTY_OUTPUT_HINT, muted = true)
             }
         }
     }

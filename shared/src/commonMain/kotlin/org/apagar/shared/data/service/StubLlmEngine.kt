@@ -1,5 +1,7 @@
 package org.apagar.shared.data.service
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -22,6 +24,6 @@ class StubLlmEngine : LlmEngine {
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         DownloadOutcome.NotAvailable
 
-    override suspend fun generate(prompt: String, tokenBudget: Int): LlmGenerationResult =
-        LlmGenerationResult.ModelUnavailable
+    /** Emits nothing: callers treat an empty stream as [LlmGenerationResult.ModelUnavailable]. */
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow { }
 }

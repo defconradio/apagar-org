@@ -44,6 +44,19 @@ sealed interface LlmGenerationResult {
     data class Failed(val message: String) : LlmGenerationResult
 }
 
+/**
+ * Progress of one local generation: zero or more [Partial] snapshots followed by exactly one [Done].
+ * [Partial.text] is the full response generated so far — render it as-is, no delta bookkeeping.
+ */
+sealed interface LocalGenerationEvent {
+
+    /** [text] is everything the model has produced so far and replaces any previously rendered text. */
+    data class Partial(val text: String) : LocalGenerationEvent
+
+    /** Terminal outcome of the request. Always the last event of the stream. */
+    data class Done(val result: LlmGenerationResult) : LocalGenerationEvent
+}
+
 /** Outcome of a request to download the on-device model. */
 sealed interface DownloadOutcome {
     data object Completed : DownloadOutcome
