@@ -12,6 +12,17 @@ enum class EngineAvailability {
 }
 
 /**
+ * Whether the on-device model can run here, plus a user-facing [summary] explaining the state.
+ * [canDownload] is true only when triggering a model download is meaningful (i.e. the runtime
+ * supports it and the model is merely missing).
+ */
+data class DeviceSupport(
+    val availability: EngineAvailability,
+    val summary: String,
+    val canDownload: Boolean = false,
+)
+
+/**
  * Outcome of a local inference request. This type never represents a cloud response: the app is
  * local-only, so an unavailable model or an over-budget prompt is returned as data.
  */
@@ -31,4 +42,11 @@ sealed interface LlmGenerationResult {
 
     /** The engine was available but inference failed. */
     data class Failed(val message: String) : LlmGenerationResult
+}
+
+/** Outcome of a request to download the on-device model. */
+sealed interface DownloadOutcome {
+    data object Completed : DownloadOutcome
+    data object NotAvailable : DownloadOutcome
+    data class Failed(val message: String) : DownloadOutcome
 }

@@ -1,6 +1,8 @@
 package org.apagar.shared
 
 import kotlinx.coroutines.test.runTest
+import org.apagar.shared.domain.model.DeviceSupport
+import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.service.LlmEngine
@@ -13,13 +15,21 @@ import kotlin.test.assertTrue
 class PrepareLocalInferenceUseCaseTest {
 
     private class RecordingLlmEngine(
-        private val availability: EngineAvailability = EngineAvailability.AVAILABLE,
+        private val support: DeviceSupport = DeviceSupport(EngineAvailability.AVAILABLE, "ok"),
         private val result: LlmGenerationResult = LlmGenerationResult.Success("ok"),
+        private val downloadOutcome: DownloadOutcome = DownloadOutcome.Completed,
     ) : LlmEngine {
         var generateCalls = 0
             private set
+        var downloadCalls = 0
+            private set
 
-        override suspend fun checkAvailability(): EngineAvailability = availability
+        override suspend fun support(): DeviceSupport = support
+
+        override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
+            downloadCalls++
+            return downloadOutcome
+        }
 
         override suspend fun generate(prompt: String, tokenBudget: Int): LlmGenerationResult {
             generateCalls++
@@ -64,14 +74,27 @@ class PrepareLocalInferenceUseCaseTest {
     @Test
     fun surfacesModelUnavailableFromEngine() = runTest {
         val engine = RecordingLlmEngine(
-            availability = EngineAvailability.UNAVAILABLE,
+            support = DeviceSupport(EngineAvailability.UNAVAILABLE, "sin modelo"),
             result = LlmGenerationResult.ModelUnavailable,
         )
         val useCase = PrepareLocalInferenceUseCase(engine)
 
-        assertEquals(EngineAvailability.UNAVAILABLE, useCase.availability())
+        assertEquals(EngineAvailability.UNAVAILABLE, useCase.support().availability)
         assertIs<LlmGenerationResult.ModelUnavailable>(useCase("hola"))
         assertTrue(engine.generateCalls == 1)
+    }
+
+    @Test
+    fun forwardsSupportAndDownloadToEngine() = runTest {
+        val engine = RecordingLlmEngine(
+            support = DeviceSupport(EngineAvailability.DOWNLOADABLE, "descargable", canDownload = true),
+        )
+        val useCase = PrepareLocalInferenceUseCase(engine)
+
+        val support = useCase.support()
+        assertTrue(support.canDownload)
+        assertEquals(DownloadOutcome.Completed, useCase.downloadModel {})
+        assertEquals(1, engine.downloadCalls)
     }
 
     @Test

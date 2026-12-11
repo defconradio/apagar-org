@@ -369,6 +369,7 @@ private fun AppContent(
                                         uiState = aiState,
                                         onPromptChange = localInferenceViewModel::updatePrompt,
                                         onRun = localInferenceViewModel::run,
+                                        onDownloadModel = localInferenceViewModel::downloadModel,
                                     )
                                 }
                                 composable<AppDestination.Invoice> {

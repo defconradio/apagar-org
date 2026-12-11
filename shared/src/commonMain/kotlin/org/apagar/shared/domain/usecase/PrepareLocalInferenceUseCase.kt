@@ -1,6 +1,7 @@
 package org.apagar.shared.domain.usecase
 
-import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.DeviceSupport
+import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -13,7 +14,10 @@ import org.apagar.shared.domain.service.LlmEngine
  */
 class PrepareLocalInferenceUseCase(private val engine: LlmEngine) {
 
-    suspend fun availability(): EngineAvailability = engine.checkAvailability()
+    suspend fun support(): DeviceSupport = engine.support()
+
+    suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
+        engine.downloadModel(onProgress)
 
     suspend operator fun invoke(
         prompt: String,
