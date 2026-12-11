@@ -1,5 +1,6 @@
 # .gitignore for aguacate
-
+*.log
+*.env
 # --- OS ---
 .DS_Store
 

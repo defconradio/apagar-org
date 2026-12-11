@@ -13,6 +13,7 @@ import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.koin.core.context.stopKoin
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -46,6 +47,7 @@ class KoinModuleTest {
         val viewModel: DebtQuizViewModel = koinApp.koin.get()
         val authViewModel: AuthViewModel = koinApp.koin.get()
         val invoiceViewModel: InvoiceReceiptViewModel = koinApp.koin.get()
+        val localInferenceViewModel: LocalInferenceViewModel = koinApp.koin.get()
 
         assertNotNull(json)
         assertNotNull(httpClient)
@@ -54,6 +56,7 @@ class KoinModuleTest {
         assertNotNull(viewModel)
         assertNotNull(authViewModel)
         assertNotNull(invoiceViewModel)
+        assertNotNull(localInferenceViewModel)
 
         viewModel.stopTicker()
         httpClient.close()

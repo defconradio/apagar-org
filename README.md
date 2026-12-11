@@ -41,6 +41,41 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its 
 *   **Navigation:** [JetBrains Compose Navigation](https://www.jetbrains.com/help/kotlin-multiplatform-dev/compose-navigation.html)
 *   **Targets:** Android, iOS, JVM (Desktop), Wasm (Web)
 
+## 🤖 Local On-Device Inference (Gemini Nano)
+
+A **local-only** test scaffold for on-device Gemini Nano behind a single port
+(`domain/service/LlmEngine.kt`), reachable from the drawer under **"IA en el dispositivo"**
+(`#ai-test`):
+
+| Platform | Engine | Where |
+|---|---|---|
+| Android | ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt` → AICore) | `androidMain` → `MlKitLlmEngine` |
+| Wasm / Chrome | Built-in Prompt API (`LanguageModel` global) | `wasmJsMain` → `ChromePromptLlmEngine` |
+| Desktop JVM / iOS | Deterministic stub (reports no model) | `commonMain` → `StubLlmEngine` |
+
+*   **Use case:** `PrepareLocalInferenceUseCase` trims, estimates tokens (~4 chars/token) and enforces a **4000-token budget** *before* calling the engine — oversized prompts return a "reduce your problem" notice instead of running.
+*   **Download UX:** a model download button appears only when the state is `DOWNLOADABLE`; it must be clicked (Chrome requires a user gesture) and shows a progress bar.
+*   **Diagnostics:** the status card explains *why* support is missing — Chrome older than 148, no `LanguageModel` global, unsupported hardware — in plain Spanish.
+*   **Copy/paste:** status, notices and model output are wrapped in `SelectionContainer`.
+*   **Layout:** matches the quiz screen — content centered in a 520dp column, 16dp/32dp side padding at the 600dp breakpoint.
+
+### Limitations
+
+*   **No cloud fallback:** when the model is absent the app says so and stops — it never silently routes to a server (Firebase/Vertex are not wired).
+*   **Hardware-gated on web:** Chrome Prompt API needs Chrome 148+ **desktop** (Windows/macOS/Linux/Chromebook Plus), 16 GB RAM, 4+ cores, 22 GB free disk; mobile browsers and Firefox/Edge/Safari report "no model".
+*   **Hardware-gated on Android:** `minSdk 26` **and** a device shipping AICore with Gemini Nano (e.g. Pixel 9/10, Galaxy S24/S25); emulators almost always report "no model".
+*   **Token budget:** ~4000 tokens per request (4 chars/token estimate) — longer prompts are rejected up front.
+*   **Desktop JVM / iOS:** no engine; `StubLlmEngine` always reports unavailable (keeps CI and DI parity).
+*   **Single-turn:** no chat history, streaming UI, or structured output yet.
+
+### Out of scope
+
+*   Cloud/Vertex/Firebase fallback (including App Check and quota handling).
+*   Structured-output schemas, function calling, prefix/session caching, and streaming responses.
+*   iOS on-device model (Apple Foundation Models) and Desktop JVM inference.
+*   Model-download resumption, size pre-checks, and download failure retry UI.
+*   Multimodal input (image/audio) and multilingual prompt tooling.
+
 ## 📂 Project Structure
 
 The `shared` module is organized following Clean Architecture principles:
