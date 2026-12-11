@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "org.apagar.androidApp"
-        minSdk = 24
+        minSdk = 26 // Matches shared: ML Kit GenAI Prompt API (AICore) requires API 26+
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"

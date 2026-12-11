@@ -82,6 +82,8 @@ kotlin {
             implementation(libs.androidx.datastore.preferences.core)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
+            // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore)
+            implementation(libs.mlkit.genai.prompt)
         }
 
         iosMain.dependencies {
@@ -109,7 +111,7 @@ android {
     namespace = "org.apagar.shared"
     compileSdk = 35
     defaultConfig {
-        minSdk = 24
+        minSdk = 26 // ML Kit GenAI Prompt API (AICore) requires API 26+
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

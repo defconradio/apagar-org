@@ -22,12 +22,14 @@ import org.apagar.shared.domain.usecase.EvaluatePreToolUseUseCase
 import org.apagar.shared.domain.usecase.EvaluateRunUseCase
 import org.apagar.shared.domain.usecase.ExtractGitPushUseCase
 import org.apagar.shared.domain.usecase.PlanOrchestrationUseCase
+import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.domain.usecase.RecordEvaluationUseCase
 import org.apagar.shared.domain.usecase.RecordSessionCheckpointUseCase
 import org.apagar.shared.domain.usecase.SelectGuardrailControlUseCase
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -75,6 +77,9 @@ val appModule = module {
     factory { RecordSessionCheckpointUseCase(repository = get()) }
     factory { DetectContextDriftUseCase() }
 
+    // Local-only on-device inference (Gemini Nano); LlmEngine is provided per platform.
+    factory { PrepareLocalInferenceUseCase(engine = get()) }
+
     // GH-600 Domain 4: evaluation, error analysis, and tuning
     factory { DiagnoseRootCauseUseCase() }
     factory { EvaluateRunUseCase(diagnoseRootCause = get()) }
@@ -94,4 +99,5 @@ val appModule = module {
     viewModelOf(::DebtQuizViewModel)
     viewModelOf(::AuthViewModel)
     viewModelOf(::InvoiceReceiptViewModel)
+    viewModelOf(::LocalInferenceViewModel)
 }

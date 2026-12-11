@@ -11,6 +11,7 @@ sealed interface AppDestination {
     fun browserPath(): String = when (this) {
         Home -> "home"
         Quiz -> "quiz"
+        AiTest -> "ai-test"
         is Invoice -> "invoice/$invoiceId"
     }
 
@@ -19,6 +20,9 @@ sealed interface AppDestination {
 
     @Serializable
     data object Quiz : AppDestination
+
+    @Serializable
+    data object AiTest : AppDestination
 
     @Serializable
     data class Invoice(val invoiceId: String) : AppDestination

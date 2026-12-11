@@ -20,6 +20,7 @@ composeMultiplatform = "1.8.0" # JetBrains Compose plugin version
 jetbrainsNavigation = "2.9.0"
 koin = "4.1.1"
 napier = "2.7.1"
+mlkitGenaiPrompt = "1.0.0"
 detekt = "1.23.8"
 composeRules = "0.4.22"
 
@@ -57,6 +58,7 @@ koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
 koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

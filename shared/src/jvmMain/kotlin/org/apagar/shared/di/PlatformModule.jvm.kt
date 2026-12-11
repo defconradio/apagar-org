@@ -1,9 +1,11 @@
 package org.apagar.shared.di
 
+import org.apagar.shared.data.service.StubLlmEngine
+import org.apagar.shared.domain.service.LlmEngine
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
 actual val platformModule: Module = module {
-    // Define JVM-specific dependencies here
+    // No on-device model on Desktop JVM; the stub reports it as unavailable.
+    single<LlmEngine> { StubLlmEngine() }
 }
-

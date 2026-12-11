@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
+import org.apagar.shared.presentation.navigation.AppDestination
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
@@ -39,19 +40,35 @@ import org.apagar.shared.presentation.ui.theme.PaperVariant
 private const val DRAWER_WIDTH_DP = 300
 private const val AVATAR_SIZE_DP = 40
 
+/** Which navigation item is highlighted in the drawer. */
+enum class DrawerSelection { HOME, CALCULATOR, AI }
+
 data class AppDrawerActions(
     val onGoHome: () -> Unit,
     val onOpenCalculator: () -> Unit,
+    val onOpenAiTest: () -> Unit,
     val onOpenSignIn: () -> Unit,
     val onSwitchAccount: (String) -> Unit,
     val onSignOut: () -> Unit,
+)
+
+/** A single drawer navigation entry: a destination plus its (localized) label. */
+private data class DrawerNavEntry(
+    val destination: AppDestination,
+    val label: String,
+)
+
+private val DrawerNavEntries = listOf(
+    DrawerNavEntry(AppDestination.Home, "Inicio"),
+    DrawerNavEntry(AppDestination.Quiz, "Calculadora de Deuda"),
+    DrawerNavEntry(AppDestination.AiTest, "IA en el dispositivo"),
 )
 
 @Suppress("FunctionNaming")
 @Composable
 fun AppDrawerSheet(
     accountStore: AccountStoreState,
-    isHomeSelected: Boolean,
+    selection: DrawerSelection,
     actions: AppDrawerActions,
     modifier: Modifier = Modifier,
 ) {
@@ -63,30 +80,46 @@ fun AppDrawerSheet(
         drawerContainerColor = HeroCream,
         drawerContentColor = HeroInk,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            DrawerAccountCard(
-                activeAccount = activeAccount,
-                onOpenSignIn = actions.onOpenSignIn,
-                onSignOut = actions.onSignOut,
-            )
-            if (otherAccounts.isNotEmpty()) {
-                DrawerOtherAccounts(
-                    accounts = otherAccounts,
-                    onSwitchAccount = actions.onSwitchAccount,
-                )
-            }
-            HorizontalDivider(color = HeroInk.copy(alpha = 0.2f))
-            DrawerNavigationItems(
-                isHomeSelected = isHomeSelected,
-                onGoHome = actions.onGoHome,
-                onOpenCalculator = actions.onOpenCalculator,
+        AppDrawerContent(
+            activeAccount = activeAccount,
+            otherAccounts = otherAccounts,
+            selection = selection,
+            actions = actions,
+        )
+    }
+}
+
+/**
+ * Wraps the drawer body in a single [Column] emitter. This keeps [AppDrawerSheet] to one top-level
+ * content source, satisfying Compose's "do not emit multiple pieces of content" rule.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun AppDrawerContent(
+    activeAccount: SavedAccount?,
+    otherAccounts: List<SavedAccount>,
+    selection: DrawerSelection,
+    actions: AppDrawerActions,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        DrawerAccountCard(
+            activeAccount = activeAccount,
+            onOpenSignIn = actions.onOpenSignIn,
+            onSignOut = actions.onSignOut,
+        )
+        if (otherAccounts.isNotEmpty()) {
+            DrawerOtherAccounts(
+                accounts = otherAccounts,
+                onSwitchAccount = actions.onSwitchAccount,
             )
         }
+        HorizontalDivider(color = HeroInk.copy(alpha = 0.2f))
+        DrawerNavigationItems(selection = selection, actions = actions)
     }
 }
 
@@ -223,9 +256,8 @@ private fun DrawerOtherAccounts(
 @Suppress("FunctionNaming")
 @Composable
 private fun DrawerNavigationItems(
-    isHomeSelected: Boolean,
-    onGoHome: () -> Unit,
-    onOpenCalculator: () -> Unit,
+    selection: DrawerSelection,
+    actions: AppDrawerActions,
 ) {
     val itemColors = NavigationDrawerItemDefaults.colors(
         selectedContainerColor = HeroInk,
@@ -233,24 +265,30 @@ private fun DrawerNavigationItems(
         unselectedContainerColor = Color.Transparent,
         unselectedTextColor = HeroInk,
     )
-    NavigationDrawerItem(
-        label = { Text("Inicio", fontWeight = FontWeight.Bold) },
-        selected = isHomeSelected,
-        onClick = onGoHome,
-        colors = itemColors,
-        shape = RoundedCornerShape(10.dp),
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    NavigationDrawerItem(
-        label = {
-            Text(
-                text = "Calculadora de Deuda",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        selected = !isHomeSelected,
-        onClick = onOpenCalculator,
-        colors = itemColors,
-        shape = RoundedCornerShape(10.dp),
-    )
+    DrawerNavEntries.forEachIndexed { index, entry ->
+        NavigationDrawerItem(
+            label = { Text(entry.label, fontWeight = FontWeight.Bold) },
+            selected = selection.matches(entry.destination),
+            onClick = { actions.navigate(entry.destination) },
+            colors = itemColors,
+            shape = RoundedCornerShape(10.dp),
+        )
+        if (index < DrawerNavEntries.lastIndex) {
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+    }
+}
+
+private fun AppDrawerActions.navigate(destination: AppDestination) = when (destination) {
+    AppDestination.Home -> onGoHome()
+    AppDestination.Quiz -> onOpenCalculator()
+    AppDestination.AiTest -> onOpenAiTest()
+    is AppDestination.Invoice -> Unit
+}
+
+private fun DrawerSelection.matches(destination: AppDestination): Boolean = when (destination) {
+    AppDestination.Home -> this == DrawerSelection.HOME
+    AppDestination.Quiz -> this == DrawerSelection.CALCULATOR
+    AppDestination.AiTest -> this == DrawerSelection.AI
+    is AppDestination.Invoice -> false
 }

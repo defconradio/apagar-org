@@ -58,6 +58,7 @@ import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
 import org.apagar.shared.presentation.ui.AccountAvatarButton
@@ -65,8 +66,10 @@ import org.apagar.shared.presentation.ui.AppDrawerActions
 import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
+import org.apagar.shared.presentation.ui.DrawerSelection
 import org.apagar.shared.presentation.ui.IntroScreen
 import org.apagar.shared.presentation.ui.InvoiceReceiptScreen
+import org.apagar.shared.presentation.ui.LocalInferenceScreen
 import org.apagar.shared.presentation.ui.QuizStepperScreen
 import org.apagar.shared.presentation.ui.theme.AppTheme
 import org.apagar.shared.presentation.ui.theme.BabyBlue
@@ -98,7 +101,12 @@ private fun AppContent(
     var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val isHomeSelected = backStackEntry?.destination?.hasRoute<AppDestination.Quiz>() != true
+    val drawerSelection = when {
+        backStackEntry?.destination?.hasRoute<AppDestination.AiTest>() == true -> DrawerSelection.AI
+        backStackEntry?.destination?.hasRoute<AppDestination.Quiz>() == true ->
+            DrawerSelection.CALCULATOR
+        else -> DrawerSelection.HOME
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(authState) {
@@ -177,7 +185,7 @@ private fun AppContent(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         AppDrawerSheet(
                             accountStore = accountStore,
-                            isHomeSelected = isHomeSelected,
+                            selection = drawerSelection,
                             actions = AppDrawerActions(
                                 onGoHome = {
                                     scope.launch { drawerState.close() }
@@ -196,6 +204,14 @@ private fun AppContent(
                                 onOpenSignIn = {
                                     scope.launch { drawerState.close() }
                                     showAuth = true
+                                },
+                                onOpenAiTest = {
+                                    scope.launch { drawerState.close() }
+                                    viewModel.resetQuiz()
+                                    navController.navigate(AppDestination.AiTest) {
+                                        launchSingleTop = true
+                                    }
+                                    pushBrowserHistoryState(AppDestination.AiTest.browserPath())
                                 },
                                 onSwitchAccount = { userId ->
                                     scope.launch { drawerState.close() }
@@ -343,6 +359,17 @@ private fun AppContent(
                                         )
                                         is QuizScreenStep.Intro -> Unit
                                     }
+                                }
+                                composable<AppDestination.AiTest> {
+                                    val localInferenceViewModel: LocalInferenceViewModel =
+                                        koinViewModel()
+                                    val aiState by localInferenceViewModel.uiState
+                                        .collectAsStateWithLifecycle()
+                                    LocalInferenceScreen(
+                                        uiState = aiState,
+                                        onPromptChange = localInferenceViewModel::updatePrompt,
+                                        onRun = localInferenceViewModel::run,
+                                    )
                                 }
                                 composable<AppDestination.Invoice> {
                                     val invoice = (uiState.step as? QuizScreenStep.Result)?.invoice
