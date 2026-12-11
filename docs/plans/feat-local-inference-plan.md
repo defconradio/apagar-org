@@ -33,4 +33,5 @@ prompt surfaces a "reduce your problem" outcome.
 - `./gradlew :androidApp:assembleDebug` (ML Kit dependency resolves against minSdk 26)
 
 ## Out of scope
-- Cloud/Vertex/Firebase fallback, model download UX, structured-output schemas, iOS on-device model.
+- Cloud/Vertex/Firebase fallback, structured-output schemas, streaming, iOS on-device model.
+- (Model download UX was later added: user-gesture download button + progress bar.)
