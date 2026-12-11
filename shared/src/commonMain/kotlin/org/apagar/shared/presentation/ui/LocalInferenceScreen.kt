@@ -29,11 +29,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ui.theme.BabyBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.appTextFieldColors
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.PaperVariant
@@ -119,9 +122,11 @@ private fun InferenceContent(
             value = uiState.prompt,
             onValueChange = onPromptChange,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Escribe tu problema") },
+            label = { Text("Escribe tu problema", color = HeroInk) },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = HeroInk),
             minLines = 4,
             maxLines = 12,
+            colors = appTextFieldColors(),
         )
         Button(
             onClick = onRun,
@@ -154,12 +159,11 @@ private fun SupportCard(
     downloadProgress: Float?,
     onDownloadModel: () -> Unit,
 ) {
-    val background = if (support.availability == EngineAvailability.AVAILABLE) PaperVariant else HeroCream
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CARD_CORNER_DP.dp),
-        color = background,
-        border = BorderStroke(1.5.dp, HeroInk),
+        color = PaperVariant,
+        border = BorderStroke(1.dp, HeroInk),
     ) {
         Column(
             modifier = Modifier.padding(CARD_PADDING_DP.dp),
@@ -178,9 +182,15 @@ private fun SupportCard(
                     LinearProgressIndicator(
                         progress = { downloadProgress },
                         modifier = Modifier.fillMaxWidth(),
+                        color = HeroCream,
+                        trackColor = BabyBlue.copy(alpha = 0.55f),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = HeroCream,
+                        trackColor = BabyBlue.copy(alpha = 0.55f),
+                    )
                 }
             } else if (support.canDownload) {
                 OutlinedButton(
@@ -214,19 +224,13 @@ private fun ResultSection(uiState: LocalInferenceUiState) {
 @Suppress("FunctionNaming")
 @Composable
 private fun NoticeCard(message: String) {
-    Surface(
+    Text(
+        text = message,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CARD_CORNER_DP.dp),
-        color = StampRed.copy(alpha = 0.12f),
-        border = BorderStroke(1.5.dp, StampRed),
-    ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(CARD_PADDING_DP.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = StampRed,
-        )
-    }
+        style = MaterialTheme.typography.bodySmall,
+        color = StampRed,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Suppress("FunctionNaming")
@@ -235,13 +239,11 @@ private fun ResultCard(body: String, muted: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CARD_CORNER_DP.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (muted) HeroCream.copy(alpha = 0.6f) else HeroCream
-        ),
-        border = BorderStroke(1.5.dp, if (muted) HeroInk.copy(alpha = 0.35f) else HeroInk),
+        colors = CardDefaults.cardColors(containerColor = HeroCream),
+        border = BorderStroke(1.dp, HeroInk),
     ) {
         Column(
-            modifier = Modifier.padding(CARD_PADDING_DP.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
