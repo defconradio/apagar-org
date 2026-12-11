@@ -1,5 +1,4 @@
 package org.apagar.shared
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,42 +15,42 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.domain.service.addBrowserPopStateListener
 import org.apagar.shared.domain.service.pushBrowserHistoryState
@@ -61,6 +60,9 @@ import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
+import org.apagar.shared.presentation.ui.AccountAvatarButton
+import org.apagar.shared.presentation.ui.AppDrawerActions
+import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.IntroScreen
@@ -94,8 +96,11 @@ private fun AppContent(
     val accountStore by authViewModel.accountStore.collectAsStateWithLifecycle()
     val hasPersistedAccount = accountStore.activeUserId != null
     var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
-    var accountMenuExpanded by remember { mutableStateOf(false) }
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val isHomeSelected = backStackEntry?.destination?.hasRoute<AppDestination.Quiz>() != true
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     LaunchedEffect(authState) {
         when (authState) {
             is AuthUiState.SignedIn -> {
@@ -163,10 +168,65 @@ private fun AppContent(
         onDispose(removeListener)
     }
     AppTheme {
-        Scaffold(
-            modifier = modifier,
-            containerColor = BabyBlue
-        ) { paddingValues ->
+        // RTL layout direction flips ModalNavigationDrawer's slide-in edge to the right,
+        // matching the medicina-vial design. Content is flipped back to LTR immediately.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        AppDrawerSheet(
+                            accountStore = accountStore,
+                            isHomeSelected = isHomeSelected,
+                            actions = AppDrawerActions(
+                                onGoHome = {
+                                    scope.launch { drawerState.close() }
+                                    viewModel.resetQuiz()
+                                    navController.popBackStack<AppDestination.Home>(inclusive = false)
+                                },
+                                onOpenCalculator = {
+                                    scope.launch { drawerState.close() }
+                                    viewModel.resetQuiz()
+                                    viewModel.startQuiz()
+                                    navController.navigate(AppDestination.Quiz) {
+                                        launchSingleTop = true
+                                    }
+                                    pushBrowserHistoryState(AppDestination.Quiz.browserPath())
+                                },
+                                onOpenSignIn = {
+                                    scope.launch { drawerState.close() }
+                                    showAuth = true
+                                },
+                                onSwitchAccount = { userId ->
+                                    scope.launch { drawerState.close() }
+                                    viewModel.resetQuiz()
+                                    invoiceViewModel.clearLatestInvoice()
+                                    savedInvoiceCardDismissed = false
+                                    navController.popBackStack<AppDestination.Home>(
+                                        inclusive = false
+                                    )
+                                    authViewModel.switchAccount(userId)
+                                },
+                                onSignOut = {
+                                    scope.launch { drawerState.close() }
+                                    invoiceViewModel.clearLatestInvoice()
+                                    savedInvoiceCardDismissed = false
+                                    viewModel.resetQuiz()
+                                    authViewModel.signOutActiveAccount()
+                                    navController.popBackStack<AppDestination.Home>(
+                                        inclusive = false
+                                    )
+                                },
+                            ),
+                        )
+                    }
+                },
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Scaffold(
+                        modifier = modifier,
+                        containerColor = BabyBlue
+                    ) { paddingValues ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -177,192 +237,16 @@ private fun AppContent(
                         .fillMaxSize()
                         .background(BabyBlue)
                 ) {
-                    BoxWithConstraints {
-                        val logoWidth = if (maxWidth < 600.dp) 120.dp else 160.dp
-                        val logoHeight = 48.dp
-                        val headerTopPadding = if (maxWidth < 600.dp) 4.dp else 8.dp
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp)
-                                .background(BabyBlue)
-                                .padding(start = 16.dp, top = headerTopPadding, end = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Image(
-                                painter = painterResource(Res.drawable.apagar_logo),
-                                contentDescription = "apagar.org",
-                                modifier = Modifier
-                                    .width(logoWidth)
-                                    .height(logoHeight)
-                                    .clickable(
-                                        interactionSource = null,
-                                        indication = null,
-                                        onClick = {
-                                            viewModel.resetQuiz()
-                                            navController.popBackStack<AppDestination.Home>(
-                                                inclusive = false
-                                            )
-                                        }
-                                    ),
-                                contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart
-                            )
-                            val activeAccount = accountStore.accounts.find {
-                                it.userId == accountStore.activeUserId
-                            }
-                            val otherAccounts = accountStore.accounts.filterNot {
-                                it.userId == accountStore.activeUserId
-                            }
-                            if (activeAccount == null) {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            interactionSource = null,
-                                            indication = null
-                                        ) { showAuth = true },
-                                    shape = CircleShape,
-                                    color = HeroCream,
-                                    border = BorderStroke(2.dp, HeroInk)
-                                ) {}
-                            } else {
-                                Box {
-                                    val initial = activeAccount.email.firstOrNull()?.uppercase() ?: "U"
-                                    Surface(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = null,
-                                                indication = null
-                                            ) { accountMenuExpanded = true },
-                                        shape = CircleShape,
-                                        color = Color(0xFF0284C7),
-                                        border = BorderStroke(2.dp, Color(0xFFBAE6FD))
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = initial,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.titleMedium
-                                            )
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = accountMenuExpanded,
-                                        onDismissRequest = { accountMenuExpanded = false },
-                                        containerColor = HeroCream,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.widthIn(min = 260.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(
-                                                horizontal = 16.dp,
-                                                vertical = 10.dp
-                                            )
-                                        ) {
-                                            Text(
-                                                text = "Sesión iniciada como",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = HeroInk.copy(alpha = 0.65f)
-                                            )
-                                            Text(
-                                                text = activeAccount.email,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = HeroInk
-                                            )
-                                        }
-                                        HorizontalDivider()
-                                        if (otherAccounts.isNotEmpty()) {
-                                            Text(
-                                                text = "Cambiar de cuenta",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = HeroInk.copy(alpha = 0.65f),
-                                                modifier = Modifier.padding(
-                                                    start = 16.dp,
-                                                    top = 8.dp,
-                                                    bottom = 4.dp
-                                                )
-                                            )
-                                            otherAccounts.forEach { account ->
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                        ) {
-                                                            Surface(
-                                                                modifier = Modifier.size(24.dp),
-                                                                shape = CircleShape,
-                                                                color = Color(0xFFE0F2FE)
-                                                            ) {
-                                                                Box(contentAlignment = Alignment.Center) {
-                                                                    Text(
-                                                                        text = account.email.firstOrNull()?.uppercase() ?: "U",
-                                                                        style = MaterialTheme.typography.labelSmall,
-                                                                        color = Color(0xFF0284C7),
-                                                                        fontWeight = FontWeight.Bold
-                                                                    )
-                                                                }
-                                                            }
-                                                            Text(
-                                                                account.email,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = HeroInk
-                                                            )
-                                                        }
-                                                    },
-                                                    onClick = {
-                                                        accountMenuExpanded = false
-                                                        invoiceViewModel.clearLatestInvoice()
-                                                        savedInvoiceCardDismissed = false
-                                                        viewModel.resetQuiz()
-                                                        navController.popBackStack<AppDestination.Home>(
-                                                            inclusive = false
-                                                        )
-                                                        authViewModel.switchAccount(account.userId)
-                                                    }
-                                                )
-                                            }
-                                            HorizontalDivider()
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text("Añadir otra cuenta", color = HeroInk) },
-                                            onClick = {
-                                                accountMenuExpanded = false
-                                                showAuth = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = "Cerrar sesión",
-                                                    color = MaterialTheme.colorScheme.error,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            },
-                                            onClick = {
-                                                accountMenuExpanded = false
-                                                invoiceViewModel.clearLatestInvoice()
-                                                savedInvoiceCardDismissed = false
-                                                viewModel.resetQuiz()
-                                                authViewModel.signOutActiveAccount()
-                                                navController.popBackStack<AppDestination.Home>(
-                                                    inclusive = false
-                                                )
-                                                showAuth = true
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    AppTopBar(
+                        accountEmail = accountStore.accounts
+                            .find { it.userId == accountStore.activeUserId }
+                            ?.email,
+                        onLogoClick = {
+                            viewModel.resetQuiz()
+                            navController.popBackStack<AppDestination.Home>(inclusive = false)
+                        },
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                    )
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -562,6 +446,60 @@ private fun AppContent(
         }
     }
 }
+}
+}
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AppTopBar(
+    accountEmail: String?,
+    onLogoClick: () -> Unit,
+    onOpenDrawer: () -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(TOP_BAR_HEIGHT_DP.dp)
+                .background(BabyBlue)
+                .padding(start = 16.dp, top = HEADER_TOP_PADDING_DP.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val logoPainter = painterResource(Res.drawable.apagar_logo)
+            val logoIntrinsic = logoPainter.intrinsicSize
+            val logoAspect = if (logoIntrinsic.height > 0f) {
+                logoIntrinsic.width / logoIntrinsic.height
+            } else {
+                1f
+            }
+            Image(
+                painter = logoPainter,
+                contentDescription = "apagar.org",
+                modifier = Modifier
+                    .height(HEADER_LOGO_HEIGHT_DP.dp)
+                    .width((HEADER_LOGO_HEIGHT_DP * logoAspect).dp)
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClick = onLogoClick,
+                    ),
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+            )
+            AccountAvatarButton(
+                accountEmail = accountEmail,
+                onClick = onOpenDrawer,
+            )
+        }
+    }
+}
+
+private const val TOP_BAR_HEIGHT_DP = 68
+private const val HEADER_TOP_PADDING_DP = 12
+private const val HEADER_LOGO_HEIGHT_DP = 48
+
 private fun formatTickerAmount(activity: QuizActivity): String {
     val cents = (activity.debtAmountUsd * 100).toLong()
     val whole = cents / 100
