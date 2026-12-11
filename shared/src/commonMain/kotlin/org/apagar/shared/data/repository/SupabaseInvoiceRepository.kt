@@ -5,10 +5,10 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import org.apagar.shared.data.remote.dto.CreateInvoiceDto
 import org.apagar.shared.data.remote.dto.SavedInvoiceDto
@@ -31,6 +31,9 @@ class SupabaseInvoiceRepository(
         get() = "${config.supabaseUrl.trimEnd('/')}/functions/v1/$FUNCTION_SLUG"
 
     override suspend fun saveInvoice(invoice: DebtInvoice, accessToken: String): Result<Unit> = runCatching {
+        check(config.supabaseUrl.isNotBlank() && config.publishableKey.isNotBlank()) {
+            "Supabase no está configurado"
+        }
         val response = client.post(functionUrl) {
             header("apikey", config.publishableKey)
             header("Authorization", "Bearer $accessToken")
@@ -38,12 +41,19 @@ class SupabaseInvoiceRepository(
             setBody(SaveInvoiceRequest(action = ACTION_SAVE, invoice = invoice.toCreateInvoiceDto()))
         }
 
-        if (!response.status.isSuccess()) {
-            error("Supabase no pudo guardar la factura (${response.status.value}): ${response.bodyAsText()}")
-        }
+        requireHttpSuccess(
+            isSuccess = response.status.isSuccess(),
+            statusCode = response.status.value,
+            fallbackMessage = "Supabase no pudo guardar la factura.",
+        )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
     }
 
     override suspend fun getLatestInvoice(accessToken: String): Result<DebtInvoice?> = runCatching {
+        check(config.supabaseUrl.isNotBlank() && config.publishableKey.isNotBlank()) {
+            "Supabase no está configurado"
+        }
         val response = client.post(functionUrl) {
             header("apikey", config.publishableKey)
             header("Authorization", "Bearer $accessToken")
@@ -51,11 +61,15 @@ class SupabaseInvoiceRepository(
             setBody(LatestInvoiceRequest(action = ACTION_LATEST))
         }
 
-        if (!response.status.isSuccess()) {
-            error("Supabase no pudo cargar la factura (${response.status.value}): ${response.bodyAsText()}")
-        }
+        requireHttpSuccess(
+            isSuccess = response.status.isSuccess(),
+            statusCode = response.status.value,
+            fallbackMessage = "Supabase no pudo cargar la factura.",
+        )
 
         response.body<LatestInvoiceResponse>().invoice?.toDomain()
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
     }
 
     // `action` has no default: kotlinx.serialization omits defaulted properties, which would drop

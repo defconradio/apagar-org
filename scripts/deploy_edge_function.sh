@@ -24,11 +24,17 @@ if [[ ! -f "$FUNC_FILE" ]]; then
   exit 1
 fi
 
+VERIFY_JWT="${VERIFY_JWT:-true}"
+if [[ "${VERIFY_JWT}" != "true" && "${VERIFY_JWT}" != "false" ]]; then
+  echo "Error: VERIFY_JWT must be 'true' or 'false'." >&2
+  exit 1
+fi
+
 echo "== Deploying ${SLUG} to ${PROJECT_REF} =="
 curl --fail-with-body -sS -X POST \
   "https://api.supabase.com/v1/projects/${PROJECT_REF}/functions/deploy?slug=${SLUG}" \
   -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
-  -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"${SLUG}\",\"verify_jwt\":false};type=application/json" \
+  -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"${SLUG}\",\"verify_jwt\":${VERIFY_JWT}};type=application/json" \
   -F "file=@${FUNC_FILE};filename=index.ts;type=application/typescript"
 
 echo

@@ -79,6 +79,8 @@ class InvoiceReceiptViewModel(
     }
 
     fun clearLatestInvoice() {
+        savedInvoiceNumber = null
+        _saveState.update { InvoiceSaveState.Idle }
         _isLoadingLatestInvoice.update { false }
         _latestInvoice.update { null }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ENV_FILE="${1:-/home/blackbox/apagar-org/docs/supabase_env.scp}"
+ENV_FILE="${1:-.env}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing environment file: $ENV_FILE" >&2
@@ -61,7 +61,9 @@ SQL
 echo
 echo "== Supabase REST (anonymous request) =="
 if [[ -n "${NEXT_PUBLIC_SUPABASE_URL:-}" && -n "${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}" ]]; then
-  HTTP_STATUS=$(curl --silent --show-error --output /tmp/apagar_supabase_invoices_response.json --write-out '%{http_code}' \
+  TMP_RESP="$(mktemp)"
+  trap 'rm -f "$TMP_RESP"' EXIT
+  HTTP_STATUS=$(curl --silent --show-error --output "$TMP_RESP" --write-out '%{http_code}' \
     -H "apikey: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}" \
     "${NEXT_PUBLIC_SUPABASE_URL%/}/rest/v1/invoices?select=invoice_number&limit=1")
   echo "HTTP $HTTP_STATUS"

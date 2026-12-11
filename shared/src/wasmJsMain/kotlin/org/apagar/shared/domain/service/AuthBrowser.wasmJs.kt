@@ -8,9 +8,20 @@ import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
 
 private const val ACCOUNTS_KEY = "apagar_saved_accounts"
+private const val ACCESS_TOKEN_KEY = "sb_access_token"
+private val ALLOWED_REDIRECT_URL = Regex(
+    "^https://|^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?(/|\\?|#|$)"
+)
+
+private external fun decodeURIComponent(encodedURI: String): String
+
+private fun decodeParam(raw: String): String =
+    runCatching { decodeURIComponent(raw) }.getOrDefault(raw)
 
 actual fun launchAuthRedirect(url: String) {
-    window.location.href = url
+    if (ALLOWED_REDIRECT_URL.containsMatchIn(url)) {
+        window.location.href = url
+    }
 }
 
 actual fun readAuthCallbackAccessToken(): String? {
@@ -24,7 +35,7 @@ actual fun readAuthCallbackAccessToken(): String? {
             }
             .toMap()
 
-        val accessToken = params["access_token"]
+        val accessToken = params["access_token"]?.let(::decodeParam)
         if (!accessToken.isNullOrBlank()) {
             saveAuthAccessToken(accessToken)
             window.history.replaceState(null, "", window.location.pathname)
@@ -32,15 +43,15 @@ actual fun readAuthCallbackAccessToken(): String? {
         }
     }
 
-    return localStorage.getItem("sb_access_token")
+    return localStorage.getItem(ACCESS_TOKEN_KEY)
 }
 
 actual fun saveAuthAccessToken(token: String) {
-    localStorage.setItem("sb_access_token", token)
+    localStorage.setItem(ACCESS_TOKEN_KEY, token)
 }
 
 actual fun clearAuthAccessToken() {
-    localStorage.removeItem("sb_access_token")
+    localStorage.removeItem(ACCESS_TOKEN_KEY)
 }
 
 actual fun getBrowserOrigin(): String = window.location.origin
@@ -55,7 +66,7 @@ actual fun saveAccountSession(account: SavedAccount): AccountStoreState {
     val updatedList = current.accounts.filterNot { it.userId == account.userId } + account
     val nextState = AccountStoreState(activeUserId = account.userId, accounts = updatedList)
     localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
-    localStorage.setItem("sb_access_token", account.accessToken)
+    localStorage.setItem(ACCESS_TOKEN_KEY, account.accessToken)
     return nextState
 }
 
@@ -64,21 +75,23 @@ actual fun switchActiveAccount(userId: String): AccountStoreState {
     val account = current.accounts.find { it.userId == userId }
     val nextState = current.copy(activeUserId = account?.userId)
     localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
-    account?.let { localStorage.setItem("sb_access_token", it.accessToken) }
+    if (account == null) {
+        localStorage.removeItem(ACCESS_TOKEN_KEY)
+    } else {
+        localStorage.setItem(ACCESS_TOKEN_KEY, account.accessToken)
+    }
     return nextState
 }
 
 actual fun signOutActiveAccount(): AccountStoreState {
     val current = loadAccountStore()
     val remaining = current.accounts.filterNot { it.userId == current.activeUserId }
-    val nextAccount = remaining.lastOrNull()
     val nextState = AccountStoreState(
-        activeUserId = nextAccount?.userId,
+        activeUserId = null,
         accounts = remaining
     )
     localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
-    if (nextAccount == null) localStorage.removeItem("sb_access_token")
-    else localStorage.setItem("sb_access_token", nextAccount.accessToken)
+    localStorage.removeItem(ACCESS_TOKEN_KEY)
     return nextState
 }
 
