@@ -9,6 +9,8 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.model.AuthResult
@@ -42,64 +44,90 @@ class SupabaseAuthRepository(
     override suspend fun signUpWithEmail(email: String, password: String): AuthResult {
         if (!isConfigured()) return AuthResult.Failure("Supabase no está configurado")
 
-        return try {
-            val response = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/signup") {
+        return runCatching {
+            val httpResponse = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/signup") {
                 header("apikey", config.publishableKey)
                 contentType(ContentType.Application.Json)
                 setBody(EmailRequest(email, password))
-            }.body<SupabaseAuthResponse>()
-            toAuthResult(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.message ?: "No se pudo crear la cuenta")
+            }
+            toAuthResult(httpResponse.status.isSuccess(), httpResponse.body<SupabaseAuthResponse>())
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }.getOrElse {
+            AuthResult.Failure("No se pudo crear la cuenta")
         }
     }
 
     override suspend fun signInWithEmail(email: String, password: String): AuthResult {
         if (!isConfigured()) return AuthResult.Failure("Supabase no está configurado")
 
-        return try {
-            val response = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/token?grant_type=password") {
+        return runCatching {
+            val httpResponse = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/token?grant_type=password") {
                 header("apikey", config.publishableKey)
                 contentType(ContentType.Application.Json)
                 setBody(EmailRequest(email, password))
-            }.body<SupabaseAuthResponse>()
-            toAuthResult(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.message ?: "No se pudo iniciar sesión")
+            }
+            toAuthResult(httpResponse.status.isSuccess(), httpResponse.body<SupabaseAuthResponse>())
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }.getOrElse {
+            AuthResult.Failure("No se pudo iniciar sesión")
         }
     }
 
     override suspend fun getUser(accessToken: String): AuthResult {
         if (!isConfigured()) return AuthResult.Failure("Supabase no está configurado")
 
-        return try {
-            val user = client.get("${config.supabaseUrl.trimEnd('/')}/auth/v1/user") {
+        return runCatching {
+            val httpResponse = client.get("${config.supabaseUrl.trimEnd('/')}/auth/v1/user") {
                 header("apikey", config.publishableKey)
                 header("Authorization", "Bearer $accessToken")
-            }.body<SupabaseUser>()
-
-            AuthResult.Success(
-                AuthSession(
-                    accessToken = accessToken,
-                    refreshToken = "",
-                    user = AuthUser(user.id, user.email)
+            }
+            if (!httpResponse.status.isSuccess()) {
+                AuthResult.Failure("No se pudo verificar la sesión (${httpResponse.status.value})")
+            } else {
+                val user = httpResponse.body<SupabaseUser>()
+                AuthResult.Success(
+                    AuthSession(
+                        accessToken = accessToken,
+                        refreshToken = "",
+                        user = AuthUser(user.id, user.email)
+                    )
                 )
-            )
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.message ?: "No se pudo verificar la sesión")
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }.getOrElse {
+            AuthResult.Failure("No se pudo verificar la sesión")
+        }
+    }
+
+    override suspend fun signOut(accessToken: String) {
+        if (!isConfigured() || accessToken.isBlank()) return
+
+        runCatching {
+            client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/logout") {
+                header("apikey", config.publishableKey)
+                header("Authorization", "Bearer $accessToken")
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
         }
     }
 
     override fun getOAuthLoginUrl(provider: String, redirectTo: String): String {
         val baseUrl = config.supabaseUrl.trimEnd('/')
-        return "$baseUrl/auth/v1/authorize?provider=$provider&redirect_to=${redirectTo.encodeURLParameter()}"
+        val encodedProvider = provider.encodeURLParameter()
+        val encodedRedirect = redirectTo.encodeURLParameter()
+        return "$baseUrl/auth/v1/authorize?provider=$encodedProvider&redirect_to=$encodedRedirect"
     }
 
-    private fun toAuthResult(response: SupabaseAuthResponse): AuthResult {
+    private fun toAuthResult(isSuccess: Boolean, response: SupabaseAuthResponse): AuthResult {
         val accessToken = response.access_token
         val user = response.user
-        if (accessToken.isNullOrBlank()) {
-            return AuthResult.Failure(response.error_description ?: response.msg ?: "Supabase rechazó la solicitud")
+        if (!isSuccess || accessToken.isNullOrBlank()) {
+            val reason = response.error_description ?: response.msg ?: "Supabase rechazó la solicitud"
+            return AuthResult.Failure(reason)
         }
 
         return AuthResult.Success(

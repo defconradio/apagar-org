@@ -23,6 +23,8 @@ class CrossOriginIsolatedHandler(http.server.SimpleHTTPRequestHandler):
         # "same-origin-allow-popups" keeps OAuth/Sign-In popups working.
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
 
@@ -34,7 +36,7 @@ def main():
         action="store_true",
         help=f"Serve production bundle ({PROD_DIR}) instead of dev ({DEV_DIR})",
     )
-    parser.add_argument("--host", default="0.0.0.0", help="Interface to bind (default: 0.0.0.0)")
+    parser.add_argument("--host", default="127.0.0.1", help="Interface to bind (default: 127.0.0.1)")
     args = parser.parse_args()
 
     directory = PROD_DIR if args.prod else DEV_DIR

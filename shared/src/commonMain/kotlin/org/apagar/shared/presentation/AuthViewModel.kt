@@ -111,14 +111,16 @@ class AuthViewModel(
     }
 
     fun signOutActiveAccount() {
+        val activeToken = (_uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
+            ?: _accountStore.value.accounts
+                .find { it.userId == _accountStore.value.activeUserId }
+                ?.accessToken
         val nextStore = removeActiveAccount()
         _accountStore.update { nextStore }
-        val fallback = nextStore.accounts.find { it.userId == nextStore.activeUserId }
-        if (fallback == null) {
-            clearAuthAccessToken()
-            _uiState.update { AuthUiState.SignedOut }
-        } else {
-            switchAccount(fallback.userId)
+        clearAuthAccessToken()
+        _uiState.update { AuthUiState.SignedOut }
+        if (!activeToken.isNullOrBlank()) {
+            viewModelScope.launch { repository.signOut(activeToken) }
         }
     }
 

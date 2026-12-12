@@ -60,9 +60,7 @@ def build_psql_env(env: dict[str, str]) -> dict[str, str]:
     """Prefer the pooler (IPv4-reachable) with a tenant-qualified user; fall back to direct."""
     ref = env.get("SUPABASE_PROJECT_REF", "")
     direct_host = env.get("POSTGRES_HOST", "")
-    pooler_host = env.get("POSTGRES_POOLER_HOST") or (
-        "aws-2-us-east-1.pooler.supabase.com" if "supabase.co" in direct_host else ""
-    )
+    pooler_host = env.get("POSTGRES_POOLER_HOST", "").strip()
     user = env.get("POSTGRES_USER", "")
 
     candidates: list[tuple[str, str]] = []
@@ -112,9 +110,13 @@ def applied_set(pg: dict[str, str]) -> set[str]:
 
 def apply_migration(pg: dict[str, str], path: Path) -> None:
     # ledger DDL + migration in the same transaction => all-or-nothing
-    sql = LEDGER_DDL + f"\n\\echo applying {path.name}\n" + path.read_text()
-    sql += f"\ninsert into supabase_migrations.schema_migrations (name) values ('{path.name}');\n"
-    r = psql(pg, "--single-transaction", "-f", "-", input_text=sql)
+    sql = (
+        LEDGER_DDL
+        + "\n\\echo applying :migration_name\n"
+        + path.read_text(encoding="utf-8")
+        + "\ninsert into supabase_migrations.schema_migrations (name) values (:'migration_name');\n"
+    )
+    r = psql(pg, "--single-transaction", "-v", f"migration_name={path.name}", "-f", "-", input_text=sql)
     if r.returncode != 0:
         sys.exit(f"FAILED {path.name} (rolled back):\n{r.stderr}")
     print(f"applied: {path.name}")
@@ -133,13 +135,14 @@ def reset(pg: dict[str, str]) -> None:
     if r.returncode != 0:
         sys.exit(f"reset FAILED:\n{r.stderr}")
     r = psql(pg, "-c",
-             "grant all on schema public to postgres, anon, authenticated, service_role;"
+             "grant usage on schema public to anon, authenticated;"
+             "grant all on schema public to postgres, service_role;"
              "alter default privileges in schema public "
-             "grant all on tables to postgres, anon, authenticated, service_role;"
+             "grant all on tables to postgres, service_role;"
              "alter default privileges in schema public "
-             "grant all on functions to postgres, anon, authenticated, service_role;"
+             "grant all on functions to postgres, service_role;"
              "alter default privileges in schema public "
-             "grant all on sequences to postgres, anon, authenticated, service_role;")
+             "grant all on sequences to postgres, service_role;")
     if r.returncode != 0:
         sys.exit(f"reset grants FAILED:\n{r.stderr}")
     print("reset: public schema is empty and grants restored")
@@ -187,7 +190,9 @@ def main() -> None:
     ap.add_argument("--apply", action="store_true", help="apply pending migrations (default: dry run)")
     ap.add_argument("--verify", action="store_true", help="run verification checks only")
     ap.add_argument("--reset", action="store_true",
-                    help="DESTROY all public objects + ledger, then apply every migration")
+                    help="DESTROY all public objects + ledger, then apply every migration (requires --yes)")
+    ap.add_argument("--yes", action="store_true",
+                    help="confirm destructive --reset operation")
     args = ap.parse_args()
 
     env = load_env(Path(args.env))
@@ -202,6 +207,8 @@ def main() -> None:
         sys.exit(f"No *.sql migrations in {MIGRATIONS_DIR}")
 
     if args.reset:
+        if not args.yes:
+            sys.exit("Refusing to run destructive --reset without --yes confirmation flag.")
         reset(pg)
         print()
         for f in files:

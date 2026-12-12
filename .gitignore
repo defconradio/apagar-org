@@ -82,3 +82,8 @@ scp
 vercel.env
 !*.env.example
 # End of file
+
+# --- Generated Apple framework & Python bytecode ---
+iosApp/Frameworks/Shared.xcframework/
+__pycache__/
+*.pyc
