@@ -46,10 +46,25 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          # Kotlin is only analyzed when the project is built, so use autobuild (build-mode: none
-          # would silently skip every Kotlin file). Projects with a custom build can switch to
-          # `build-mode: manual` plus explicit build steps.
-          build-mode: autobuild
+          # `build-mode: none` would silently skip every Kotlin file, so the code must be built.
+          # autobuild is deliberately avoided: it runs the whole `assemble` lifecycle, which pulls
+          # in :composeApp:wasmJsBrowserProductionWebpack. That webpack step resolves npm packages
+          # from build/wasm/node_modules, which Kotlin's `kotlinWasmNpmInstall` task treats as
+          # up-to-date when the Gradle build cache is restored, so webpack fails with
+          # "Can't resolve '@js-joda/core'" and CodeQL reports a configuration error — while the
+          # commit itself is fine (CI and the Vercel Wasm gate both pass on it).
+          # build-mode: manual compiles the Kotlin sources for analysis without invoking npm/webpack.
+          build-mode: manual
+
+      - name: Build Kotlin sources for analysis
+        # Explicit compile tasks only: they extract the shared, Android and Wasm Kotlin without
+        # running `kotlinWasmNpmInstall` or `wasmJsBrowserProductionWebpack`.
+        run: |
+          ./gradlew :shared:compileKotlinJvm \
+                    :androidApp:compileDebugKotlin \
+                    :composeApp:compileKotlinWasmJs \
+                    --no-daemon --max-workers=2 \
+                    -Dorg.gradle.jvmargs="-Xmx3g" -Dkotlin.daemon.jvmargs="-Xmx2g"
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
