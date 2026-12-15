@@ -22,6 +22,11 @@ updates:
         versions: ["9.x"]
       - dependency-name: "com.android.library"
         versions: ["9.x"]
+    # Deliberately narrow: only AGP itself is ignored. The routine Compose / AndroidX bumps are
+    # *also* AGP >= 9.1-gated (Compose 1.13, Material3 1.5, navigation 2.10, core-ktx 1.19
+    # declare androidGradlePluginVersion >= 9.1), but they are left enabled on purpose — a
+    # blanket ignore would suppress the dependency-review signal the GH-600 Domain 4 gate is
+    # built on, and the PRs rebase cleanly once AGP 9 lands.
     # Batch the routine Gradle bumps into one PR; major-version bumps still get
     # their own PR because they are the ones worth reviewing individually.
     groups:
