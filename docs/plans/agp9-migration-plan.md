@@ -25,14 +25,32 @@ As of 2026-12-15 the open Dependabot PRs are all gated by this same chain:
 | PR | Bump | Required checks | Why it cannot land yet |
 |---|---|---|---|
 | #44 | `gradle-wrapper` 8.14.2 → 9.9.4 | ✅ all green | **Merged** — the Gradle link of the chain is already on `master`. |
-| #45 | `compose-bom` 2025.05.00 → 2026.12.00 | ❌ `build` | Resolves Material3 1.5.0, which requires **AGP >= 9.1 and compileSdk >= 37**. |
-| #42 | `gradle-minor-patch` group (18 updates) | ❌ `build`, `build-and-test-wasm`, `analyze` | Pulls Compose 1.13.0 / navigation 2.10.0 / core-ktx 1.19.0 (AGP >= 9.1), plus the CMP 1.13 Wasm and `composeResources` breaks below. |
-| #23 | `agp` 8.10.1 → 9.5.3 | ❌ all | Requires Gradle >= 9.6.0 — now satisfied by the merged Gradle 9.9.4 wrapper, but AGP 9.5.3 itself still needs the Kotlin/compileSdk links below. |
+| #47 | AGP 8.10.1-compatible subset | ✅ all green | **Merged** — `kotlinx-coroutines 1.11.0`, `kotlinx-serialization-json 1.11.0`, `compose-rules-detekt 0.7.0`. |
+| #48 | 22 Dependabot `ignore` rules | ✅ all green | **Merged** — keeps Dependabot from re-raising the gated updates. |
+| #51 | corrected Compose `ignore` floors | ⏳ running | Corrects the #48 floors, which were one release too high (see below). |
+| #45 | `compose-bom` 2025.05.00 → 2026.12.00 | ❌ `build` | **Closed.** Resolves Material3 1.5.0, which requires **AGP >= 9.1 and compileSdk >= 37**. |
+| #42 | `gradle-minor-patch` group (18 updates) | ❌ `build`, `build-and-test-wasm`, `analyze` | **Closed.** Pulls Compose 1.13.0 / navigation 2.10.0 / core-ktx 1.19.0 (AGP >= 9.1), plus the CMP 1.13 Wasm and `composeResources` breaks below. Archived as tag `archive/dependabot-ignore-agp9`. |
+| #50 | `gradle-minor-patch` group (13 updates) | ❌ `build`, `build-and-test-wasm`, `analyze` | **Closed.** Bumps CMP to 1.12.2, which pulls Jetpack Compose 1.12.1 → `minCompileSdk 37` / `minAgp 9.1.0`. Fails at `:androidApp:checkDebugAarMetadata` with 25 issues. Archived as tag `archive/dependabot-gradle-minor-patch-cmp-1-12`. |
+| #23 | `agp` 8.10.1 → 9.5.3 | ❌ all | **Closed.** Requires Gradle >= 9.6.0 — now satisfied by the merged Gradle 9.9.4 wrapper, but AGP 9.5.3 itself still needs the Kotlin/compileSdk links below. Archived as tag `archive/agp9-migration-wip`. |
 
 The upstream Compose and AndroidX artifacts (Compose 1.13, Material3 1.5, navigation 2.10,
 core-ktx 1.19, lifecycle 2.11) all now declare `androidGradlePluginVersion >= 9.1`, so
 **AGP 9 is a prerequisite for the routine Compose/AndroidX bumps, not just for the AGP bump
 itself.**
+
+### The `ignore` floors must be the last *compatible* version
+
+An `ignore` floor that is set one release too high lets the gated version through. The floors
+merged in #48 had this bug for two artifacts, which is how PR #50 got raised:
+
+| Dependency | Floor in #48 | Correct floor | First gated release |
+|---|---|---|---|
+| `org.jetbrains.compose` | `>= 1.13.0` | **`>= 1.12.0`** | CMP `1.12.0` → Jetpack Compose `1.12.0` (`minCompileSdk 37`, `minAgp 9.1.0`) |
+| `androidx.compose:compose-bom` | `>= 2026.01.00` | **`>= 2026.08.00`** | BOM `2026.08.00` → Jetpack Compose `1.12.0` |
+
+The boundary is Jetpack Compose `1.12.0`: its AAR metadata declares
+`minAndroidGradlePluginVersion=9.1.0` and `minCompileSdk=37`, while `1.11.0` declares
+`minCompileSdk 35` / `minAgp 8.6.0` and is safe. PR #51 corrects the floors.
 
 ### Why "ignore the AGP bump" also blocks the other bumps
 
