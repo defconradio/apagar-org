@@ -18,6 +18,22 @@ AGP 9.5.3 hard-fails below Gradle 9.6.0, so the bump is not reviewable in isolat
 `ignore` rule in `.github/dependabot.yml` keeps Dependabot from re-raising it (and burning CI on
 a permanently red PR) while this plan tracks the real work.
 
+## Dependabot PR digest
+
+As of 2026-12-15 the open Dependabot PRs are all gated by this same chain:
+
+| PR | Bump | Required checks | Why it cannot land yet |
+|---|---|---|---|
+| #44 | `gradle-wrapper` 8.14.2 → 9.9.4 | ✅ all green | None — this is the **first** link of the chain and is mergeable once reviewed. |
+| #45 | `compose-bom` 2025.05.00 → 2026.12.00 | ❌ `build` | Resolves Material3 1.5.0, which requires **AGP >= 9.1 and compileSdk >= 37**. |
+| #42 | `gradle-minor-patch` group (18 updates) | ❌ `build`, `build-and-test-wasm`, `analyze` | Pulls Compose 1.13.0 / navigation 2.10.0 / core-ktx 1.19.0 (AGP >= 9.1), plus the CMP 1.13 Wasm and `composeResources` breaks below. |
+| #23 | `agp` 8.10.1 → 9.5.3 | ❌ all | Requires Gradle >= 9.6.0 (repo on 8.14.2); the original reason this plan exists. |
+
+The upstream Compose and AndroidX artifacts (Compose 1.13, Material3 1.5, navigation 2.10,
+core-ktx 1.19, lifecycle 2.11) all now declare `androidGradlePluginVersion >= 9.1`, so
+**AGP 9 is a prerequisite for the routine Compose/AndroidX bumps, not just for the AGP bump
+itself.**
+
 ## The dependency chain
 
 AGP 9 is a coordinated toolchain migration, not a version string:
@@ -55,10 +71,16 @@ Each link is required by the one before it; none can be skipped independently.
    requirement, not an AGP 9 one. `iosArm64` (devices) and `iosSimulatorArm64` (Apple Silicon
    simulator) still cover the supported Apple platforms.
 4. **Nested `composeResources/drawable/logos/`** — CMP 1.13 rejects subdirectories under
-   `composeResources/drawable/`. The current folder is **unreferenced dead assets** (nothing in
-   `*.kt`, `*.xml`, `*.kts`, or `*.swift` matches `logos/`, `avocado`, or `hot_pepper`; its own
-   README just records an emoji-to-PNG conversion source). The correct fix is to delete it, not
-   to relocate it.
+   `composeResources/drawable/`. Evidence from PR #42:
+   `Execution failed for task ':shared:generateResourceAccessorsForCommonMain' > java.io.FileNotFoundException: .../composeResources/drawable/logos (Is a directory)`.
+   The current folder is **unreferenced dead assets** (nothing in `*.kt`, `*.xml`, `*.kts`, or
+   `*.swift` matches `logos/`, `avocado`, or `hot_pepper`; its own README just records an
+   emoji-to-PNG conversion source). The correct fix is to delete it, not to relocate it.
+5. **Wasm test target needs an executable** — CMP 1.13 fails
+   `:shared:checkComposeUiTestConfigurationForWasmJs` from PR #42:
+   `Compose UI tests for the 'wasmJs' target are not bundled with webpack: no executable binary is
+   declared ... Add binaries.executable() to the 'wasmJs' target (CMP-4906)`. The `wasmJs { }`
+   block in `shared/build.gradle.kts` must declare an executable binary.
 
 ## Scope
 
