@@ -24,15 +24,65 @@ As of 2026-12-15 the open Dependabot PRs are all gated by this same chain:
 
 | PR | Bump | Required checks | Why it cannot land yet |
 |---|---|---|---|
-| #44 | `gradle-wrapper` 8.14.2 → 9.9.4 | ✅ all green | None — this is the **first** link of the chain and is mergeable once reviewed. |
+| #44 | `gradle-wrapper` 8.14.2 → 9.9.4 | ✅ all green | **Merged** — the Gradle link of the chain is already on `master`. |
 | #45 | `compose-bom` 2025.05.00 → 2026.12.00 | ❌ `build` | Resolves Material3 1.5.0, which requires **AGP >= 9.1 and compileSdk >= 37**. |
 | #42 | `gradle-minor-patch` group (18 updates) | ❌ `build`, `build-and-test-wasm`, `analyze` | Pulls Compose 1.13.0 / navigation 2.10.0 / core-ktx 1.19.0 (AGP >= 9.1), plus the CMP 1.13 Wasm and `composeResources` breaks below. |
-| #23 | `agp` 8.10.1 → 9.5.3 | ❌ all | Requires Gradle >= 9.6.0 (repo on 8.14.2); the original reason this plan exists. |
+| #23 | `agp` 8.10.1 → 9.5.3 | ❌ all | Requires Gradle >= 9.6.0 — now satisfied by the merged Gradle 9.9.4 wrapper, but AGP 9.5.3 itself still needs the Kotlin/compileSdk links below. |
 
 The upstream Compose and AndroidX artifacts (Compose 1.13, Material3 1.5, navigation 2.10,
 core-ktx 1.19, lifecycle 2.11) all now declare `androidGradlePluginVersion >= 9.1`, so
 **AGP 9 is a prerequisite for the routine Compose/AndroidX bumps, not just for the AGP bump
 itself.**
+
+### Why "ignore the AGP bump" also blocks the other bumps
+
+Keeping AGP on 8.10.1 is a valid decision, but it has a cost that is easy to miss: the *routine*
+Compose/AndroidX bumps are gated by the same AGP floor, so they cannot land either. Concretely,
+`:androidApp:checkDebugAarMetadata` fails with 34 issues on PR #42:
+
+```
+Dependency 'androidx.navigation:navigation-compose-android:2.10.0' requires Android Gradle plugin 9.1.0 or higher.
+This build currently uses Android Gradle plugin 8.10.1.
+Dependency 'androidx.compose.foundation:foundation-android:1.13.0' requires libraries and applications that
+depend on it to compile against version 37 or later of the Android APIs.
+:androidApp is currently compiled against android-35.
+```
+
+The artifacts declaring `androidGradlePluginVersion >= 9.1` are exactly the ones listed in the
+`ignore` block of `.github/dependabot.yml`: Compose Multiplatform 1.13, compose-bom 2026.x,
+navigation 2.10, lifecycle 2.11, core-ktx 1.19, activity 1.13, datastore 1.3, and Kotlin 2.5.
+Those rules keep Dependabot from re-raising permanently-red PRs while leaving every bump that
+*is* compatible with AGP 8.10.1 enabled.
+
+### A separate, non-AGP ceiling: the Kotlin compiler version
+
+Independently of AGP, the **Kotlin compiler version bounds which library versions are usable.**
+A library published by a newer Kotlin compiler carries metadata/ABI the current compiler cannot
+read:
+
+| Library | Publishes with | Requires stdlib | Usable on Kotlin 2.3.21 |
+|---|---|---|---|
+| `kotlinx-serialization-json` 1.11.0 | Kotlin 2.3.x | 2.3.20 | ✅ |
+| `kotlinx-serialization-json` 1.12.0 / 1.13.0 | Kotlin 2.4.10 | 2.4.10 | ❌ |
+| `kotlinx-coroutines-core` 1.11.0 | Kotlin 2.2.x | 2.2.20 | ✅ |
+| `koin-core` 4.2.2 | Kotlin 2.3.x | 2.3.20 | ✅ |
+| `compose-rules-detekt` 0.7.0 | Kotlin 2.4.x | 2.4.0 | ❌ |
+
+`kotlinx-serialization-json` 1.13.0 fails both non-JVM targets, with different errors:
+
+```
+# Wasm — :shared:compileKotlinWasmJs
+Cannot access class 'kotlin.Unit'. Check your module classpath for missing or conflicting dependencies.
+Missing stdlib class.
+
+# iOS — :shared:compileKotlinIosArm64
+KLIB resolver: Skipping '.../kotlinx-serialization-json-iosarm64-1.13.0.klib' having incompatible ABI
+version '2.4.0'. The library was produced by '2.4.10' compiler.
+The current Kotlin compiler can consume libraries having ABI version <= '2.3.0'.
+```
+
+This is why PR #47 pins `kotlinx-serialization-json` to **1.11.0** rather than 1.13.0.
+
 
 ## The dependency chain
 
@@ -54,7 +104,7 @@ Each link is required by the one before it; none can be skipped independently.
 | Item | Current value | Target |
 |---|---|---|
 | `agp` | `8.10.1` | `9.5.3` |
-| Gradle wrapper | `8.14.2` | `9.6.0` |
+| Gradle wrapper | `9.9.4` (merged via #44) | `9.6.0`+ — **satisfied** |
 | `kotlin` | `2.3.21` | `2.5.0` |
 | `composeMultiplatform` | `1.8.0` | `1.13.0` |
 | `compileSdk` / `targetSdk` | `35` | `37` |
