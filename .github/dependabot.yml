@@ -30,13 +30,16 @@ updates:
         versions: ["9.x"]
       - dependency-name: "com.android.library"
         versions: ["9.x"]
-      # JetBrains Compose Multiplatform 1.13 requires AGP >= 9.1 and drops the iosX64 artifacts.
+      # JetBrains Compose Multiplatform 1.12+ pulls Jetpack Compose 1.12.x, whose AAR metadata
+      # declares minAndroidGradlePluginVersion=9.1.0 and minCompileSdk=37. CMP 1.13 additionally
+      # drops the iosX64 artifacts. CMP 1.11.x -> Jetpack Compose 1.11.0 (minCompileSdk 35,
+      # minAgp 8.6.0) is the last compatible release.
       - dependency-name: "org.jetbrains.compose"
-        versions: [">=1.13.0"]
-      # Compose Multiplatform 1.13 pulls Jetpack Compose 1.13, which declares
-      # androidGradlePluginVersion >= 9.1 and compileSdk >= 37.
+        versions: [">=1.12.0"]
+      # compose-bom first pulls Jetpack Compose 1.12 (minCompileSdk 37, minAgp 9.1.0) at
+      # 2026.08.00. 2026.06.01 -> compose 1.11.4 is the last compatible BOM.
       - dependency-name: "androidx.compose:compose-bom"
-        versions: [">=2026.01.00"]
+        versions: [">=2026.08.00"]
       # androidx.navigation 2.10 and androidx.lifecycle 2.11 declare androidGradlePluginVersion
       # >= 9.1 and require compileSdk >= 37.
       - dependency-name: "androidx.navigation:navigation-compose"
