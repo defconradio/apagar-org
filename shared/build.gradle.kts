@@ -24,7 +24,6 @@ kotlin {
 
     val xcf = XCFramework("Shared")
     listOf(
-        iosX64(),
         iosArm64(),
         iosSimulatorArm64()
     ).forEach { iosTarget ->
@@ -109,7 +108,7 @@ compose.resources {
 
 android {
     namespace = "org.apagar.shared"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         minSdk = 26 // ML Kit GenAI Prompt API (AICore) requires API 26+
     }
