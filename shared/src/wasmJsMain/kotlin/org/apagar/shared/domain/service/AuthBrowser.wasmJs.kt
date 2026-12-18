@@ -133,6 +133,10 @@ actual fun readAuthCallbackPkceCode(): PkceCallback? {
     )
 }
 
+actual fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit = {}
+
+actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit = {}
+
 actual fun saveEmailConfirmationVerifier(email: String, codeVerifier: String) {
     if (email.isBlank() || codeVerifier.isBlank()) return
     val existing = readEmailConfirmVerifierMap()

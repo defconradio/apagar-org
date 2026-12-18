@@ -87,12 +87,19 @@ class SupabaseAuthRepository(
     override suspend fun signUpWithEmail(
         email: String,
         password: String,
-        codeChallenge: String?
+        codeChallenge: String?,
+        redirectTo: String?,
     ): AuthResult {
         if (!isConfigured()) return AuthResult.Failure("Supabase no está configurado")
 
         return runCatching {
-            val httpResponse = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/signup") {
+            val redirectQuery = redirectTo
+                ?.takeIf { it.isNotBlank() }
+                ?.let { "?redirect_to=${it.encodeURLParameter()}" }
+                .orEmpty()
+            val httpResponse = client.post(
+                "${config.supabaseUrl.trimEnd('/')}/auth/v1/signup$redirectQuery"
+            ) {
                 header("apikey", config.publishableKey)
                 contentType(ContentType.Application.Json)
                 setBody(

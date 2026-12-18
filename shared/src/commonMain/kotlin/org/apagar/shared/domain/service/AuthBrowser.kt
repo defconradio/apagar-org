@@ -35,6 +35,8 @@ expect suspend fun createPkceChallenge(): PkceChallenge?
 
 /** Reads a PKCE authorization code from the callback URL, if one is present. */
 expect fun readAuthCallbackPkceCode(): PkceCallback?
+expect fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit
+expect fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit
 
 /**
  * Persists the PKCE verifier for an email-confirmation flow so the callback can exchange the

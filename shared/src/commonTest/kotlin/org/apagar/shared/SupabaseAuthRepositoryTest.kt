@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
@@ -50,9 +51,11 @@ class SupabaseAuthRepositoryTest {
     private fun capturingClient(
         body: String,
         status: HttpStatusCode,
-        captured: MutableList<String>
+        captured: MutableList<String>,
+        capturedUrls: MutableList<String>? = null,
     ): HttpClient = HttpClient(MockEngine { request ->
         captured.add((request.body as io.ktor.http.content.TextContent).text)
+        capturedUrls?.add(request.url.toString())
         respond(
             content = body,
             status = status,
@@ -65,16 +68,27 @@ class SupabaseAuthRepositoryTest {
     @Test
     fun signupSendsPkceChallengeWhenProvided() = runTest {
         val captured = mutableListOf<String>()
+        val capturedUrls = mutableListOf<String>()
         val client = capturingClient(
             """{"id":"user-pkce-1","email":"pkce@apagar.org"}""",
             HttpStatusCode.OK,
-            captured
+            captured,
+            capturedUrls,
         )
 
         val result = SupabaseAuthRepository(client, config)
-            .signUpWithEmail("pkce@apagar.org", "password123", "challenge-value")
+            .signUpWithEmail(
+                "pkce@apagar.org",
+                "password123",
+                "challenge-value",
+                "org.apagar://auth/callback",
+            )
 
         assertIs<AuthResult.ConfirmationRequired>(result)
+        assertEquals(
+            "org.apagar://auth/callback",
+            Url(capturedUrls.single()).parameters["redirect_to"],
+        )
         // Without these fields GoTrue emits an implicit-flow link that leaks the token
         // through the URL fragment.
         assertTrue(captured.single().contains("\"code_challenge\":\"challenge-value\""))

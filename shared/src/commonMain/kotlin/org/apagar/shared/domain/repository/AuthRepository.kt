@@ -11,7 +11,8 @@ interface AuthRepository {
     suspend fun signUpWithEmail(
         email: String,
         password: String,
-        codeChallenge: String? = null
+        codeChallenge: String? = null,
+        redirectTo: String? = null,
     ): AuthResult
     suspend fun signInWithEmail(email: String, password: String): AuthResult
 

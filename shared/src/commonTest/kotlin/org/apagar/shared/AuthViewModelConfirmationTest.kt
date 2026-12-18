@@ -61,7 +61,8 @@ class AuthViewModelConfirmationTest {
         override suspend fun signUpWithEmail(
             email: String,
             password: String,
-            codeChallenge: String?
+            codeChallenge: String?,
+            redirectTo: String?,
         ): AuthResult {
             lastSignupChallenge = codeChallenge
             return signUpResult
