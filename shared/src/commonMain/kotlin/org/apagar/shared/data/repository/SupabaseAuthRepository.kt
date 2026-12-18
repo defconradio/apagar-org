@@ -11,6 +11,7 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.model.AuthResult
@@ -23,10 +24,28 @@ private data class EmailRequest(val email: String, val password: String)
 
 @Serializable
 private data class SupabaseAuthResponse(
-    val access_token: String? = null,
-    val refresh_token: String? = null,
+    @SerialName("access_token") val accessToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
     val user: SupabaseUser? = null,
-    val error_description: String? = null,
+    val code: Int? = null,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("error_description") val errorDescription: String? = null,
+    val msg: String? = null
+)
+
+/**
+ * Signup responses differ from token responses: when the project requires email confirmation
+ * Supabase returns the created user at the top level (`id`, `email`) with no access token.
+ */
+@Serializable
+private data class SupabaseSignupResponse(
+    @SerialName("access_token") val accessToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    val user: SupabaseUser? = null,
+    val id: String? = null,
+    val email: String? = null,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("error_description") val errorDescription: String? = null,
     val msg: String? = null
 )
 
@@ -50,7 +69,7 @@ class SupabaseAuthRepository(
                 contentType(ContentType.Application.Json)
                 setBody(EmailRequest(email, password))
             }
-            toAuthResult(httpResponse.status.isSuccess(), httpResponse.body<SupabaseAuthResponse>())
+            toSignupResult(httpResponse.status.isSuccess(), httpResponse.body<SupabaseSignupResponse>(), email)
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }.getOrElse {
@@ -122,18 +141,48 @@ class SupabaseAuthRepository(
         return "$baseUrl/auth/v1/authorize?provider=$encodedProvider&redirect_to=$encodedRedirect"
     }
 
+    private fun toSignupResult(
+        isSuccess: Boolean,
+        response: SupabaseSignupResponse,
+        requestedEmail: String
+    ): AuthResult {
+        val accessToken = response.accessToken
+        if (!isSuccess || accessToken.isNullOrBlank()) {
+            // Supabase returns the created user at the top level with no access token when the
+            // project requires email confirmation.
+            val createdUserId = response.id
+            val reason = response.errorDescription ?: response.msg ?: "Supabase rechazó la solicitud"
+            return if (!createdUserId.isNullOrBlank()) {
+                AuthResult.ConfirmationRequired(response.email ?: requestedEmail)
+            } else {
+                AuthResult.Failure(reason)
+            }
+        }
+
+        val signedUpUser = response.user
+            ?: response.id?.let { SupabaseUser(id = it, email = response.email) }
+
+        return AuthResult.Success(
+            AuthSession(
+                accessToken = accessToken,
+                refreshToken = response.refreshToken.orEmpty(),
+                user = signedUpUser?.let { AuthUser(it.id, it.email) }
+            )
+        )
+    }
+
     private fun toAuthResult(isSuccess: Boolean, response: SupabaseAuthResponse): AuthResult {
-        val accessToken = response.access_token
+        val accessToken = response.accessToken
         val user = response.user
         if (!isSuccess || accessToken.isNullOrBlank()) {
-            val reason = response.error_description ?: response.msg ?: "Supabase rechazó la solicitud"
+            val reason = response.errorDescription ?: response.msg ?: "Supabase rechazó la solicitud"
             return AuthResult.Failure(reason)
         }
 
         return AuthResult.Success(
             AuthSession(
                 accessToken = accessToken,
-                refreshToken = response.refresh_token.orEmpty(),
+                refreshToken = response.refreshToken.orEmpty(),
                 user = user?.let { AuthUser(it.id, it.email) }
             )
         )
