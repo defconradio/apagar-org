@@ -65,6 +65,7 @@ import org.apagar.shared.presentation.ui.AccountAvatarButton
 import org.apagar.shared.presentation.ui.AppDrawerActions
 import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
+import org.apagar.shared.presentation.ui.EmailConfirmationScreen
 import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.DrawerSelection
 import org.apagar.shared.presentation.ui.IntroScreen
@@ -122,6 +123,10 @@ private fun AppContent(
             }
             is AuthUiState.Error -> {
                 showAuth = accountStore.activeUserId == null
+                invoiceViewModel.clearLatestInvoice()
+            }
+            is AuthUiState.AwaitingEmailConfirmation -> {
+                showAuth = true
                 invoiceViewModel.clearLatestInvoice()
             }
             is AuthUiState.Loading -> Unit
@@ -229,7 +234,7 @@ private fun AppContent(
                                     invoiceViewModel.clearLatestInvoice()
                                     savedInvoiceCardDismissed = false
                                     viewModel.resetQuiz()
-                                    authViewModel.signOutActiveAccount()
+                                    authViewModel.dismissEmailConfirmation(signOut = true)
                                     navController.popBackStack<AppDestination.Home>(
                                         inclusive = false
                                     )
@@ -469,11 +474,9 @@ private fun AppContent(
                     }
                 }
                 if (showAuth) {
-                    AuthScreen(
+                    AuthOverlay(
                         authState = authState,
-                        onSignIn = authViewModel::signIn,
-                        onSignUp = authViewModel::signUp,
-                        onLaunchOAuth = authViewModel::launchOAuth,
+                        viewModel = authViewModel,
                         onClose = { showAuth = false }
                     )
                 }
@@ -483,6 +486,32 @@ private fun AppContent(
 }
 }
 }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AuthOverlay(
+    authState: AuthUiState,
+    viewModel: AuthViewModel,
+    onClose: () -> Unit,
+) {
+    val confirmation = authState as? AuthUiState.AwaitingEmailConfirmation
+    if (confirmation != null) {
+        EmailConfirmationScreen(
+            state = confirmation,
+            onResend = viewModel::resendConfirmationEmail,
+            onChangeEmail = viewModel::dismissEmailConfirmation,
+            onClose = onClose,
+        )
+    } else {
+        AuthScreen(
+            authState = authState,
+            onSignIn = viewModel::signIn,
+            onSignUp = viewModel::signUp,
+            onLaunchOAuth = viewModel::launchOAuth,
+            onClose = onClose,
+        )
+    }
 }
 
 @Suppress("FunctionNaming")

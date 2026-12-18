@@ -12,7 +12,8 @@ Usage:
     python3 scripts/migrate_supabase.py --env path   # use a different env file
 
 Env file keys (KEY=value or KEY="value"):
-    POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DATABASE, SUPABASE_PROJECT_REF
+    POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DATABASE
+    SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN   (optional fallback when psql is not installed)
     SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY     (optional, for REST check)
 
 Each migration runs in ONE transaction; a failure rolls it back and aborts the run.
@@ -23,8 +24,10 @@ schema the Supabase CLI uses), so re-running is safe and only pending files exec
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -56,8 +59,11 @@ def load_env(path: Path) -> dict[str, str]:
     return env
 
 
-def build_psql_env(env: dict[str, str]) -> dict[str, str]:
-    """Prefer the pooler (IPv4-reachable) with a tenant-qualified user; fall back to direct."""
+def build_psql_env(env: dict[str, str]) -> dict[str, str] | None:
+    """Prefer the pooler (IPv4-reachable) with a tenant-qualified user; fall back to direct.
+
+    Returns None when no psql client is available, so the caller can use the Management API.
+    """
     ref = env.get("SUPABASE_PROJECT_REF", "")
     direct_host = env.get("POSTGRES_HOST", "")
     pooler_host = env.get("POSTGRES_POOLER_HOST", "").strip()
@@ -72,7 +78,7 @@ def build_psql_env(env: dict[str, str]) -> dict[str, str]:
     if direct_host:
         candidates.append((direct_host, user))
     if not candidates:
-        sys.exit("Neither POSTGRES_HOST nor POSTGRES_POOLER_HOST found in env file.")
+        return None
 
     # Pooler port 5432 = session mode (keeps a stable session, required for DDL).
     pg = dict(os.environ)
@@ -90,8 +96,34 @@ def build_psql_env(env: dict[str, str]) -> dict[str, str]:
         if r.returncode == 0:
             print(f"connected: host={host} user={pguser} db={pg['PGDATABASE']}")
             return probe
-    sys.exit("Could not connect with any host/user combination:\n  "
-             + "\n  ".join(f"{h} / {u}" for h, u in candidates))
+    print("Could not connect with any host/user combination:\n  "
+          + "\n  ".join(f"{h} / {u}" for h, u in candidates))
+    return None
+
+
+def mgmt_query(env: dict[str, str], sql_text: str) -> list[dict]:
+    """Run SQL through the Supabase Management API when no psql client is reachable."""
+    ref = env.get("SUPABASE_PROJECT_REF", "").strip()
+    tok = env.get("SUPABASE_ACCESS_TOKEN", "").strip()
+    if not ref or not tok:
+        sys.exit("Neither `psql` nor SUPABASE_PROJECT_REF + SUPABASE_ACCESS_TOKEN are available.")
+    req = urllib.request.Request(
+        f"https://api.supabase.com/v1/projects/{ref}/database/query",
+        data=json.dumps({"query": sql_text}).encode(),
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Content-Type": "application/json",
+            "User-Agent": "apagar-org-migrate/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = resp.read().decode()
+            return json.loads(body) if body.strip() else []
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")
+        sys.exit(f"Supabase Management API HTTP {e.code}: {detail}")
 
 
 def psql(pg: dict[str, str], *args: str, input_text: str | None = None) -> subprocess.CompletedProcess:
@@ -101,14 +133,29 @@ def psql(pg: dict[str, str], *args: str, input_text: str | None = None) -> subpr
     )
 
 
-def applied_set(pg: dict[str, str]) -> set[str]:
+def applied_set(pg: dict[str, str] | None, env: dict[str, str]) -> set[str]:
+    if pg is None:
+        rows = mgmt_query(env, "select name from supabase_migrations.schema_migrations order by name;")
+        return {str(row.get("name", "")).strip() for row in rows if row.get("name")}
     r = psql(pg, "-tAc", "select name from supabase_migrations.schema_migrations")
     if r.returncode != 0:
         return set()  # ledger does not exist yet
     return {line.strip() for line in r.stdout.splitlines() if line.strip()}
 
 
-def apply_migration(pg: dict[str, str], path: Path) -> None:
+def apply_migration(pg: dict[str, str] | None, env: dict[str, str], path: Path) -> None:
+    if pg is None:
+        sql = (
+            "begin;\n"
+            + LEDGER_DDL
+            + "\n"
+            + path.read_text(encoding="utf-8")
+            + "\ninsert into supabase_migrations.schema_migrations (name) values ("
+            + f"'{path.name}') on conflict (name) do nothing;\n"
+            + "commit;"
+        )
+        mgmt_query(env, sql)
+        return
     # ledger DDL + migration in the same transaction => all-or-nothing
     sql = (
         LEDGER_DDL
@@ -122,54 +169,79 @@ def apply_migration(pg: dict[str, str], path: Path) -> None:
     print(f"applied: {path.name}")
 
 
-def reset(pg: dict[str, str]) -> None:
+def reset(pg: dict[str, str] | None, env: dict[str, str]) -> None:
     """Destroy every object in the public schema plus the migration ledger.
 
     The `auth` schema (and therefore auth.users) is deliberately left intact.
     """
     print("== reset: dropping and recreating schema public + ledger ==")
-    r = psql(pg, "-c",
-             "drop schema if exists public cascade;"
-             "create schema public;"
-             "drop schema if exists supabase_migrations cascade;")
-    if r.returncode != 0:
-        sys.exit(f"reset FAILED:\n{r.stderr}")
-    r = psql(pg, "-c",
-             "grant usage on schema public to anon, authenticated;"
-             "grant all on schema public to postgres, service_role;"
-             "alter default privileges in schema public "
-             "grant all on tables to postgres, service_role;"
-             "alter default privileges in schema public "
-             "grant all on functions to postgres, service_role;"
-             "alter default privileges in schema public "
-             "grant all on sequences to postgres, service_role;")
-    if r.returncode != 0:
-        sys.exit(f"reset grants FAILED:\n{r.stderr}")
+    drop_sql = (
+        "drop schema if exists public cascade;"
+        "create schema public;"
+        "drop schema if exists supabase_migrations cascade;"
+    )
+    grant_sql = (
+        "grant usage on schema public to anon, authenticated;"
+        "grant all on schema public to postgres, service_role;"
+        "alter default privileges in schema public grant all on tables to postgres, service_role;"
+        "alter default privileges in schema public grant all on functions to postgres, service_role;"
+        "alter default privileges in schema public grant all on sequences to postgres, service_role;"
+    )
+    if pg is None:
+        mgmt_query(env, drop_sql)
+        mgmt_query(env, grant_sql)
+    else:
+        r = psql(pg, "-c", drop_sql)
+        if r.returncode != 0:
+            sys.exit(f"reset FAILED:\n{r.stderr}")
+        r = psql(pg, "-c", grant_sql)
+        if r.returncode != 0:
+            sys.exit(f"reset grants FAILED:\n{r.stderr}")
     print("reset: public schema is empty and grants restored")
 
 
-def verify(pg: dict[str, str], env: dict[str, str]) -> None:
+def verify(pg: dict[str, str] | None, env: dict[str, str]) -> None:
+    obj_sql = (
+        "select 'tables=' || (select count(*) from pg_tables where schemaname='public')"
+        " || ' views=' || (select count(*) from pg_views where schemaname='public')"
+        " || ' fns=' || (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace"
+        "  where n.nspname='public' and p.prokind='f')"
+        " || ' rls_on=' || (select count(*) from pg_class where relnamespace='public'::regnamespace"
+        " and relrowsecurity) as summary"
+    )
+    mig_sql = (
+        "select name || ' @ ' || applied_at as entry "
+        "from supabase_migrations.schema_migrations order by name"
+    )
     print("\n== objects ==")
-    r = psql(pg, "-tAc",
-             "select 'tables=' || (select count(*) from pg_tables where schemaname='public')"
-             " || ' views=' || (select count(*) from pg_views where schemaname='public')"
-             " || ' fns=' || (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace"
-             "  where n.nspname='public' and p.prokind='f')"
-             " || ' rls_on=' || (select count(*) from pg_class where relnamespace='public'::regnamespace and relrowsecurity)")
-    print(r.stdout.strip() or r.stderr.strip())
+    if pg is None:
+        rows = mgmt_query(env, obj_sql + ";")
+        print(rows[0].get("summary", "") if rows else "")
+    else:
+        r = psql(pg, "-tAc", obj_sql)
+        print(r.stdout.strip() or r.stderr.strip())
 
     print("\n== migrations recorded ==")
-    r = psql(pg, "-tAc",
-             "select name || ' @ ' || applied_at from supabase_migrations.schema_migrations order by name")
-    print(r.stdout.strip() or "(none)")
+    if pg is None:
+        mrows = mgmt_query(env, mig_sql + ";")
+        print("\n".join(row.get("entry", "") for row in mrows) or "(none)")
+    else:
+        r = psql(pg, "-tAc", mig_sql)
+        print(r.stdout.strip() or "(none)")
 
     # REST smoke test mirrors scripts/verify_supabase_invoices.sh
     url = env.get("SUPABASE_URL") or env.get("NEXT_PUBLIC_SUPABASE_URL")
     key = env.get("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
     if url and key:
-        r = psql(pg, "-tAc",
-                 "select string_agg(tablename, ',') from pg_tables where schemaname='public'")
-        existing = [t.strip() for t in r.stdout.replace(" ", "").split(",") if t.strip()]
+        if pg is None:
+            trows = mgmt_query(
+                env, "select tablename from pg_tables where schemaname='public' order by tablename;"
+            )
+            existing = [str(row.get("tablename", "")).strip() for row in trows]
+        else:
+            r = psql(pg, "-tAc",
+                     "select string_agg(tablename, ',') from pg_tables where schemaname='public'")
+            existing = [t.strip() for t in r.stdout.replace(" ", "").split(",") if t.strip()]
         probe = existing[0] if existing else "invoices"
         req = urllib.request.Request(
             f"{url.rstrip('/')}/rest/v1/{probe}?select=*&limit=1",
@@ -196,7 +268,10 @@ def main() -> None:
     args = ap.parse_args()
 
     env = load_env(Path(args.env))
-    pg = build_psql_env(env)
+    use_psql = shutil.which("psql") is not None
+    pg = build_psql_env(env) if use_psql else None
+    if pg is None:
+        print(f"connected (management API): project={env.get('SUPABASE_PROJECT_REF', '')}")
 
     if args.verify:
         verify(pg, env)
@@ -209,16 +284,19 @@ def main() -> None:
     if args.reset:
         if not args.yes:
             sys.exit("Refusing to run destructive --reset without --yes confirmation flag.")
-        reset(pg)
+        reset(pg, env)
         print()
         for f in files:
-            apply_migration(pg, f)
+            apply_migration(pg, env, f)
         print()
         verify(pg, env)
         return
 
-    psql(pg, "-c", LEDGER_DDL)  # ensure ledger exists for the dry-run comparison
-    done = applied_set(pg)
+    if pg is not None:
+        psql(pg, "-c", LEDGER_DDL)  # ensure ledger exists for the dry-run comparison
+    else:
+        mgmt_query(env, LEDGER_DDL)
+    done = applied_set(pg, env)
     pending = [f for f in files if f.name not in done]
 
     print(f"\nmigrations: {len(files)} total, {len(done)} applied, {len(pending)} pending")
@@ -232,7 +310,7 @@ def main() -> None:
     else:
         print()
         for f in pending:
-            apply_migration(pg, f)
+            apply_migration(pg, env, f)
         verify(pg, env)
 
 

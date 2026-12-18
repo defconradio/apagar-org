@@ -30,6 +30,7 @@ import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.LocalInferenceViewModel
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -48,11 +49,17 @@ val appModule = module {
         AuthConfig(
             supabaseUrl = getProperty(
                 "SUPABASE_URL",
-                "https://jdoemiefndhijmonsypn.supabase.co"
+                getProperty(
+                    "NEXT_PUBLIC_SUPABASE_URL",
+                    "https://jdoemiefndhijmonsypn.supabase.co"
+                )
             ),
             publishableKey = getProperty(
                 "SUPABASE_PUBLISHABLE_KEY",
-                "sb_publishable_RPYfXeLEcMqG9cxA6sLkJw_uc-Hxt5I"
+                getProperty(
+                    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+                    "sb_publishable_RPYfXeLEcMqG9cxA6sLkJw_uc-Hxt5I"
+                )
             )
         )
     }
@@ -97,7 +104,9 @@ val appModule = module {
 
     // Presentation Layer (lifecycle-scoped via koin-compose-viewmodel)
     viewModelOf(::DebtQuizViewModel)
-    viewModelOf(::AuthViewModel)
+    // The PKCE factory is bound explicitly: viewModelOf(::AuthViewModel) would resolve it as a
+    // Koin dependency and ignore its Kotlin default argument.
+    viewModel { AuthViewModel(repository = get()) }
     viewModelOf(::InvoiceReceiptViewModel)
     viewModelOf(::LocalInferenceViewModel)
 }
