@@ -47,6 +47,108 @@ class SupabaseAuthRepositoryTest {
             install(ContentNegotiation) { json(this@SupabaseAuthRepositoryTest.json) }
         }
 
+    private fun capturingClient(
+        body: String,
+        status: HttpStatusCode,
+        captured: MutableList<String>
+    ): HttpClient = HttpClient(MockEngine { request ->
+        captured.add((request.body as io.ktor.http.content.TextContent).text)
+        respond(
+            content = body,
+            status = status,
+            headers = headersOf(HttpHeaders.ContentType, "application/json")
+        )
+    }) {
+        install(ContentNegotiation) { json(this@SupabaseAuthRepositoryTest.json) }
+    }
+
+    @Test
+    fun signupSendsPkceChallengeWhenProvided() = runTest {
+        val captured = mutableListOf<String>()
+        val client = capturingClient(
+            """{"id":"user-pkce-1","email":"pkce@apagar.org"}""",
+            HttpStatusCode.OK,
+            captured
+        )
+
+        val result = SupabaseAuthRepository(client, config)
+            .signUpWithEmail("pkce@apagar.org", "password123", "challenge-value")
+
+        assertIs<AuthResult.ConfirmationRequired>(result)
+        // Without these fields GoTrue emits an implicit-flow link that leaks the token
+        // through the URL fragment.
+        assertTrue(captured.single().contains("\"code_challenge\":\"challenge-value\""))
+        assertTrue(captured.single().contains("\"code_challenge_method\":\"s256\""))
+    }
+
+    @Test
+    fun signupOmitsPkceFieldsWhenNoChallenge() = runTest {
+        val captured = mutableListOf<String>()
+        val client = capturingClient(
+            """{"id":"user-no-pkce","email":"nopkce@apagar.org"}""",
+            HttpStatusCode.OK,
+            captured
+        )
+
+        SupabaseAuthRepository(client, config).signUpWithEmail("nopkce@apagar.org", "password123")
+
+        assertTrue(!captured.single().contains("code_challenge"))
+    }
+
+    @Test
+    fun emailConfirmationExchangeRetriesUntilAVerifierMatches() = runTest {
+        val attempts = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as io.ktor.http.content.TextContent).text
+            attempts.add(body)
+            if (body.contains("correct-verifier")) {
+                respond(
+                    content = """
+                        {
+                          "access_token": "jwt-confirmed",
+                          "refresh_token": "refresh-confirmed",
+                          "user": { "id": "user-confirmed", "email": "confirm@apagar.org" }
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"code":400,"error_code":"bad_code_verifier","msg":"invalid flow state"}""",
+                    status = HttpStatusCode.BadRequest,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }) {
+            install(ContentNegotiation) { json(this@SupabaseAuthRepositoryTest.json) }
+        }
+
+        val result = SupabaseAuthRepository(client, config).exchangeEmailConfirmationCode(
+            authCode = "auth-code-1",
+            codeVerifiers = listOf("stale-verifier", "correct-verifier")
+        )
+
+        assertIs<AuthResult.Success>(result)
+        assertEquals("jwt-confirmed", result.session.accessToken)
+        assertEquals(2, attempts.size)
+    }
+
+    @Test
+    fun emailConfirmationExchangeReportsFailureWhenNoVerifierMatches() = runTest {
+        val client = clientReturning(
+            """{"code":400,"error_code":"bad_code_verifier","msg":"invalid flow state"}""",
+            HttpStatusCode.BadRequest
+        )
+
+        val result = SupabaseAuthRepository(client, config).exchangeEmailConfirmationCode(
+            authCode = "auth-code-2",
+            codeVerifiers = listOf("only-verifier")
+        )
+
+        assertIs<AuthResult.Failure>(result)
+    }
+
     @Test
     fun unconfirmedEmailSurfacesConfirmationMessageInsteadOfGenericRejection() = runTest {
         val client = clientReturning(

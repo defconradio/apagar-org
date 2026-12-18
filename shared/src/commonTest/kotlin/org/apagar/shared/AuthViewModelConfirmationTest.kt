@@ -50,7 +50,16 @@ class AuthViewModelConfirmationTest {
         var resendCalls: Int = 0
         var lastResendEmail: String? = null
 
-        override suspend fun signUpWithEmail(email: String, password: String): AuthResult = signUpResult
+        var lastSignupChallenge: String? = null
+
+        override suspend fun signUpWithEmail(
+            email: String,
+            password: String,
+            codeChallenge: String?
+        ): AuthResult {
+            lastSignupChallenge = codeChallenge
+            return signUpResult
+        }
 
         override suspend fun signInWithEmail(email: String, password: String): AuthResult = signInResult
 
@@ -69,7 +78,11 @@ class AuthViewModelConfirmationTest {
                 ),
             )
 
-        override fun getOAuthLoginUrl(provider: String, redirectTo: String): String =
+        override fun getOAuthLoginUrl(
+            provider: String,
+            redirectTo: String,
+            codeChallenge: String?
+        ): String =
             "https://example.supabase.co/auth/v1/authorize?provider=$provider"
 
         override fun isConfigured(): Boolean = true
@@ -88,6 +101,19 @@ class AuthViewModelConfirmationTest {
         assertEquals("pending@apagar.org", state.email)
         assertTrue(!state.isResending)
         assertNull(state.resendMessage)
+    }
+
+    @Test
+    fun signUpNeverSendsABlankPkceChallenge() = runTest {
+        val repository = FakeAuthRepository()
+        val viewModel = AuthViewModel(repository)
+
+        viewModel.signUp("pending@apagar.org", "password123")
+        advanceUntilIdle()
+
+        // A blank challenge would make GoTrue create a PKCE flow state whose verifier could
+        // never be verified, breaking the confirmation link entirely.
+        assertTrue(repository.lastSignupChallenge?.isBlank() != true)
     }
 
     @Test

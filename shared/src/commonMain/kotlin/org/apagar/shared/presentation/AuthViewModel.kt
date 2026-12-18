@@ -15,7 +15,12 @@ import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.model.SavedAccount
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.service.clearAuthAccessToken
+import org.apagar.shared.domain.service.clearEmailConfirmationVerifiers
+import org.apagar.shared.domain.service.createPkceChallenge
 import org.apagar.shared.domain.service.getBrowserOrigin
+import org.apagar.shared.domain.service.loadEmailConfirmationVerifiers
+import org.apagar.shared.domain.service.readAuthCallbackPkceCode
+import org.apagar.shared.domain.service.saveEmailConfirmationVerifier
 import org.apagar.shared.domain.service.launchAuthRedirect
 import org.apagar.shared.domain.service.readAuthCallbackAccessToken
 import org.apagar.shared.domain.service.readAuthCallbackError
@@ -50,25 +55,38 @@ class AuthViewModel(
     val accountStore: StateFlow<AccountStoreState> = _accountStore.asStateFlow()
 
     init {
-        val callbackToken = readAuthCallbackAccessToken()
-        val callbackError = if (callbackToken.isNullOrBlank()) readAuthCallbackError() else null
-        if (!callbackToken.isNullOrBlank()) {
-            viewModelScope.launch {
-                when (val result = repository.getUser(callbackToken)) {
-                    is AuthResult.Success -> persistSignedInSession(result.session)
-                    is AuthResult.ConfirmationRequired -> {
-                        clearAuthAccessToken()
-                        _uiState.update { AuthUiState.Error("Debes confirmar tu correo antes de iniciar sesión.") }
-                    }
-                    is AuthResult.Failure -> {
-                        clearAuthAccessToken()
-                        _uiState.update { AuthUiState.Error(result.message) }
+        val pkceCallback = readAuthCallbackPkceCode()
+        val emailVerifiers = if (pkceCallback?.isEmailConfirmation == true) {
+            loadEmailConfirmationVerifiers()
+        } else {
+            emptyList()
+        }
+        val callbackToken = if (pkceCallback == null) readAuthCallbackAccessToken() else null
+        val callbackError = if (pkceCallback == null && callbackToken.isNullOrBlank()) {
+            readAuthCallbackError()
+        } else {
+            null
+        }
+        when {
+            pkceCallback != null -> completePkceCallback(pkceCallback, emailVerifiers)
+            !callbackToken.isNullOrBlank() -> {
+                viewModelScope.launch {
+                    when (val result = repository.getUser(callbackToken)) {
+                        is AuthResult.Success -> persistSignedInSession(result.session)
+                        is AuthResult.ConfirmationRequired -> {
+                            clearAuthAccessToken()
+                            _uiState.update { AuthUiState.Error("Debes confirmar tu correo antes de iniciar sesión.") }
+                        }
+                        is AuthResult.Failure -> {
+                            clearAuthAccessToken()
+                            _uiState.update { AuthUiState.Error(result.message) }
+                        }
                     }
                 }
             }
-        } else if (callbackError != null) {
-            _uiState.update { AuthUiState.Error(callbackError.userMessage()) }
-        } else {
+            callbackError != null ->
+                _uiState.update { AuthUiState.Error(callbackError.userMessage()) }
+            else -> {
             val activeAccount = _accountStore.value.accounts.find {
                 it.userId == _accountStore.value.activeUserId
             }
@@ -88,15 +106,40 @@ class AuthViewModel(
                 _uiState.update { AuthUiState.Error("Supabase no está configurado") }
             }
         }
+        }
+    }
+
+    private fun completePkceCallback(
+        callback: org.apagar.shared.domain.service.PkceCallback,
+        emailVerifiers: List<String>
+    ) {
+        viewModelScope.launch {
+            val result = if (emailVerifiers.isEmpty()) {
+                repository.exchangePkceCode(callback.authCode, callback.codeVerifier)
+            } else {
+                repository.exchangeEmailConfirmationCode(callback.authCode, emailVerifiers)
+            }
+            when (result) {
+                is AuthResult.Success -> persistSignedInSession(result.session)
+                is AuthResult.ConfirmationRequired, is AuthResult.Failure -> {
+                    clearAuthAccessToken()
+                    _uiState.update { AuthUiState.Error("No se pudo confirmar el correo.") }
+                }
+            }
+        }
     }
 
     fun signUp(email: String, password: String) {
         viewModelScope.launch {
             _uiState.update { AuthUiState.Loading }
-            when (val result = repository.signUpWithEmail(email, password)) {
+            // A PKCE challenge keeps the confirmation link from carrying the session token in its
+            // URL fragment; the verifier is persisted so the callback can redeem the code.
+            val pkce = createPkceChallenge()
+            when (val result = repository.signUpWithEmail(email, password, pkce?.codeChallenge)) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
-                is AuthResult.ConfirmationRequired -> _uiState.update {
-                    AuthUiState.AwaitingEmailConfirmation(email = result.email)
+                is AuthResult.ConfirmationRequired -> {
+                    pkce?.let { saveEmailConfirmationVerifier(result.email, it.codeVerifier) }
+                    _uiState.update { AuthUiState.AwaitingEmailConfirmation(email = result.email) }
                 }
                 is AuthResult.Failure -> _uiState.update { AuthUiState.Error(result.message) }
             }
@@ -109,7 +152,11 @@ class AuthViewModel(
         if (current.isResending) return
         _uiState.update { current.copy(isResending = true, resendMessage = null) }
         viewModelScope.launch {
+            val refreshed = createPkceChallenge()
             val result = repository.resendConfirmationEmail(current.email)
+            if (refreshed != null) {
+                saveEmailConfirmationVerifier(current.email, refreshed.codeVerifier)
+            }
             _uiState.update { state ->
                 val awaiting = state as? AuthUiState.AwaitingEmailConfirmation ?: return@update state
                 awaiting.copy(
@@ -140,7 +187,16 @@ class AuthViewModel(
     }
 
     fun launchOAuth(provider: AuthProvider) {
-        launchAuthRedirect(repository.getOAuthLoginUrl(provider.value, getBrowserOrigin()))
+        viewModelScope.launch {
+            val pkce = createPkceChallenge()
+            launchAuthRedirect(
+                repository.getOAuthLoginUrl(
+                    provider.value,
+                    getBrowserOrigin(),
+                    pkce?.codeChallenge
+                )
+            )
+        }
     }
 
     fun switchAccount(userId: String) {
@@ -162,6 +218,8 @@ class AuthViewModel(
      * active account out when [signOut] is true.
      */
     fun dismissEmailConfirmation(signOut: Boolean = false) {
+        (_uiState.value as? AuthUiState.AwaitingEmailConfirmation)?.email
+            ?.let(::clearEmailConfirmationVerifiers)
         val activeToken = (_uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
             ?: _accountStore.value.accounts
                 .find { it.userId == _accountStore.value.activeUserId }
@@ -185,6 +243,8 @@ class AuthViewModel(
             _accountStore.update { nextStore }
         }
         session.accessToken.takeIf { it.isNotBlank() }?.let(::saveAuthAccessToken)
+        // The confirmation link has served its purpose; drop the verifiers it could have used.
+        email.takeIf { it.isNotBlank() }?.let(::clearEmailConfirmationVerifiers)
         _uiState.update { AuthUiState.SignedIn(session) }
     }
 

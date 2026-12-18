@@ -1,13 +1,21 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.browser.localStorage
+import kotlinx.browser.sessionStorage
 import kotlinx.browser.window
+import kotlin.js.Promise
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
 
 private const val ACCOUNTS_KEY = "apagar_saved_accounts"
+private const val PKCE_VERIFIER_KEY = "sb_pkce_code_verifier"
+private const val EMAIL_CONFIRM_VERIFIERS_KEY = "sb_email_confirm_verifiers"
+private const val MAX_EMAIL_CONFIRM_VERIFIERS = 5
+private const val QUERY_PAIR_LIMIT = 2
 private const val ACCESS_TOKEN_KEY = "sb_access_token"
 private val ALLOWED_REDIRECT_URL = Regex(
     "^https://|^http://(localhost|127\\.0\\.0\\.1)(:\\d+)?(/|\\?|#|$)"
@@ -17,6 +25,33 @@ private external fun decodeURIComponent(encodedURI: String): String
 
 private fun decodeParam(raw: String): String =
     runCatching { decodeURIComponent(raw) }.getOrDefault(raw)
+
+private fun jsGeneratePkcePair(): Promise<JsString> = js(
+    """(async () => {
+        try {
+            if (!globalThis.crypto || !globalThis.crypto.getRandomValues || !globalThis.crypto.subtle || !globalThis.TextEncoder) {
+                return "";
+            }
+            const toB64Url = (bytes) => {
+                let bin = "";
+                for (let i = 0; i < bytes.length; i += 1) {
+                    bin += String.fromCharCode(bytes[i]);
+                }
+                return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            };
+            const randomBytes = new Uint8Array(32);
+            globalThis.crypto.getRandomValues(randomBytes);
+            const verifier = toB64Url(randomBytes);
+            const digest = await globalThis.crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(verifier)
+            );
+            return verifier + "|" + toB64Url(new Uint8Array(digest));
+        } catch (_) {
+            return "";
+        }
+    })()""",
+)
 
 actual fun launchAuthRedirect(url: String) {
     if (ALLOWED_REDIRECT_URL.containsMatchIn(url)) {
@@ -49,6 +84,81 @@ actual fun readAuthCallbackAccessToken(): String? {
 actual fun saveAuthAccessToken(token: String) {
     localStorage.setItem(ACCESS_TOKEN_KEY, token)
 }
+
+actual suspend fun createPkceChallenge(): PkceChallenge? {
+    val raw = runCatching { jsGeneratePkcePair().await().toString() }
+        .onFailure { error -> if (error is CancellationException) throw error }
+        .getOrNull()
+        ?.takeIf { it.contains("|") }
+    val parts = raw?.split("|", limit = QUERY_PAIR_LIMIT)
+    val verifier = parts?.getOrNull(0).orEmpty()
+    val challenge = parts?.getOrNull(1).orEmpty()
+    if (verifier.isBlank() || challenge.isBlank()) return null
+    sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier)
+    return PkceChallenge(codeVerifier = verifier, codeChallenge = challenge)
+}
+
+actual fun readAuthCallbackPkceCode(): PkceCallback? {
+    val search = window.location.search.removePrefix("?")
+    val sessionVerifier = sessionStorage.getItem(PKCE_VERIFIER_KEY)?.takeIf { it.isNotBlank() }
+    val emailVerifier = if (sessionVerifier == null) {
+        loadEmailConfirmationVerifiers().firstOrNull()
+    } else {
+        null
+    }
+    val verifier = sessionVerifier ?: emailVerifier
+    val entries = if (search.isNotBlank() && search.contains("code=") && verifier != null) {
+        search.split("&").mapNotNull { entry ->
+            val parts = entry.split("=", limit = QUERY_PAIR_LIMIT)
+            if (parts.size == QUERY_PAIR_LIMIT) parts[0] to parts[1] else null
+        }
+    } else {
+        emptyList()
+    }
+    val authCode = entries.firstOrNull { it.first == "code" }
+        ?.second
+        ?.let(::decodeParam)
+        ?.takeIf { it.isNotBlank() }
+    if (authCode == null || verifier == null) return null
+    sessionStorage.removeItem(PKCE_VERIFIER_KEY)
+    val remainingQuery = entries
+        .filterNot { it.first == "code" || it.first == "state" }
+        .joinToString("&") { (k, v) -> "$k=$v" }
+    val cleanQuery = if (remainingQuery.isNotBlank()) "?$remainingQuery" else ""
+    window.history.replaceState(null, "", "${window.location.pathname}$cleanQuery${window.location.hash}")
+    return PkceCallback(
+        authCode = authCode,
+        codeVerifier = verifier,
+        isEmailConfirmation = emailVerifier != null,
+    )
+}
+
+actual fun saveEmailConfirmationVerifier(email: String, codeVerifier: String) {
+    if (email.isBlank() || codeVerifier.isBlank()) return
+    val existing = readEmailConfirmVerifierMap()
+    val forEmail = existing[email].orEmpty().filterNot { it == codeVerifier }
+    val updated = existing + (email to (listOf(codeVerifier) + forEmail).take(MAX_EMAIL_CONFIRM_VERIFIERS))
+    localStorage.setItem(EMAIL_CONFIRM_VERIFIERS_KEY, Json.encodeToString(updated))
+}
+
+actual fun loadEmailConfirmationVerifiers(): List<String> =
+    readEmailConfirmVerifierMap().values.flatten()
+
+actual fun clearEmailConfirmationVerifiers(email: String) {
+    val existing = readEmailConfirmVerifierMap()
+    if (!existing.containsKey(email)) return
+    val updated = existing - email
+    if (updated.isEmpty()) {
+        localStorage.removeItem(EMAIL_CONFIRM_VERIFIERS_KEY)
+    } else {
+        localStorage.setItem(EMAIL_CONFIRM_VERIFIERS_KEY, Json.encodeToString(updated))
+    }
+}
+
+private fun readEmailConfirmVerifierMap(): Map<String, List<String>> =
+    localStorage.getItem(EMAIL_CONFIRM_VERIFIERS_KEY)
+        ?.let { runCatching { Json.decodeFromString<Map<String, List<String>>>(it) }.getOrNull() }
+        .orEmpty()
 
 actual fun readAuthCallbackError(): AuthCallbackError? {
     val hash = window.location.hash
