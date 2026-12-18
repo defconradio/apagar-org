@@ -14,3 +14,20 @@ expect fun switchActiveAccount(userId: String): AccountStoreState
 expect fun signOutActiveAccount(): AccountStoreState
 expect fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit
 expect fun pushBrowserHistoryState(route: String)
+
+/** Reads a Supabase confirmation-link error (`#error_code=otp_expired`) and clears it from the URL. */
+expect fun readAuthCallbackError(): AuthCallbackError?
+
+data class AuthCallbackError(
+    val code: String,
+    val description: String?,
+) {
+    /** Human-readable explanation for a confirmation link that could not be applied. */
+    fun userMessage(): String = when (code) {
+        "otp_expired" ->
+            "El enlace de confirmación expiró o ya se usó. Crea la cuenta de nuevo para recibir otro correo."
+        "access_denied" ->
+            "No pudimos validar el enlace de confirmación. Intenta iniciar sesión o regístrate otra vez."
+        else -> description ?: "No se pudo confirmar el correo."
+    }
+}

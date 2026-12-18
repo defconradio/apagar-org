@@ -4,15 +4,19 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.apagar.shared.data.repository.SupabaseAuthRepository
 import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.model.AuthResult
+import org.apagar.shared.domain.model.ResendConfirmationResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -72,7 +76,7 @@ class SupabaseAuthRepositoryTest {
             .signInWithEmail("user@example.com", "wrong-password")
 
         assertIs<AuthResult.Failure>(result)
-        assertEquals("Invalid login credentials", result.message)
+        assertEquals("Correo o contraseña incorrectos.", result.message)
         client.close()
     }
 
@@ -92,6 +96,47 @@ class SupabaseAuthRepositoryTest {
         assertIs<AuthResult.Success>(result)
         assertEquals("jwt-token", result.session.accessToken)
         assertEquals("user-1", result.session.user?.id)
+        client.close()
+    }
+
+    @Test
+    fun resendConfirmationEmailPostsSignupTypeAndReportsSuccess() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = HttpClient(MockEngine { request ->
+            requests += request
+            respond(
+                content = """{"message_id":"msg-1"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }) {
+            install(ContentNegotiation) { json(this@SupabaseAuthRepositoryTest.json) }
+        }
+
+        val result = SupabaseAuthRepository(client, config).resendConfirmationEmail("pending@apagar.org")
+
+        assertEquals(ResendConfirmationResult.Sent, result)
+        assertEquals(1, requests.size)
+        val request = requests.single()
+        assertEquals("https://example.supabase.co/auth/v1/resend", request.url.toString())
+        val payload = json.parseToJsonElement(
+            (request.body as io.ktor.http.content.TextContent).text
+        ) as JsonObject
+        assertEquals("signup", payload["type"]?.jsonPrimitive?.content)
+        assertEquals("pending@apagar.org", payload["email"]?.jsonPrimitive?.content)
+        client.close()
+    }
+
+    @Test
+    fun resendConfirmationEmailReportsRateLimitDistinctly() = runTest {
+        val client = clientReturning(
+            """{"code":429,"error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}""",
+            HttpStatusCode.TooManyRequests
+        )
+
+        val result = SupabaseAuthRepository(client, config).resendConfirmationEmail("pending@apagar.org")
+
+        assertEquals(ResendConfirmationResult.RateLimited, result)
         client.close()
     }
 

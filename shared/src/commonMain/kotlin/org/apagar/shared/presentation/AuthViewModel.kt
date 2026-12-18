@@ -11,12 +11,14 @@ import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.AuthSession
 import org.apagar.shared.domain.model.AccountStoreState
+import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.model.SavedAccount
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.service.clearAuthAccessToken
 import org.apagar.shared.domain.service.getBrowserOrigin
 import org.apagar.shared.domain.service.launchAuthRedirect
 import org.apagar.shared.domain.service.readAuthCallbackAccessToken
+import org.apagar.shared.domain.service.readAuthCallbackError
 import org.apagar.shared.domain.service.saveAuthAccessToken
 import org.apagar.shared.domain.service.loadAccountStore
 import org.apagar.shared.domain.service.saveAccountSession
@@ -28,6 +30,13 @@ sealed interface AuthUiState {
     data object Loading : AuthUiState
     data class SignedIn(val session: AuthSession) : AuthUiState
     data class Error(val message: String) : AuthUiState
+
+    /** Signup succeeded; the user must click the confirmation link before signing in. */
+    data class AwaitingEmailConfirmation(
+        val email: String,
+        val isResending: Boolean = false,
+        val resendMessage: String? = null
+    ) : AuthUiState
 }
 
 class AuthViewModel(
@@ -42,6 +51,7 @@ class AuthViewModel(
 
     init {
         val callbackToken = readAuthCallbackAccessToken()
+        val callbackError = if (callbackToken.isNullOrBlank()) readAuthCallbackError() else null
         if (!callbackToken.isNullOrBlank()) {
             viewModelScope.launch {
                 when (val result = repository.getUser(callbackToken)) {
@@ -56,6 +66,8 @@ class AuthViewModel(
                     }
                 }
             }
+        } else if (callbackError != null) {
+            _uiState.update { AuthUiState.Error(callbackError.userMessage()) }
         } else {
             val activeAccount = _accountStore.value.accounts.find {
                 it.userId == _accountStore.value.activeUserId
@@ -67,7 +79,7 @@ class AuthViewModel(
                         is AuthResult.Success -> persistSignedInSession(result.session)
                         is AuthResult.ConfirmationRequired,
                         is AuthResult.Failure -> {
-                            signOutActiveAccount()
+                            dismissEmailConfirmation(signOut = true)
                             _uiState.update { AuthUiState.SignedOut }
                         }
                     }
@@ -84,11 +96,32 @@ class AuthViewModel(
             when (val result = repository.signUpWithEmail(email, password)) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
                 is AuthResult.ConfirmationRequired -> _uiState.update {
-                    AuthUiState.Error(
-                        "Cuenta creada. Confirma tu correo (${result.email}) antes de iniciar sesión."
-                    )
+                    AuthUiState.AwaitingEmailConfirmation(email = result.email)
                 }
                 is AuthResult.Failure -> _uiState.update { AuthUiState.Error(result.message) }
+            }
+        }
+    }
+
+    /** Resends the signup confirmation email while the user waits on the confirmation screen. */
+    fun resendConfirmationEmail() {
+        val current = _uiState.value as? AuthUiState.AwaitingEmailConfirmation ?: return
+        if (current.isResending) return
+        _uiState.update { current.copy(isResending = true, resendMessage = null) }
+        viewModelScope.launch {
+            val result = repository.resendConfirmationEmail(current.email)
+            _uiState.update { state ->
+                val awaiting = state as? AuthUiState.AwaitingEmailConfirmation ?: return@update state
+                awaiting.copy(
+                    isResending = false,
+                    resendMessage = when (result) {
+                        ResendConfirmationResult.Sent ->
+                            "Correo reenviado. Revisa tu bandeja de entrada."
+                        ResendConfirmationResult.RateLimited ->
+                            "Ya enviamos un correo hace poco. Espera un minuto antes de reintentar."
+                        is ResendConfirmationResult.Failure -> result.message
+                    }
+                )
             }
         }
     }
@@ -99,7 +132,7 @@ class AuthViewModel(
             when (val result = repository.signInWithEmail(email, password)) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
                 is AuthResult.ConfirmationRequired -> _uiState.update {
-                    AuthUiState.Error("Debes confirmar tu correo antes de iniciar sesión.")
+                    AuthUiState.AwaitingEmailConfirmation(email = email)
                 }
                 is AuthResult.Failure -> _uiState.update { AuthUiState.Error(result.message) }
             }
@@ -124,7 +157,11 @@ class AuthViewModel(
         }
     }
 
-    fun signOutActiveAccount() {
+    /**
+     * Clears the pending confirmation state so the user can correct the address, or signs the
+     * active account out when [signOut] is true.
+     */
+    fun dismissEmailConfirmation(signOut: Boolean = false) {
         val activeToken = (_uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
             ?: _accountStore.value.accounts
                 .find { it.userId == _accountStore.value.activeUserId }
@@ -133,13 +170,9 @@ class AuthViewModel(
         _accountStore.update { nextStore }
         clearAuthAccessToken()
         _uiState.update { AuthUiState.SignedOut }
-        if (!activeToken.isNullOrBlank()) {
+        if (signOut && !activeToken.isNullOrBlank()) {
             viewModelScope.launch { repository.signOut(activeToken) }
         }
-    }
-
-    fun signOut() {
-        signOutActiveAccount()
     }
 
     private fun persistSignedInSession(session: AuthSession) {

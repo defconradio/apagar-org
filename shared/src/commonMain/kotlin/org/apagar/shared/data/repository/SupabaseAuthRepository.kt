@@ -17,10 +17,14 @@ import org.apagar.shared.domain.model.AuthConfig
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.AuthSession
 import org.apagar.shared.domain.model.AuthUser
+import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.repository.AuthRepository
 
 @Serializable
 private data class EmailRequest(val email: String, val password: String)
+
+@Serializable
+private data class ResendRequest(val type: String, val email: String)
 
 @Serializable
 private data class SupabaseAuthResponse(
@@ -91,6 +95,31 @@ class SupabaseAuthRepository(
             if (error is CancellationException) throw error
         }.getOrElse {
             AuthResult.Failure("No se pudo iniciar sesión")
+        }
+    }
+
+    override suspend fun resendConfirmationEmail(email: String): ResendConfirmationResult {
+        if (!isConfigured()) return ResendConfirmationResult.Failure("Supabase no está configurado")
+
+        return runCatching {
+            val httpResponse = client.post("${config.supabaseUrl.trimEnd('/')}/auth/v1/resend") {
+                header("apikey", config.publishableKey)
+                contentType(ContentType.Application.Json)
+                setBody(ResendRequest(type = "signup", email = email))
+            }
+            val payload = httpResponse.body<SupabaseAuthResponse>()
+            when {
+                httpResponse.status.isSuccess() -> ResendConfirmationResult.Sent
+                payload.errorCode?.startsWith("over_email_send_rate_limit") == true ->
+                    ResendConfirmationResult.RateLimited
+                else -> ResendConfirmationResult.Failure(
+                    friendlyAuthError(payload) ?: "No se pudo reenviar el correo"
+                )
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }.getOrElse {
+            ResendConfirmationResult.Failure("No se pudo reenviar el correo")
         }
     }
 
@@ -175,7 +204,7 @@ class SupabaseAuthRepository(
         val accessToken = response.accessToken
         val user = response.user
         if (!isSuccess || accessToken.isNullOrBlank()) {
-            val reason = response.errorDescription ?: response.msg ?: "Supabase rechazó la solicitud"
+            val reason = friendlyAuthError(response) ?: "Supabase rechazó la solicitud"
             return AuthResult.Failure(reason)
         }
 
@@ -187,4 +216,16 @@ class SupabaseAuthRepository(
             )
         )
     }
+}
+
+/**
+ * Maps a Supabase `error_code` to an actionable message, falling back to the raw payload text.
+ */
+private fun friendlyAuthError(response: SupabaseAuthResponse): String? = when (response.errorCode) {
+    "email_not_confirmed" -> "Debes confirmar tu correo antes de iniciar sesión. Revisa tu bandeja de entrada."
+    "invalid_credentials" -> "Correo o contraseña incorrectos."
+    "over_email_send_rate_limit", "over_email_send_rate" ->
+        "Demasiados correos enviados. Espera un momento e inténtalo de nuevo."
+    "email_address_invalid" -> "El correo electrónico no es válido."
+    else -> response.errorDescription ?: response.msg
 }

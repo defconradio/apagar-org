@@ -50,6 +50,28 @@ actual fun saveAuthAccessToken(token: String) {
     localStorage.setItem(ACCESS_TOKEN_KEY, token)
 }
 
+actual fun readAuthCallbackError(): AuthCallbackError? {
+    val hash = window.location.hash
+    val isErrorMessage = hash.startsWith("#") && hash.contains("error")
+    val params = if (isErrorMessage) {
+        hash.removePrefix("#")
+            .split("&")
+            .mapNotNull {
+                val parts = it.split("=", limit = 2)
+                if (parts.size == 2) parts[0] to parts[1] else null
+            }
+            .toMap()
+    } else {
+        emptyMap()
+    }
+    val code = params["error_code"]?.let(::decodeParam) ?: params["error"]?.let(::decodeParam)
+    val description = params["error_description"]?.let(::decodeParam)
+    return code?.let { resolvedCode ->
+        window.history.replaceState(null, "", window.location.pathname)
+        AuthCallbackError(code = resolvedCode, description = description)
+    }
+}
+
 actual fun clearAuthAccessToken() {
     localStorage.removeItem(ACCESS_TOKEN_KEY)
 }
