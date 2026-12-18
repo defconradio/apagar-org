@@ -20,9 +20,9 @@ composeMultiplatform = "1.11.1" # JetBrains Compose plugin version (last AGP 8.x
 jetbrainsNavigation = "2.9.2"
 koin = "4.2.2"
 napier = "2.7.1"
-mlkitGenaiPrompt = "1.0.0"
 detekt = "1.23.8"
 composeRules = "0.7.0"
+mlkitGenaiPrompt = "1.0.0"
 
 [libraries]
 compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRules" }
@@ -40,6 +40,8 @@ androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "j
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
