@@ -16,6 +16,7 @@ import org.apagar.shared.domain.model.SavedAccount
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.service.clearAuthAccessToken
 import org.apagar.shared.domain.service.clearEmailConfirmationVerifiers
+import org.apagar.shared.domain.service.PkceChallenge
 import org.apagar.shared.domain.service.createPkceChallenge
 import org.apagar.shared.domain.service.getBrowserOrigin
 import org.apagar.shared.domain.service.loadEmailConfirmationVerifiers
@@ -46,6 +47,12 @@ sealed interface AuthUiState {
 
 class AuthViewModel(
     private val repository: AuthRepository,
+    /**
+     * Builds the PKCE challenge used to keep session tokens out of the confirmation link's URL
+     * fragment. On wasm this awaits a real browser `crypto.subtle` promise, so it is injectable
+     * to keep tests deterministic across platforms.
+     */
+    private val pkceChallengeFactory: suspend () -> PkceChallenge? = { createPkceChallenge() },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.SignedOut)
@@ -134,7 +141,7 @@ class AuthViewModel(
             _uiState.update { AuthUiState.Loading }
             // A PKCE challenge keeps the confirmation link from carrying the session token in its
             // URL fragment; the verifier is persisted so the callback can redeem the code.
-            val pkce = createPkceChallenge()
+            val pkce = pkceChallengeFactory()
             when (val result = repository.signUpWithEmail(email, password, pkce?.codeChallenge)) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
                 is AuthResult.ConfirmationRequired -> {
@@ -152,7 +159,7 @@ class AuthViewModel(
         if (current.isResending) return
         _uiState.update { current.copy(isResending = true, resendMessage = null) }
         viewModelScope.launch {
-            val refreshed = createPkceChallenge()
+            val refreshed = pkceChallengeFactory()
             val result = repository.resendConfirmationEmail(current.email)
             if (refreshed != null) {
                 saveEmailConfirmationVerifier(current.email, refreshed.codeVerifier)
@@ -188,7 +195,7 @@ class AuthViewModel(
 
     fun launchOAuth(provider: AuthProvider) {
         viewModelScope.launch {
-            val pkce = createPkceChallenge()
+            val pkce = pkceChallengeFactory()
             launchAuthRedirect(
                 repository.getOAuthLoginUrl(
                     provider.value,
