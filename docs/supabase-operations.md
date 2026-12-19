@@ -62,7 +62,13 @@ POSTGRES_URL_NON_POOLING="postgres://postgres.<ref>:<pw>@<pooler>:5432/postgres?
 GOOGLE_ID="..."                                              # OAuth client id (not secret)
 GOOGLE_SECRET="GOCSPX-..."                                   # OAuth client secret (SERVER ONLY)
 VERCEL_TOKEN="..."                                           # matches the GitHub Actions secret
+RESEND_API_KEY="re_..."                                      # Resend sending key for apagar.org (SERVER ONLY)
 ```
+
+`RESEND_API_KEY` is used for two independent paths, and the same key covers both:
+
+- **Auth confirmation** — GoTrue sends it over SMTP from `smtp.resend.com` (see section 5b).
+- **Invoice email** — the `apagar-invoice` Edge Function sends it through the Resend HTTP API.
 
 ---
 
@@ -126,15 +132,34 @@ function verifies it with `admin.auth.getUser(token)` before touching the databa
 - `Deno.serve` handler with an explicit `ALLOWED_ORIGINS` allow-list and a `corsHeadersFor(origin)` helper.
 - Secrets read from `Deno.env` (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, plus feature secrets).
 - Deployed with **curl only** — `scripts/deploy_edge_function.sh` posts the file to
-  `POST /v1/projects/$SUPABASE_PROJECT_REF/functions/deploy?slug=<slug>` with `verify_jwt: false`
-  (so browser CORS preflight passes; the JWT is verified inside `index.ts`), then asserts a
+  `POST /v1/projects/$SUPABASE_PROJECT_REF/functions/deploy?slug=<slug>` with `verify_jwt: true`
+  (the gateway rejects unauthenticated calls before the function runs), then asserts a
   `HTTP/2 200` `OPTIONS` preflight.
 - Feature secrets pushed via `POST /v1/projects/$ref/secrets` with the PAT — never committed.
 
-**Status in this repo: not yet implemented.** There is no `supabase/functions/` directory and no
-`scripts/deploy_edge_function.sh`. Today `apagar-org` talks to PostgREST directly from the client with
-the publishable key, which means **RLS is the entire security boundary**. Adding an Edge Function for
-invoice writes would remove that dependency — treat it as the next hardening step, not a nice-to-have.
+**Status in this repo: implemented.** `supabase/functions/apagar-invoice/index.ts` is the
+server-authoritative invoice endpoint. The browser sends its user JWT, the function verifies it with
+`admin.auth.getUser(token)`, and all database access goes through the service-role client. The
+`invoices` table has `force row level security` with **no** client policies, so PostgREST cannot be
+used to read or write it directly — the Edge Function is the only path.
+
+Deploy and secrets:
+
+```bash
+# Deploy the function (curl only, no Supabase CLI)
+bash scripts/deploy_edge_function.sh
+
+# Push the Resend key as an Edge Function secret — never committed
+curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/secrets" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "[{\"name\":\"RESEND_API_KEY\",\"value\":\"$RESEND_API_KEY\"}]"
+```
+
+The function sends the invoice email after the invoice is persisted, so a mail failure can never
+fail the save. The outcome is recorded on the invoice row (`invoice_email_sent_at`,
+`invoice_email_error`) so a failed send is auditable and can be retried. The response reports
+`emailed: true|false`.
 
 ---
 
@@ -175,15 +200,51 @@ Rotating the Google client requires updating Supabase in the same sitting, or si
 
 ---
 
-## 5b. Email Confirmation (Auto-Confirm On)
+## 5b. Email Confirmation (GoTrue SMTP → Resend)
 
 This project has **no custom SMTP** (`smtp_host` is `null`), so Supabase uses its built-in email
 provider. That provider is not a production mail service: it only allows **2 emails per hour**
 (`rate_limit_email_sent = 2`) and only delivers to project team members. A confirmation email
 sent to a real user from this project is therefore likely to be dropped.
 
-`mailer_autoconfirm` is set to **`true`** so that signup returns a session immediately and no
-confirmation email is required. This removes the dependency on the built-in provider entirely.
+`mailer_autoconfirm` is set to **`false`**: signup returns a session only after the user clicks
+the confirmation link, and that link is delivered through Resend over SMTP.
+
+| Setting | Value |
+|---|---|
+| `smtp_host` | `smtp.resend.com` |
+| `smtp_port` | `587` |
+| `smtp_user` | `resend` |
+| `smtp_pass` | value of `RESEND_API_KEY` |
+| `smtp_admin_email` | `no-reply@apagar.org` |
+| `smtp_sender_name` | `Apagar` |
+| `mailer_autoconfirm` | `false` |
+| `rate_limit_email_sent` | `30` |
+
+`apagar.org` is a **verified** sending domain on Resend, so the apex can be used directly for
+sending. The `rate_limit_email_sent` quota only applies to the built-in provider — it is raised to
+30 here so a burst of signups is not throttled.
+
+```bash
+# Inspect
+curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth" \
+  | python3 -c 'import json,sys; c=json.load(sys.stdin); print(c["smtp_host"], c["smtp_port"], c["smtp_admin_email"], c["mailer_autoconfirm"], c["rate_limit_email_sent"])'
+
+# Apply
+curl -s -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"smtp_host\":\"smtp.resend.com\",\"smtp_port\":\"587\",\"smtp_user\":\"resend\",\"smtp_pass\":\"$RESEND_API_KEY\",\"smtp_admin_email\":\"no-reply@apagar.org\",\"smtp_sender_name\":\"Apagar\",\"mailer_autoconfirm\":false,\"rate_limit_email_sent\":30}" \
+  "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+```
+
+Two traps, both producing confusing failures:
+
+- **`smtp_admin_email` must be on a domain verified in Resend.** An unverified domain fails with
+  `550 The <domain> is not verified`, which GoTrue reports as an opaque
+  `500 Error sending confirmation email`.
+- **The API types differ per field:** `smtp_port` is a string, `smtp_max_frequency` is a number.
+  The opposite is rejected with `Invalid input: expected string, received number`.
 
 ```bash
 # Inspect
@@ -198,19 +259,22 @@ curl -s -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
   "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
 ```
 
-**Do not flip this back to `false`** without first configuring custom SMTP. With
-`mailer_autoconfirm = false` and no custom SMTP, a signup is accepted but the confirmation mail
-is never delivered, and the user is stranded on the confirmation screen with no way forward.
+**Do not disable SMTP while `mailer_autoconfirm` is `false`.** With confirmation required and no
+working mailer, a signup is accepted but the confirmation mail is never delivered, and the user is
+stranded on the confirmation screen with no way forward.
 
 ### If custom SMTP is added later
 
 Point Supabase at a real provider and raise the quota in the same change:
 
-| Setting | Value now | With custom SMTP |
+| Setting | Before | Now |
 |---|---|---|
-| `smtp_host` / `smtp_port` / `smtp_user` / `smtp_pass` | `null` | provider credentials |
-| `rate_limit_email_sent` | `2` | raise to a sane hourly limit |
-| `mailer_autoconfirm` | `true` | `false` (if confirmation is wanted) |
+| `smtp_host` / `smtp_port` / `smtp_user` / `smtp_pass` | `null` | Resend credentials |
+| `rate_limit_email_sent` | `2` (built-in quota) | `30` |
+| `mailer_autoconfirm` | `true` | `false` |
+
+If the provider ever changes, update `smtp_host`, `smtp_port`, `smtp_user` and `smtp_pass` in the
+same change, and keep `smtp_admin_email` on a domain that provider has verified.
 
 ---
 
