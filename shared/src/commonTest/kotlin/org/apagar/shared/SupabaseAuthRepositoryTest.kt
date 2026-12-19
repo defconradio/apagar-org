@@ -257,6 +257,21 @@ class SupabaseAuthRepositoryTest {
     }
 
     @Test
+    fun resendConfirmationEmailReportsRateLimitWhenGoTrueAnswersWithHttp200() = runTest {
+        // GoTrue reports the email-send throttle in the body while still answering HTTP 200.
+        // Trusting the status first told the user the mail had been resent when none was sent.
+        val client = clientReturning(
+            """{"code":0,"error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}""",
+            HttpStatusCode.OK
+        )
+
+        val result = SupabaseAuthRepository(client, config).resendConfirmationEmail("pending@apagar.org")
+
+        assertEquals(ResendConfirmationResult.RateLimited, result)
+        client.close()
+    }
+
+    @Test
     fun signupRequiringEmailConfirmationIsReportedAsConfirmationRequired() = runTest {
         // Supabase returns the created user at the top level with no access token when the
         // project requires email confirmation.
