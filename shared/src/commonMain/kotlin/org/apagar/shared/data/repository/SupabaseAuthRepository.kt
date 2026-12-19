@@ -255,13 +255,14 @@ class SupabaseAuthRepository(
         requestedEmail: String
     ): AuthResult {
         val accessToken = response.accessToken
-        if (!isSuccess || accessToken.isNullOrBlank()) {
+        val hasError = !isSuccess || response.errorCode != null
+        if (hasError || accessToken.isNullOrBlank()) {
             // Supabase returns the created user at the top level with no access token when the
             // project requires email confirmation.
-            val createdUserId = response.id
+            val createdUserId = response.id ?: response.user?.id
             val reason = response.errorDescription ?: response.msg ?: "Supabase rechazó la solicitud"
-            return if (!createdUserId.isNullOrBlank()) {
-                AuthResult.ConfirmationRequired(response.email ?: requestedEmail)
+            return if (!hasError && !createdUserId.isNullOrBlank()) {
+                AuthResult.ConfirmationRequired(response.email ?: response.user?.email ?: requestedEmail)
             } else {
                 AuthResult.Failure(reason)
             }

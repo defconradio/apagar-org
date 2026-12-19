@@ -98,7 +98,7 @@ private fun ConfirmationHeader(email: String) {
         textAlign = TextAlign.Center
     )
     Text(
-        text = "Enviamos un enlace de confirmación a",
+        text = "Si tu registro requiere confirmación, recibirás un enlace en",
         style = MaterialTheme.typography.bodyMedium,
         color = HeroInk,
         textAlign = TextAlign.Center
@@ -111,8 +111,9 @@ private fun ConfirmationHeader(email: String) {
         textAlign = TextAlign.Center
     )
     Text(
-        text = "Ábrelo para activar tu cuenta e iniciar sesión. Si no lo ves, revisa " +
-            "la carpeta de spam. El enlace caduca, pero puedes pedir otro.",
+        text = "Abre el enlace para activar tu cuenta. Si no llega, revisa el correo y la carpeta " +
+            "de spam. Si ya tienes cuenta, inicia sesión; si la creaste con GitHub o Google, " +
+            "usa ese mismo proveedor. Volver a registrarte no añade una contraseña.",
         style = MaterialTheme.typography.bodySmall,
         color = HeroInk,
         textAlign = TextAlign.Center
