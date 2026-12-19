@@ -272,6 +272,54 @@ class SupabaseAuthRepositoryTest {
     }
 
     @Test
+    fun signupAcceptsNestedUserWithoutSessionAndPreservesEmail() = runTest {
+        val captured = mutableListOf<String>()
+        val client = capturingClient(
+            """{"user":{"id":"user-nested","email":"person_under@yahoo.com"},"session":null}""",
+            HttpStatusCode.OK,
+            captured,
+        )
+
+        val result = SupabaseAuthRepository(client, config)
+            .signUpWithEmail("person_under@yahoo.com", "password123")
+
+        assertIs<AuthResult.ConfirmationRequired>(result)
+        assertEquals("person_under@yahoo.com", result.email)
+        val payload = json.parseToJsonElement(captured.single()) as JsonObject
+        assertEquals("person_under@yahoo.com", payload["email"]?.jsonPrimitive?.content)
+        client.close()
+    }
+
+    @Test
+    fun signupNeverTreatsAnErrorWithAUserIdAsConfirmationSuccess() = runTest {
+        val client = clientReturning(
+            """{"id":"user-2","error_code":"unexpected_failure","msg":"Error sending confirmation email"}""",
+            HttpStatusCode.InternalServerError,
+        )
+
+        val result = SupabaseAuthRepository(client, config)
+            .signUpWithEmail("new@example.com", "password123")
+
+        assertIs<AuthResult.Failure>(result)
+        assertEquals("Error sending confirmation email", result.message)
+        client.close()
+    }
+
+    @Test
+    fun signupNeverTreatsAnHttp200ErrorAsConfirmationSuccess() = runTest {
+        val client = clientReturning(
+            """{"id":"user-2","error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}""",
+            HttpStatusCode.OK,
+        )
+
+        val result = SupabaseAuthRepository(client, config)
+            .signUpWithEmail("new@example.com", "password123")
+
+        assertIs<AuthResult.Failure>(result)
+        client.close()
+    }
+
+    @Test
     fun signupRequiringEmailConfirmationIsReportedAsConfirmationRequired() = runTest {
         // Supabase returns the created user at the top level with no access token when the
         // project requires email confirmation.
