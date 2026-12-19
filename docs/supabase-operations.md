@@ -175,6 +175,45 @@ Rotating the Google client requires updating Supabase in the same sitting, or si
 
 ---
 
+## 5b. Email Confirmation (Auto-Confirm On)
+
+This project has **no custom SMTP** (`smtp_host` is `null`), so Supabase uses its built-in email
+provider. That provider is not a production mail service: it only allows **2 emails per hour**
+(`rate_limit_email_sent = 2`) and only delivers to project team members. A confirmation email
+sent to a real user from this project is therefore likely to be dropped.
+
+`mailer_autoconfirm` is set to **`true`** so that signup returns a session immediately and no
+confirmation email is required. This removes the dependency on the built-in provider entirely.
+
+```bash
+# Inspect
+curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["mailer_autoconfirm"])'
+
+# Change (set false to require confirmation again)
+curl -s -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"mailer_autoconfirm": false}' \
+  "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+```
+
+**Do not flip this back to `false`** without first configuring custom SMTP. With
+`mailer_autoconfirm = false` and no custom SMTP, a signup is accepted but the confirmation mail
+is never delivered, and the user is stranded on the confirmation screen with no way forward.
+
+### If custom SMTP is added later
+
+Point Supabase at a real provider and raise the quota in the same change:
+
+| Setting | Value now | With custom SMTP |
+|---|---|---|
+| `smtp_host` / `smtp_port` / `smtp_user` / `smtp_pass` | `null` | provider credentials |
+| `rate_limit_email_sent` | `2` | raise to a sane hourly limit |
+| `mailer_autoconfirm` | `true` | `false` (if confirmation is wanted) |
+
+---
+
 ## 6. Health Checks
 
 ```bash
