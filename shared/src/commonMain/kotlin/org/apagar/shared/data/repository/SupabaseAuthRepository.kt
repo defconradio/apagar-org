@@ -56,6 +56,16 @@ private data class SupabaseAuthResponse(
 )
 
 /**
+ * GoTrue signals an email-send throttle with `over_email_send_rate_limit` (or the shorter
+ * `over_email_send_rate`) in the body, and it may do so with an HTTP 200. Older builds used
+ * `over_request_email_send_rate_limit`.
+ */
+private fun SupabaseAuthResponse.isEmailSendRateLimited(): Boolean {
+    val code = errorCode ?: return false
+    return code.contains("email_send_rate_limit") || code == "over_email_send_rate"
+}
+
+/**
  * Signup responses differ from token responses: when the project requires email confirmation
  * Supabase returns the created user at the top level (`id`, `email`) with no access token.
  */
@@ -148,9 +158,12 @@ class SupabaseAuthRepository(
             }
             val payload = httpResponse.body<SupabaseAuthResponse>()
             when {
+                // GoTrue reports the email-send throttle in the body with an HTTP 200, so the
+                // error_code has to be inspected before the status is trusted. Checking the
+                // status first reported a throttled resend as sent, and the user was told the
+                // mail was on its way when no mail had left the platform.
+                payload.isEmailSendRateLimited() -> ResendConfirmationResult.RateLimited
                 httpResponse.status.isSuccess() -> ResendConfirmationResult.Sent
-                payload.errorCode?.startsWith("over_email_send_rate_limit") == true ->
-                    ResendConfirmationResult.RateLimited
                 else -> ResendConfirmationResult.Failure(
                     friendlyAuthError(payload) ?: "No se pudo reenviar el correo"
                 )
