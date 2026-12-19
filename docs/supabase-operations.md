@@ -216,4 +216,4 @@ truncate table public.invoices;
   `$GITHUB_STEP_SUMMARY` in CI. No Vercel token, Supabase key, or `local.properties` value is ever
   written there.
 - Pushes to `master` are denied by `scripts/pre_tool_policy.py`; changes land through a PR that
-  passes `build`, `build-and-test-wasm`, and `quality-gate / quality-gate`.
+  passes `build`, `build-and-test-wasm`, `quality-gate / quality-gate`, and `ios-compile`.
