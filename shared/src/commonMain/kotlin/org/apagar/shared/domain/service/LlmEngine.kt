@@ -60,18 +60,21 @@ interface LlmEngine {
     suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
 
     /**
-     * The models this engine can offer the user, best first, together with the one that is pinned.
+     * The models this engine can offer the user, together with the one that will answer.
      *
-     * The menu is empty for engines that expose no choice, which is every platform except the
-     * local-model fallback.
+     * Engines that serve a single platform-provided model still return one entry, so the chooser can
+     * show it — and, when the platform cannot run it, explain why rather than leaving the user
+     * wondering whether the app is broken.
      */
     suspend fun modelMenu(): LocalModelMenu = LocalModelMenu()
 
     /**
-     * Switches to [modelId], which must be one of [modelMenu]'s options.
+     * Switches to [modelId], which must be one of [modelMenu]'s choices.
      *
      * Switching does not download anything: the newly chosen model becomes the one that
      * [downloadModel] fetches, and the previously chosen one stays on disk until it is deleted.
+     *
+     * Returns false when the engine does not know [modelId] or cannot run it here.
      */
     suspend fun selectModel(modelId: String): Boolean = false
 

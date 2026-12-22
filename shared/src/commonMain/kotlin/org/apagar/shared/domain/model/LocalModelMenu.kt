@@ -1,33 +1,44 @@
 package org.apagar.shared.domain.model
 
 /**
- * What the user can choose from, and what they chose.
+ * Everything the user can choose from, and what is actually running.
  *
- * The two belong together: listing the options and reading the pinned one are two views of the
- * same question, and asking the engine for them separately could observe the choice before and
+ * The two belong together: listing the options and reporting which one will answer are two views of
+ * the same question, and asking the engine for them separately could observe the choice before and
  * after a switch.
  */
 data class LocalModelMenu(
-    /** The options on offer, best first. Empty when the runtime exposes no choice. */
-    val options: List<LocalModelOption> = emptyList(),
-    /** The id of the pinned option, or null when the device decides for itself. */
-    val selectedId: String? = null,
+    /** The entries to show, platform model first, then the downloadable files. */
+    val choices: List<ModelChoice> = emptyList(),
     /**
-     * The device's total RAM, used to work out which options it can actually run.
+     * The entry that will answer the next prompt.
      *
-     * Zero means "unknown", in which case every option is offered without a RAM verdict.
+     * Null when nothing can run. This is the *effective* model, not the pinned one: with no pin the
+     * device picks for itself, and the user still needs to see what it picked.
      */
-    val deviceMemoryBytes: Long = 0L,
+    val effectiveId: String? = null,
+    /**
+     * Bytes the effective model occupies on disk, or null when it is not downloaded.
+     *
+     * Null for a platform-provided model, which the app neither downloads nor can delete.
+     */
+    val effectiveModelBytes: Long? = null,
 ) {
     /** True when the runtime offers no choice at all. */
-    val isEmpty: Boolean get() = options.isEmpty()
+    val isEmpty: Boolean get() = choices.isEmpty()
+
+    /** The entry that will answer, or null when nothing can run. */
+    val effective: ModelChoice? get() = choices.firstOrNull { it.id == effectiveId }
 
     /**
-     * True when this device has enough RAM to host [option].
+     * The entry the collapsed trigger should describe.
      *
-     * A model that does not fit would be killed by the kernel mid-generation, so it is offered
-     * only with a clear warning, never as a silent choice.
+     * Falls back to the first choice when nothing can run, so the trigger shows the reason the
+     * device is stuck — a missing AICore, not enough memory — without the user having to open the
+     * menu to find out.
      */
-    fun fits(option: LocalModelOption): Boolean =
-        deviceMemoryBytes <= 0L || deviceMemoryBytes >= option.minTotalMemoryBytes
+    val headline: ModelChoice? get() = effective ?: choices.firstOrNull()
+
+    /** The name of the model that will answer, or null when nothing can run. */
+    val effectiveName: String? get() = effective?.displayName
 }

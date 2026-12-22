@@ -7,6 +7,8 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.model.LocalModelChooser
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
@@ -22,6 +24,13 @@ class StubLlmEngine : LlmEngine {
             "Pruébalo en la app Android o en Chrome 148+ de escritorio.",
         reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
     )
+
+    /**
+     * Reports the platform model as unavailable rather than nothing at all, so the chooser on
+     * Desktop and iOS explains that this platform has no on-device model instead of appearing
+     * broken.
+     */
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         DownloadOutcome.NotAvailable

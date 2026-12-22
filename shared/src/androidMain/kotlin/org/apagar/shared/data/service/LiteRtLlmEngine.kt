@@ -17,6 +17,7 @@ import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
@@ -105,17 +106,30 @@ class LiteRtLlmEngine(
         }
     }
 
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelMenu(
-        options = LocalModelCatalogue.all,
-        selectedId = selectionRepository?.load()?.modelId,
-        deviceMemoryBytes = deviceCapabilities.totalMemoryBytes,
-    )
+    /**
+     * The catalogue options, each marked with whether this device has the memory to host it.
+     *
+     * An option that does not fit is still listed, disabled and explained: hiding it would leave the
+     * user unable to tell a missing model from a broken app.
+     */
+    override suspend fun modelMenu(): LocalModelMenu {
+        val selected = selectionRepository?.load()?.modelId
+        val effective = selected ?: resolver.option()?.id
+        val storage = resolver.store()
+        return LocalModelMenu(
+            choices = LocalModelChooser.choices(deviceCapabilities.totalMemoryBytes),
+            effectiveId = effective,
+            // The menu describes the file that is actually on disk, so the action row can offer to
+            // fetch or delete the right one.
+            effectiveModelBytes = storage?.file?.takeIf { it.isFile }?.length(),
+        )
+    }
 
     override suspend fun selectModel(modelId: String): Boolean {
         val option = LocalModelCatalogue.byId(modelId) ?: return false
         // A model the device cannot hold would be killed by the kernel mid-generation, so it is
         // refused here rather than after a multi-gigabyte download.
-        val fits = deviceCapabilities.totalMemoryBytes >= option.minTotalMemoryBytes
+        val fits = LocalModelChooser.fits(option, deviceCapabilities.totalMemoryBytes)
         return if (fits) {
             // Switching models invalidates the loaded runtime, so it is released and the next
             // generation loads the new one.

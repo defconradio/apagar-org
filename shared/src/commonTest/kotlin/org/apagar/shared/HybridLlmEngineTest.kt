@@ -8,6 +8,9 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.ModelChoice
+import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
@@ -15,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HybridLlmEngineTest {
@@ -195,6 +199,7 @@ class HybridLlmEngineTest {
         private val availability: EngineAvailability,
         override val backend: InferenceBackend,
         private val chunks: List<String> = emptyList(),
+        private val menu: List<ModelChoice> = emptyList(),
     ) : LlmEngine {
         var generateCalls = 0
             private set
@@ -205,6 +210,8 @@ class HybridLlmEngineTest {
         var deleteCalled = false
             private set
         var closed = false
+            private set
+        var selected: String? = null
             private set
 
         override suspend fun support(): DeviceSupport {
@@ -220,6 +227,16 @@ class HybridLlmEngineTest {
         override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
             downloadCalled = true
             return DownloadOutcome.Completed
+        }
+
+        override suspend fun modelMenu(): LocalModelMenu = LocalModelMenu(
+            choices = menu,
+            effectiveId = menu.firstOrNull { it.enabled }?.id,
+        )
+
+        override suspend fun selectModel(modelId: String): Boolean {
+            selected = modelId
+            return menu.any { it.id == modelId }
         }
 
         override suspend fun deleteModel(): DownloadOutcome {
@@ -243,6 +260,68 @@ class HybridLlmEngineTest {
         override fun close() {
             closed = true
         }
+    }
+
+    @Test
+    fun theMenuShowsBothEnginesEvenWhenOnlyOneCanRun() = runTest {
+        // The device has no AICore, so Nano cannot run — but it must still be listed, disabled and
+        // explained, rather than vanishing and leaving the user to guess why.
+        val nano = ModelChoice(
+            id = PlatformModel.ID,
+            displayName = PlatformModel.DISPLAY_NAME,
+            subtitle = "Integrado en el sistema",
+            enabled = false,
+            blockedReason = "Falta el servicio AICore.",
+        )
+        val local = ModelChoice(
+            id = "gemma-4-e2b",
+            displayName = "Gemma 4 E2B",
+            subtitle = "2366 MB",
+            enabled = true,
+            isAppOwned = true,
+        )
+        val hybrid = HybridLlmEngine(
+            primary = FakeEngine(
+                EngineAvailability.UNAVAILABLE,
+                InferenceBackend.GEMINI_NANO,
+                menu = listOf(nano),
+            ),
+            fallback = FakeEngine(
+                EngineAvailability.AVAILABLE,
+                InferenceBackend.GEMMA_LITERT,
+                menu = listOf(local),
+            ),
+        )
+
+        val menu = hybrid.modelMenu()
+
+        assertEquals(listOf(PlatformModel.ID, "gemma-4-e2b"), menu.choices.map { it.id })
+        assertEquals("gemma-4-e2b", menu.effectiveId)
+    }
+
+    @Test
+    fun choosingALocalModelReachesTheEngineThatOwnsIt() = runTest {
+        val primary = FakeEngine(
+            EngineAvailability.UNAVAILABLE,
+            InferenceBackend.GEMINI_NANO,
+            menu = listOf(
+                ModelChoice(PlatformModel.ID, PlatformModel.DISPLAY_NAME, "", enabled = false),
+            ),
+        )
+        val fallback = FakeEngine(
+            EngineAvailability.AVAILABLE,
+            InferenceBackend.GEMMA_LITERT,
+            menu = listOf(
+                ModelChoice("qwen3-0.6b", "Qwen3 0.6B", "", enabled = true, isAppOwned = true),
+            ),
+        )
+        val hybrid = HybridLlmEngine(primary, fallback)
+
+        assertTrue(hybrid.selectModel("qwen3-0.6b"))
+
+        // The choice has to reach the fallback even though the primary is what routing consulted.
+        assertEquals("qwen3-0.6b", fallback.selected)
+        assertNull(primary.selected)
     }
 
     @Test

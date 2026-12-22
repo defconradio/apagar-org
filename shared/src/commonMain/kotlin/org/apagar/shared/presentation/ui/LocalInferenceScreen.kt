@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -56,7 +55,6 @@ private const val HEADER_BADGE_SIZE_DP = 36
 private const val HEADER_ICON_SIZE_DP = 18
 private const val STATUS_DOT_SIZE_DP = 8
 private const val DIVIDER_ALPHA = 0.16f
-private const val PERCENT_SCALE = 100
 private const val METRICS_STRIP_ALPHA = 0.55f
 
 /** Callbacks for [LocalInferenceScreen]. */
@@ -86,7 +84,6 @@ fun LocalInferenceScreen(
     modifier: Modifier = Modifier,
 ) {
     val isModelReady = uiState.support.availability == EngineAvailability.AVAILABLE
-    val showStatusBanner = !isModelReady || uiState.isDownloading
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -108,22 +105,11 @@ fun LocalInferenceScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatHeader(
                     availability = uiState.support.availability,
-                    backend = uiState.support.backend,
                     hasMessages = uiState.messages.isNotEmpty(),
                     onClear = actions.onClear,
                 )
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-                ModelStatusSection(
-                    uiState = uiState,
-                    showStatusBanner = showStatusBanner,
-                    onDownloadModel = actions.onDownloadModel,
-                    onDeleteModel = actions.onDeleteModel,
-                )
-                ModelPickerSection(
-                    menu = uiState.modelMenu,
-                    enabled = !uiState.isRunning,
-                    onSelectModel = actions.onSelectModel,
-                )
+                ModelSection(uiState = uiState, actions = actions)
                 ConversationBody(
                     uiState = uiState,
                     isModelReady = isModelReady,
@@ -174,26 +160,6 @@ private fun ConversationBody(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ModelStatusSection(
-    uiState: LocalInferenceUiState,
-    showStatusBanner: Boolean,
-    onDownloadModel: () -> Unit,
-    onDeleteModel: () -> Unit,
-) {
-    if (showStatusBanner) {
-        ModelStatusBanner(
-            support = uiState.support,
-            isDownloading = uiState.isDownloading,
-            downloadProgress = uiState.downloadProgress,
-            onDownloadModel = onDownloadModel,
-            onDeleteModel = onDeleteModel,
-        )
-        HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
 private fun LiveMetricsStrip(
     metrics: InferenceMetrics,
     isRunning: Boolean,
@@ -228,7 +194,6 @@ private fun LiveMetricsStrip(
 @Composable
 private fun ChatHeader(
     availability: EngineAvailability,
-    backend: InferenceBackend,
     hasMessages: Boolean,
     onClear: () -> Unit,
 ) {
@@ -251,8 +216,10 @@ private fun ChatHeader(
             }
         }
         Column(modifier = Modifier.weight(1f)) {
+            // The feature's name, not the model's: which model answers is the chooser's job, and
+            // naming it in two places meant the two could disagree.
             Text(
-                text = backendTitle(backend),
+                text = "IA en el dispositivo",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = HeroInk,
@@ -301,108 +268,9 @@ private fun ClearChatButton(onClick: () -> Unit) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ModelStatusBanner(
-    support: DeviceSupport,
-    isDownloading: Boolean,
-    downloadProgress: Float?,
-    onDownloadModel: () -> Unit,
-    onDeleteModel: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = PaperVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = support.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = HeroInk,
-                )
-            }
-            if (isDownloading) {
-                DownloadProgressRow(progress = downloadProgress)
-            } else if (support.canDownload) {
-                Button(
-                    onClick = onDownloadModel,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = HeroInk,
-                        contentColor = HeroCream,
-                    ),
-                ) {
-                    Text(
-                        text = "Descargar modelo local",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            } else if (support.availability == EngineAvailability.AVAILABLE) {
-                // The model is already downloaded. It occupies a lot of storage, so the user needs a
-                // way to give that space back.
-                OutlinedButton(
-                    onClick = onDeleteModel,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                ) {
-                    Text(
-                        text = "Eliminar modelo local",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun DownloadProgressRow(progress: Float?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (progress != null) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = HeroInk,
-                trackColor = HeroIceBlue,
-            )
-            Text(
-                text = "Descargando… ${(progress * PERCENT_SCALE).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = InkMuted,
-            )
-        } else {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = HeroInk,
-                trackColor = HeroIceBlue,
-            )
-            Text(
-                text = "Descargando modelo local…",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = InkMuted,
-            )
-        }
-    }
-}
-
 private fun statusVisuals(availability: EngineAvailability): Pair<Color, String> = when (availability) {
     EngineAvailability.AVAILABLE -> DiscountGreen to "Listo · 100% en el dispositivo"
     EngineAvailability.DOWNLOADABLE -> HeroDeepBlue to "Descarga disponible"
     EngineAvailability.DOWNLOADING -> HeroDeepBlue to "Descargando modelo…"
     EngineAvailability.UNAVAILABLE -> StampRed to "No disponible en este dispositivo"
-}
-
-/** Names the runtime that will answer, so the user knows which model is actually running. */
-private fun backendTitle(backend: InferenceBackend): String = when (backend) {
-    InferenceBackend.GEMINI_NANO -> "Gemini Nano"
-    InferenceBackend.GEMMA_LITERT -> "IA en el dispositivo"
-    InferenceBackend.NONE -> "IA en el dispositivo"
 }

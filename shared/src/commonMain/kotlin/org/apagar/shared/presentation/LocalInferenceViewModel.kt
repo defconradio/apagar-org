@@ -58,7 +58,7 @@ class LocalInferenceViewModel(
                 it.copy(
                     support = support,
                     modelMenu = menu,
-                    activeModelName = modelChoice.nameFor(menu, support.backend),
+                    activeModelName = menu.effectiveName,
                 )
             }
             // Load the model now so the first real request does not pay for it.

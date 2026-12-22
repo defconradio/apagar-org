@@ -24,8 +24,15 @@ data class LocalModelOption(
     /** The download size in megabytes, rounded, for display. */
     val sizeMegabytes: Long get() = sizeBytes / BYTES_PER_MEGABYTE
 
+    /** The download size, phrased for a chooser row. */
+    val sizeGigabytes: String get() = "${sizeMegabytes} MB"
+
+    /** The RAM this option needs, in whole gigabytes, phrased for a chooser row. */
+    val requiredMemoryGigabytes: Long get() = minTotalMemoryBytes / BYTES_PER_GIGABYTE
+
     private companion object {
         const val BYTES_PER_MEGABYTE = 1024L * 1024L
+        const val BYTES_PER_GIGABYTE = 1024L * 1024L * 1024L
     }
 }
 

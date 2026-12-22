@@ -60,17 +60,42 @@ class HybridLlmEngine(
         return engine.deleteModel()
     }
 
-    override suspend fun modelMenu(): LocalModelMenu = resolve()?.modelMenu() ?: LocalModelMenu()
+    /**
+     * Every model either engine can run, so the chooser shows the whole picture.
+     *
+     * Both engines are asked, not just the one that was routed to: on a device without AICore the
+     * platform model must still appear, disabled and explained, rather than vanishing and leaving
+     * the user to guess why. The routing decision is made from the availability the engines report,
+     * which is what [effectiveId] reflects.
+     */
+    override suspend fun modelMenu(): LocalModelMenu {
+        val routed = resolve()
+        val engines = listOf(primary, fallback)
+        val menus = engines.map { it.modelMenu() }
+        val choices = menus.flatMap { it.choices }.distinctBy { it.id }
+        val routedIndex = engines.indexOfFirst { it === routed }
+        val routedMenu = menus.getOrNull(routedIndex)
+        return LocalModelMenu(
+            choices = choices,
+            effectiveId = routedMenu?.effectiveId,
+            effectiveModelBytes = routedMenu?.effectiveModelBytes,
+        )
+    }
 
     override suspend fun selectModel(modelId: String): Boolean {
-        val engine = resolve() ?: return false
-        val changed = engine.selectModel(modelId)
+        // The choice goes to the engine that owns that model, which is not necessarily the one that
+        // was routed to: picking a local model on a device that cannot run Nano is the whole point.
+        val owner = listOf(primary, fallback).firstOrNull { engine ->
+            engine.modelMenu().choices.any { it.id == modelId }
+        }
+        val changed = owner?.selectModel(modelId) == true
         if (changed) {
             // The routing decision may change with the model, so it is recomputed.
             resolved = null
         }
         return changed
     }
+
 
     override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
         generateStreamWithUsage(prompt, tokenBudget)
