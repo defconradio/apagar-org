@@ -1,8 +1,28 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
+
+/**
+ * One emission of a generation: either the text produced so far, or the platform's final token
+ * accounting for the whole generation.
+ */
+sealed interface GenerationChunk {
+
+    /** Cumulative text snapshot, identical in meaning to the `String` emitted by `generateStream`. */
+    data class Text(val text: String) : GenerationChunk
+
+    /**
+     * The platform's token accounting for the completed generation. [outputTokens] and
+     * [promptTokens] are null when the platform does not report them.
+     */
+    data class Usage(
+        val outputTokens: Int?,
+        val promptTokens: Int?,
+    ) : GenerationChunk
+}
 
 /**
  * Port for on-device (local-only) LLM inference. Implementations live in platform source sets and must
@@ -34,6 +54,18 @@ interface LlmEngine {
      * leaves the screen empty for seconds.
      */
     fun generateStream(prompt: String, tokenBudget: Int): Flow<String>
+
+    /**
+     * Runs [prompt] on the on-device model, additionally reporting the token counts the platform
+     * knows about.
+     *
+     * The default implementation delegates to [generateStream] and reports no token counts, so
+     * engines that cannot measure keep working unchanged. Engines that can — ML Kit exposes
+     * `UsageMetadata` — override this to surface the real numbers, which is what makes a
+     * tokens-per-second figure trustworthy rather than an estimate.
+     */
+    fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
+        generateStream(prompt, tokenBudget).map { GenerationChunk.Text(it) }
 
     /**
      * Optional hint that a request is imminent, so the platform can load the model out of band and

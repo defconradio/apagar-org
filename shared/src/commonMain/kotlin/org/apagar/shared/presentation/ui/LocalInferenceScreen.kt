@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -55,6 +56,7 @@ private const val HEADER_ICON_SIZE_DP = 18
 private const val STATUS_DOT_SIZE_DP = 8
 private const val DIVIDER_ALPHA = 0.16f
 private const val PERCENT_SCALE = 100
+private const val METRICS_STRIP_ALPHA = 0.55f
 
 /** Callbacks for [LocalInferenceScreen]. */
 @Immutable
@@ -125,6 +127,9 @@ fun LocalInferenceScreen(
                 uiState.notice?.let { message ->
                     NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
                 }
+                uiState.liveMetrics?.let { metrics ->
+                    LiveMetricsStrip(metrics = metrics, isRunning = uiState.isRunning)
+                }
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
                 ChatComposer(
                     uiState = uiState,
@@ -132,6 +137,46 @@ fun LocalInferenceScreen(
                     onPromptChange = actions.onPromptChange,
                     onSend = actions.onRun,
                     onStop = actions.onStop,
+                )
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun LiveMetricsStrip(
+    metrics: InferenceMetrics,
+    isRunning: Boolean,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = HeroIceBlue.copy(alpha = METRICS_STRIP_ALPHA),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isRunning) "GENERANDO" else "COMPLETADO",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = HeroDeepBlue,
+            )
+            Text(
+                text = metrics.describe(),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = HeroInk,
+            )
+            metrics.timeToFirstTokenMs?.let { ttft ->
+                Text(
+                    text = "· ${ttft} ms hasta el primer token",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = InkMuted,
                 )
             }
         }

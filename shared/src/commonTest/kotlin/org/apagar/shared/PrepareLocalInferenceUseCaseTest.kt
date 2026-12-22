@@ -9,12 +9,15 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
+import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import kotlin.test.Test
+import kotlin.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PrepareLocalInferenceUseCaseTest {
@@ -23,6 +26,8 @@ class PrepareLocalInferenceUseCaseTest {
         private val support: DeviceSupport = DeviceSupport(EngineAvailability.AVAILABLE, "ok"),
         private val chunks: List<String> = emptyList(),
         private val downloadOutcome: DownloadOutcome = DownloadOutcome.Completed,
+        private val reportedOutputTokens: Int? = null,
+        private val reportedPromptTokens: Int? = null,
     ) : LlmEngine {
         var generateCalls = 0
             private set
@@ -41,6 +46,22 @@ class PrepareLocalInferenceUseCaseTest {
         override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
             generateCalls++
             chunks.forEach { emit(it) }
+        }
+
+        override fun generateStreamWithUsage(
+            prompt: String,
+            tokenBudget: Int,
+        ): Flow<GenerationChunk> = flow {
+            generateCalls++
+            chunks.forEach { emit(GenerationChunk.Text(it)) }
+            if (reportedOutputTokens != null || reportedPromptTokens != null) {
+                emit(
+                    GenerationChunk.Usage(
+                        outputTokens = reportedOutputTokens,
+                        promptTokens = reportedPromptTokens,
+                    ),
+                )
+            }
         }
 
         override suspend fun warmUp() {
@@ -63,11 +84,49 @@ class PrepareLocalInferenceUseCaseTest {
         assertEquals(3, result.size)
         assertEquals("Hola", assertIs<LocalGenerationEvent.Partial>(result[0]).text)
         assertEquals("Hola mundo", assertIs<LocalGenerationEvent.Partial>(result[1]).text)
-        assertEquals(
-            LlmGenerationResult.Success("Hola mundo"),
+        val success = assertIs<LlmGenerationResult.Success>(
             assertIs<LocalGenerationEvent.Done>(result[2]).result,
         )
+        assertEquals("Hola mundo", success.text)
+        // "Hola mundo" is 10 characters, so the heuristic estimates 3 tokens.
+        assertEquals(3, success.tokensUsed)
+        assertNotNull(success.metrics)
         assertEquals(1, engine.generateCalls)
+    }
+
+    @Test
+    fun partialSnapshotsCarryLiveThroughputWhileStreaming() = runTest {
+        val engine = RecordingLlmEngine(chunks = listOf("Hola", "Hola mundo"))
+        val result = events(engine, "hola")
+
+        val partial = assertIs<LocalGenerationEvent.Partial>(result[0])
+        val metrics = assertNotNull(partial.metrics)
+        assertEquals(1, metrics.outputTokens)
+        // The figure is a heuristic until the platform reports real counts.
+        assertTrue(metrics.tokensAreEstimated)
+        // The duration is measured, not assumed, so it is never negative.
+        assertTrue(metrics.duration >= Duration.ZERO, metrics.duration.toString())
+        assertNotNull(metrics.timeToFirstToken)
+    }
+
+    @Test
+    fun platformReportedTokensOverrideTheHeuristicEstimate() = runTest {
+        val engine = RecordingLlmEngine(
+            chunks = listOf("Hola mundo"),
+            reportedOutputTokens = 42,
+            reportedPromptTokens = 7,
+        )
+        val result = events(engine, "hola")
+
+        val success = assertIs<LlmGenerationResult.Success>(
+            assertIs<LocalGenerationEvent.Done>(result[1]).result,
+        )
+        assertEquals(42, success.tokensUsed)
+        val metrics = assertNotNull(success.metrics)
+        assertEquals(42, metrics.outputTokens)
+        assertEquals(7, metrics.promptTokens)
+        // Authoritative counts are not estimates.
+        assertFalse(metrics.tokensAreEstimated)
     }
 
     @Test
