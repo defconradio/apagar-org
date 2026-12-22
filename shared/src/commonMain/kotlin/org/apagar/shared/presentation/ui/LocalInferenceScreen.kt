@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
@@ -105,19 +106,16 @@ fun LocalInferenceScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatHeader(
                     availability = uiState.support.availability,
+                    backend = uiState.support.backend,
                     hasMessages = uiState.messages.isNotEmpty(),
                     onClear = actions.onClear,
                 )
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-                if (showStatusBanner) {
-                    ModelStatusBanner(
-                        support = uiState.support,
-                        isDownloading = uiState.isDownloading,
-                        downloadProgress = uiState.downloadProgress,
-                        onDownloadModel = actions.onDownloadModel,
-                    )
-                    HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-                }
+                ModelStatusSection(
+                    uiState = uiState,
+                    showStatusBanner = showStatusBanner,
+                    onDownloadModel = actions.onDownloadModel,
+                )
                 ChatMessageFeed(
                     messages = uiState.messages,
                     isModelReady = isModelReady,
@@ -140,6 +138,24 @@ fun LocalInferenceScreen(
                 )
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ModelStatusSection(
+    uiState: LocalInferenceUiState,
+    showStatusBanner: Boolean,
+    onDownloadModel: () -> Unit,
+) {
+    if (showStatusBanner) {
+        ModelStatusBanner(
+            support = uiState.support,
+            isDownloading = uiState.isDownloading,
+            downloadProgress = uiState.downloadProgress,
+            onDownloadModel = onDownloadModel,
+        )
+        HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
     }
 }
 
@@ -187,6 +203,7 @@ private fun LiveMetricsStrip(
 @Composable
 private fun ChatHeader(
     availability: EngineAvailability,
+    backend: InferenceBackend,
     hasMessages: Boolean,
     onClear: () -> Unit,
 ) {
@@ -210,7 +227,7 @@ private fun ChatHeader(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Gemini Nano",
+                text = backendTitle(backend),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = HeroInk,
@@ -341,4 +358,11 @@ private fun statusVisuals(availability: EngineAvailability): Pair<Color, String>
     EngineAvailability.DOWNLOADABLE -> HeroDeepBlue to "Descarga disponible"
     EngineAvailability.DOWNLOADING -> HeroDeepBlue to "Descargando modelo…"
     EngineAvailability.UNAVAILABLE -> StampRed to "No disponible en este dispositivo"
+}
+
+/** Names the runtime that will answer, so the user knows which model is actually running. */
+private fun backendTitle(backend: InferenceBackend): String = when (backend) {
+    InferenceBackend.GEMINI_NANO -> "Gemini Nano"
+    InferenceBackend.GEMMA_LITERT -> "Gemma 3 1B"
+    InferenceBackend.NONE -> "IA en el dispositivo"
 }

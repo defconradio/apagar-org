@@ -1,0 +1,115 @@
+package org.apagar.shared.domain.service
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import org.apagar.shared.domain.model.DeviceSupport
+import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.InferenceUnavailableReason
+
+/**
+ * Routes a request to the best on-device runtime available.
+ *
+ * The primary engine is preferred whenever it can run — on a device with the AICore service, Gemini
+ * Nano is faster and costs nothing to ship. The fallback only takes over when the primary is
+ * *incapable*, never when it merely failed: a transient error in the primary is reported to the user
+ * instead of being silently masked by a slower model that would hide the real problem.
+ *
+ * This class is pure Kotlin so the routing rules can be unit tested without a device.
+ */
+class HybridLlmEngine(
+    private val primary: LlmEngine,
+    private val fallback: LlmEngine,
+) : LlmEngine {
+
+    /**
+     * The engine that will serve the next request. It is resolved once, on the first call to
+     * [support], and cached, because probing the primary can be expensive (it may start a system
+     * service) and the answer does not change while the app is running.
+     */
+    private var resolved: LlmEngine? = null
+
+    override val backend: InferenceBackend
+        get() = resolved?.backend ?: InferenceBackend.NONE
+
+    override suspend fun support(): DeviceSupport {
+        val engine = resolve()
+        return if (engine == null) {
+            DeviceSupport(
+                availability = EngineAvailability.UNAVAILABLE,
+                summary = NO_ENGINE_SUMMARY,
+                reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
+                backend = InferenceBackend.NONE,
+            )
+        } else {
+            engine.support()
+        }
+    }
+
+    override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
+        val engine = resolve() ?: return DownloadOutcome.NotAvailable
+        return engine.downloadModel(onProgress)
+    }
+
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
+        generateStreamWithUsage(prompt, tokenBudget)
+            .filterIsInstance<GenerationChunk.Text>()
+            .map { it.text }
+
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> {
+        val engine = resolved
+        return if (engine == null) {
+            // The caller is expected to consult [support] first; if it did not, use the primary
+            // rather than dropping the request.
+            primary.generateStreamWithUsage(prompt, tokenBudget)
+        } else {
+            engine.generateStreamWithUsage(prompt, tokenBudget)
+        }
+    }
+
+    override suspend fun warmUp() {
+        resolve()?.warmUp()
+    }
+
+    override fun close() {
+        primary.close()
+        fallback.close()
+    }
+
+    /**
+     * Picks the engine to use. The primary wins whenever it reports itself as available, as
+     * downloadable, or as currently downloading; the fallback is used only when the primary cannot
+     * run here at all.
+     */
+    private suspend fun resolve(): LlmEngine? {
+        resolved?.let { return it }
+        val primarySupport = primary.support()
+        val engine = when (primarySupport.availability) {
+            EngineAvailability.AVAILABLE,
+            EngineAvailability.DOWNLOADABLE,
+            EngineAvailability.DOWNLOADING,
+            -> primary
+
+            EngineAvailability.UNAVAILABLE -> {
+                val fallbackSupport = fallback.support()
+                if (fallbackSupport.availability == EngineAvailability.AVAILABLE ||
+                    fallbackSupport.availability == EngineAvailability.DOWNLOADABLE
+                ) {
+                    fallback
+                } else {
+                    null
+                }
+            }
+        }
+        resolved = engine
+        return engine
+    }
+
+    private companion object {
+        /** Shown when neither the primary nor the fallback can run on this device. */
+        const val NO_ENGINE_SUMMARY =
+            "Este dispositivo no puede ejecutar IA local: ni Gemini Nano ni Gemma están disponibles."
+    }
+}

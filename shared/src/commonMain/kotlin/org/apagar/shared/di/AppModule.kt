@@ -7,6 +7,7 @@ import org.apagar.shared.data.repository.LocalDebtDataRepositoryImpl
 import org.apagar.shared.data.repository.SupabaseAuthRepository
 import org.apagar.shared.data.repository.SupabaseInvoiceRepository
 import org.apagar.shared.domain.model.AuthConfig
+import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.repository.DebtDataRepository
 import org.apagar.shared.domain.repository.EvaluationRecordRepository
@@ -61,6 +62,14 @@ val appModule = module {
                     "sb_publishable_RPYfXeLEcMqG9cxA6sLkJw_uc-Hxt5I"
                 )
             )
+        )
+    }
+
+    // Gemma fallback model source. Empty by default: the weights are licence-gated, so a working
+    // URL is deployment-specific and must come from configuration.
+    single<GemmaModelConfig> {
+        GemmaModelConfig(
+            modelUrl = getProperty("GEMMA_MODEL_URL", ""),
         )
     }
 

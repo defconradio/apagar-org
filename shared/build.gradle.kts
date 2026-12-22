@@ -83,6 +83,8 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore)
             implementation(libs.mlkit.genai.prompt)
+            // On-device Gemma fallback for devices without AICore, via LiteRT-LM
+            implementation(libs.litertlm.android)
         }
 
         iosMain.dependencies {

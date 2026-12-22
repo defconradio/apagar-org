@@ -3,6 +3,25 @@ package org.apagar.shared.domain.model
 import kotlin.time.Duration
 
 /**
+ * Which on-device runtime can answer a request.
+ *
+ * A device may have more than one option: a phone with the AICore service runs Gemini Nano, while
+ * a phone without it can still run a bundled open-weights model such as Gemma through LiteRT-LM.
+ * The engine that ends up serving a request reports which one it was, so the UI can tell the user
+ * what is actually running.
+ */
+enum class InferenceBackend {
+    /** Gemini Nano, served by the platform's AICore system service through ML Kit. */
+    GEMINI_NANO,
+
+    /** Gemma, served in-process by LiteRT-LM. */
+    GEMMA_LITERT,
+
+    /** No on-device runtime is usable here. */
+    NONE,
+}
+
+/**
  * Availability of the on-device model, mirroring platform statuses (AICore `FeatureStatus` on
  * Android / `LanguageModel.availability()` on Chrome).
  */
@@ -53,12 +72,15 @@ enum class InferenceUnavailableReason {
  *
  * [reason] carries the machine-readable cause when the model is [EngineAvailability.UNAVAILABLE],
  * so callers can react to a missing runtime differently from an unsupported device.
+ *
+ * [backend] names the runtime that is available, so the UI can say which model is answering.
  */
 data class DeviceSupport(
     val availability: EngineAvailability,
     val summary: String,
     val canDownload: Boolean = false,
     val reason: InferenceUnavailableReason? = null,
+    val backend: InferenceBackend = InferenceBackend.NONE,
 )
 
 /**

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.InferenceBackend
 
 /**
  * One emission of a generation: either the text produced so far, or the platform's final token
@@ -31,6 +32,13 @@ sealed interface GenerationChunk {
  * model.
  */
 interface LlmEngine {
+
+    /**
+     * The runtime this engine serves. [InferenceBackend.NONE] means the engine cannot run at all
+     * here, which is the default for engines that have not opted in.
+     */
+    val backend: InferenceBackend
+        get() = InferenceBackend.NONE
 
     /** Reports whether the on-device model can run here, with a user-facing explanation. */
     suspend fun support(): DeviceSupport

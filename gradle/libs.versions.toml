@@ -23,6 +23,7 @@ napier = "2.7.1"
 detekt = "1.23.8"
 composeRules = "0.7.0"
 mlkitGenaiPrompt = "1.0.0"
+litertLm = "0.19.1" # Last release built for Java 21; 0.20+ ships class file v69 which AGP 8.10 D8 cannot dex
 
 [libraries]
 compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRules" }
@@ -61,6 +62,7 @@ koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", ver
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertLm" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
