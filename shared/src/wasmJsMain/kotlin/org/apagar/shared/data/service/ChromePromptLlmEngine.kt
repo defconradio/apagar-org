@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -37,12 +38,14 @@ private fun unsupportedBrowser(): DeviceSupport = DeviceSupport(
     summary = "Tu navegador no expone la Prompt API (LanguageModel). Usa Chrome " +
         "$MIN_CHROME_VERSION+ de escritorio (Windows, macOS, Linux o Chromebook Plus) " +
         "con 16 GB de RAM y 22 GB libres.",
+    reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
 )
 
 private fun outdatedChrome(): DeviceSupport = DeviceSupport(
     availability = EngineAvailability.UNAVAILABLE,
     summary = "Tu Chrome es anterior a la versión $MIN_CHROME_VERSION. " +
         "Actualiza Chrome de escritorio para usar Gemini Nano.",
+    reason = InferenceUnavailableReason.OS_VERSION_UNSUPPORTED,
 )
 
 @Suppress("TooGenericExceptionCaught")
@@ -60,6 +63,7 @@ private suspend fun availabilitySupport(): DeviceSupport =
             availability = EngineAvailability.UNAVAILABLE,
             summary = "La Prompt API respondió con un error. Comprueba que usas Chrome " +
                 "$MIN_CHROME_VERSION+ de escritorio con 16 GB de RAM.",
+            reason = InferenceUnavailableReason.TEMPORARY_ERROR,
         )
     }
 

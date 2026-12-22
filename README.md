@@ -56,6 +56,7 @@ A **local-only** test scaffold for on-device Gemini Nano behind a single port
 *   **Use case:** `PrepareLocalInferenceUseCase` trims, estimates tokens (~4 chars/token) and enforces a **4000-token budget** *before* calling the engine — oversized prompts return a "reduce your problem" notice instead of running.
 *   **Download UX:** a model download button appears only when the state is `DOWNLOADABLE`; it must be clicked (Chrome requires a user gesture) and shows a progress bar.
 *   **Diagnostics:** the status card explains *why* support is missing — Chrome older than 148, no `LanguageModel` global, unsupported hardware — in plain Spanish.
+*   **Android failure reasons:** ML Kit failures are mapped to a platform-neutral reason (`InferenceUnavailableReason`) and rendered as a specific message. `AICORE_INCOMPATIBLE` (the AICore service is missing or too old) is reported as *"Este dispositivo no tiene el servicio AICore…"* instead of a generic "not detected".
 *   **Copy/paste:** status, notices and model output are wrapped in `SelectionContainer`.
 *   **Layout:** matches the quiz screen — content centered in a 520dp column, 16dp/32dp side padding at the 600dp breakpoint.
 
@@ -63,7 +64,7 @@ A **local-only** test scaffold for on-device Gemini Nano behind a single port
 
 *   **No cloud fallback:** when the model is absent the app says so and stops — it never silently routes to a server (Firebase/Vertex are not wired).
 *   **Hardware-gated on web:** Chrome Prompt API needs Chrome 148+ **desktop** (Windows/macOS/Linux/Chromebook Plus), 16 GB RAM, 4+ cores, 22 GB free disk; mobile browsers and Firefox/Edge/Safari report "no model".
-*   **Hardware-gated on Android:** `minSdk 26` **and** a device shipping AICore with Gemini Nano (e.g. Pixel 9/10, Galaxy S24/S25); emulators almost always report "no model".
+*   **Hardware-gated on Android:** `minSdk 26` **and** a device shipping AICore with Gemini Nano. Google publishes the Prompt API's supported matrix per Gemini Nano version (Nano 3/4 cover Pixel 9/10/11, Galaxy S25/S26, and recent OnePlus/OPPO/vivo/Xiaomi/Honor/Motorola/realme/Sony/POCO models). AICore is **not** bundled with every phone: on devices outside that matrix it is neither preinstalled nor published to the Play Store, and the app then reports the model as unavailable.
 *   **Token budget:** ~4000 tokens per request (4 chars/token estimate) — longer prompts are rejected up front.
 *   **Desktop JVM / iOS:** no engine; `StubLlmEngine` always reports unavailable (keeps CI and DI parity).
 *   **Single-turn:** no chat history, streaming UI, or structured output yet.
