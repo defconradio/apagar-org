@@ -32,6 +32,9 @@ class LocalInferenceViewModel(
     private var generationJob: Job? = null
     private var nextMessageId: Long = 1L
 
+    /** The catalogue of on-device models and the one the user picked. */
+    private val modelChoice = LocalModelChoice(prepareLocalInference)
+
     /** Drives the download and the removal of the on-device model file. */
     private val modelFiles = LocalModelFiles(
         scope = viewModelScope,
@@ -50,7 +53,15 @@ class LocalInferenceViewModel(
     fun refreshSupport() {
         viewModelScope.launch {
             val support = prepareLocalInference.support()
-            _uiState.update { it.copy(support = support) }
+            val menu = modelChoice.menu()
+            _uiState.update {
+                it.copy(
+                    support = support,
+                    availableModels = menu.options,
+                    selectedModelId = menu.selectedId,
+                    activeModelName = modelChoice.nameFor(menu, support.backend),
+                )
+            }
             // Load the model now so the first real request does not pay for it.
             if (support.availability == EngineAvailability.AVAILABLE) {
                 prepareLocalInference.warmUp()
@@ -58,11 +69,27 @@ class LocalInferenceViewModel(
         }
     }
 
+    /**
+     * Switches the on-device model to [modelId].
+     *
+     * The change is applied immediately, but it does not fetch anything: the user still has to
+     * download the newly chosen model, and the previously downloaded one stays on disk until it is
+     * deleted.
+     */
+    fun selectModel(modelId: String) {
+        viewModelScope.launch {
+            if (!modelChoice.select(modelId)) {
+                _uiState.update { it.copy(notice = MODEL_NOT_AVAILABLE) }
+                return@launch
+            }
+            refreshSupport()
+        }
+    }
+
     fun updatePrompt(value: String) {
         _uiState.update { it.copy(prompt = value) }
     }
 
-    /** Sends the prompt currently in the composer. */
     /** Sends the prompt currently in the composer. */
     fun run() = sendPrompt(_uiState.value.prompt)
 
@@ -87,6 +114,7 @@ class LocalInferenceViewModel(
                             role = ChatRole.ASSISTANT,
                             text = "",
                             isStreaming = true,
+                            modelName = state.activeModelName,
                         ),
                     ),
                 )
@@ -147,28 +175,26 @@ class LocalInferenceViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
-    fun downloadModel() {
-        if (_uiState.value.isDownloading) return
-        modelFiles.download(
-            onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
-            unavailableMessage = DOWNLOAD_UNAVAILABLE,
-        )
+    /**
+     * Downloads or removes the on-device model file.
+     *
+     * Both are long-running operations on a multi-gigabyte file, so they share one entry point and
+     * share the busy state that stops a second operation from starting on top of the first.
+     */
+    fun manageModelFile(action: ModelFileAction) {
+        when (action) {
+            ModelFileAction.DOWNLOAD -> modelFiles.download(
+                onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
+                unavailableMessage = DOWNLOAD_UNAVAILABLE,
+            )
+
+            ModelFileAction.DELETE -> modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
+        }
     }
 
     override fun onCleared() {
         prepareLocalInference.close()
         super.onCleared()
-    }
-
-    /**
-     * Removes the downloaded model from storage, reclaiming the space it occupies.
-     *
-     * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
-     * on-device inference needs a way to give that space back.
-     */
-    fun deleteModel() {
-        if (_uiState.value.isDownloading) return
-        modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
     }
 
     private companion object {
@@ -177,6 +203,9 @@ class LocalInferenceViewModel(
 
         /** Shown when there is no model on the device to remove. */
         const val NOTHING_TO_DELETE = "No hay ningún modelo local que eliminar."
+
+        /** Shown when the user picks a model this device cannot run. */
+        const val MODEL_NOT_AVAILABLE = "Ese modelo no está disponible en este dispositivo."
     }
 
 }

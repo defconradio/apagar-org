@@ -19,6 +19,40 @@ class LocalModelFiles(
     private val onNotice: (String?) -> Unit,
     private val onCompleted: () -> Unit,
 ) {
+    /** True while a download or a deletion is in flight. */
+    var isBusy: Boolean = false
+        private set
+
+    /**
+     * Downloads the model, reporting byte progress as it goes.
+     *
+     * The progress is reported as a fraction, so the UI does not have to know the file size.
+     */
+    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String) {
+        if (isBusy) return
+        scope.launch {
+            isBusy = true
+            onStateChange(true, 0f)
+            val outcome = useCase.downloadModel { fraction -> onProgress(fraction) }
+            onStateChange(false, null)
+            isBusy = false
+            report(outcome, unavailableMessage)
+        }
+    }
+
+    /** Removes the model, reclaiming the space it occupies. */
+    fun delete(unavailableMessage: String) {
+        if (isBusy) return
+        scope.launch {
+            isBusy = true
+            onStateChange(true, null)
+            val outcome = useCase.deleteModel()
+            onStateChange(false, null)
+            isBusy = false
+            report(outcome, unavailableMessage)
+        }
+    }
+
     /** Turns a download or deletion outcome into the user-facing message. */
     private fun report(outcome: DownloadOutcome, unavailableMessage: String) {
         when (outcome) {
@@ -28,25 +62,6 @@ class LocalModelFiles(
             }
             DownloadOutcome.NotAvailable -> onNotice(unavailableMessage)
             is DownloadOutcome.Failed -> onNotice(outcome.message)
-        }
-    }
-    /** Downloads the model, reporting byte progress as it goes. */
-    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String) {
-        scope.launch {
-            onStateChange(true, 0f)
-            val outcome = useCase.downloadModel { fraction -> onProgress(fraction) }
-            onStateChange(false, null)
-            report(outcome, unavailableMessage)
-        }
-    }
-
-    /** Removes the model, reclaiming the space it occupies. */
-    fun delete(unavailableMessage: String) {
-        scope.launch {
-            onStateChange(true, null)
-            val outcome = useCase.deleteModel()
-            onStateChange(false, null)
-            report(outcome, unavailableMessage)
         }
     }
 }

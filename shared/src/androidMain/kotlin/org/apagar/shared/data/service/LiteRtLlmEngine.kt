@@ -1,10 +1,7 @@
 package org.apagar.shared.data.service
 
 import android.content.Context
-import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +17,9 @@ import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelCatalogue
-import org.apagar.shared.domain.model.LocalModelOption
+import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -44,39 +43,26 @@ import org.apagar.shared.domain.service.LlmEngine
 class LiteRtLlmEngine(
     private val context: Context,
     private val config: GemmaModelConfig = GemmaModelConfig(),
-    private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
+    private val selectionRepository: LocalModelSelectionRepository? = null,
+    deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
 ) : LlmEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
 
-    private var engine: Engine? = null
-    private var conversation: Conversation? = null
+    /** Owns the loaded runtime, its backend and its conversation. */
+    private val runtime = LiteRtRuntime(context)
 
-    /**
-     * The option this device can run, resolved once. A pinned [GemmaModelConfig.modelId] wins; an
-     * explicit [GemmaModelConfig.modelUrl] overrides the download source but not the RAM gate.
-     */
-    private val selected: LocalModelOption? by lazy {
-        val pinned = config.modelId.takeIf { it.isNotBlank() }?.let { LocalModelCatalogue.byId(it) }
-        pinned ?: LocalModelCatalogue.all.firstOrNull {
-            deviceCapabilities.totalMemoryBytes >= it.minTotalMemoryBytes
-        }
-    }
-
-    /** The storage for the selected model, or null when no option fits the device. */
-    private val store: LocalModelStore? by lazy {
-        selected?.let { option ->
-            LocalModelStore(
-                context = context,
-                option = option,
-                downloadUrl = config.modelUrl.takeIf { it.isNotBlank() } ?: option.downloadUrl,
-            )
-        }
-    }
+    /** Works out which model to run and where it lives. */
+    private val resolver = LocalModelResolver(
+        context = context,
+        config = config,
+        selectionRepository = selectionRepository,
+        deviceCapabilities = deviceCapabilities,
+    )
 
     override suspend fun support(): DeviceSupport {
-        val option = selected
-        val storage = store
+        val option = resolver.option()
+        val storage = resolver.store()
         return when {
             option == null || storage == null -> DeviceSupport(
                 availability = EngineAvailability.UNAVAILABLE,
@@ -109,7 +95,7 @@ class LiteRtLlmEngine(
     }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
-        val storage = store
+        val storage = resolver.store()
         return if (storage == null || support().availability != EngineAvailability.DOWNLOADABLE) {
             DownloadOutcome.NotAvailable
         } else {
@@ -119,8 +105,22 @@ class LiteRtLlmEngine(
         }
     }
 
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelMenu(
+        options = LocalModelCatalogue.all,
+        selectedId = selectionRepository?.load()?.modelId,
+    )
+
+    override suspend fun selectModel(modelId: String): Boolean {
+        val option = LocalModelCatalogue.byId(modelId) ?: return false
+        // Switching models invalidates the loaded runtime, so it is released and the next
+        // generation loads the new one.
+        close()
+        selectionRepository?.save(LocalModelSelection(modelId = option.id))
+        return true
+    }
+
     override suspend fun deleteModel(): DownloadOutcome {
-        val storage = store ?: return DownloadOutcome.NotAvailable
+        val storage = resolver.store() ?: return DownloadOutcome.NotAvailable
         return withContext(Dispatchers.IO) {
             // Release the runtime first: a mapped model file cannot be deleted on some platforms.
             close()
@@ -167,57 +167,21 @@ class LiteRtLlmEngine(
     }
 
     override fun close() {
-        runCatching { conversation?.close() }
-        runCatching { engine?.close() }
-        conversation = null
-        engine = null
+        runtime.close()
     }
 
     /** Loads the model on first use and keeps it alive for the rest of the session. */
     private suspend fun ensureConversation(): Conversation? {
-        val existing = conversation
+        val existing = runtime.current()
+        val storage = resolver.store()
+        val modelPath = storage?.file?.absolutePath
+        val canRun = support().availability == EngineAvailability.AVAILABLE
         return if (existing != null) {
             existing
-        } else if (support().availability != EngineAvailability.AVAILABLE) {
+        } else if (modelPath != null && canRun) {
+            withContext(Dispatchers.IO) { runtime.open(modelPath) }
+        } else {
             null
-        } else {
-            withContext(Dispatchers.IO) { createConversation() }
         }
-    }
-
-    /**
-     * Creates the engine, preferring the GPU and falling back to the CPU.
-     *
-     * The GPU backend needs vendor native libraries that some devices do not provide, so a failure
-     * there is expected rather than exceptional; the CPU backend works everywhere, just slower.
-     */
-    private fun createConversation(): Conversation? {
-        val storage = store ?: return null
-        val gpu = createEngine(Backend.GPU(), storage.file.absolutePath)
-        return if (gpu != null) {
-            Napier.i("El modelo local se ejecuta con el backend GPU")
-            gpu
-        } else {
-            Napier.w("El backend GPU no está disponible; se usará la CPU")
-            createEngine(Backend.CPU(), storage.file.absolutePath)
-        }
-    }
-
-    private fun createEngine(backend: Backend, modelPath: String): Conversation? = try {
-        val config = EngineConfig(
-            modelPath = modelPath,
-            backend = backend,
-            cacheDir = context.cacheDir.absolutePath,
-        )
-        val created = Engine(config)
-        created.initialize()
-        engine = created
-        created.createConversation().also { conversation = it }
-    } catch (e: IllegalStateException) {
-        // LiteRT-LM signals a missing, corrupt or half-downloaded model by throwing when the engine
-        // is created or initialized. Catching it keeps the app alive: the caller sees an empty
-        // stream and reports the failure instead of the app crashing.
-        Napier.w("No se pudo inicializar el modelo local", e)
-        null
     }
 }

@@ -1,9 +1,12 @@
 package org.apagar.shared.di
 
+import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
+import org.apagar.shared.data.repository.LocalModelSelectionRepository
 import org.apagar.shared.data.service.LiteRtLlmEngine
 import org.apagar.shared.data.service.MlKitLlmEngine
 import org.apagar.shared.data.service.StubLlmEngine
 import org.apagar.shared.domain.model.GemmaModelConfig
+import org.apagar.shared.domain.repository.LocalModelSelectionRepository as SelectionRepository
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
 import org.koin.core.module.Module
@@ -21,6 +24,17 @@ actual val platformModule: Module = module {
     // hardware is on Google's supported matrix and which carry the AICore system service.
     single<LlmEngine>(geminiNanoEngine) { MlKitLlmEngine() }
 
+    // The user's choice of on-device model. It has to outlive the process, because re-downloading
+    // a multi-gigabyte model after a preference was lost would waste the user's data allowance.
+    single<SelectionRepository> {
+        val context: android.content.Context? = getOrNull()
+        if (context == null) {
+            InMemoryLocalModelSelectionRepository()
+        } else {
+            LocalModelSelectionRepository(context)
+        }
+    }
+
     // On-device Gemma via LiteRT-LM, used when AICore is absent. The model is downloaded on demand.
     // The Android Context comes from the Koin Android host; it is absent in JVM unit tests, where
     // the engine reports itself as unavailable instead of failing the whole graph.
@@ -32,6 +46,7 @@ actual val platformModule: Module = module {
             LiteRtLlmEngine(
                 context = context,
                 config = get<GemmaModelConfig>(),
+                selectionRepository = get<SelectionRepository>(),
             )
         }
     }

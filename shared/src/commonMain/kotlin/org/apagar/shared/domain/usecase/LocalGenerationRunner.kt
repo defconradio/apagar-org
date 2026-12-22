@@ -1,0 +1,116 @@
+package org.apagar.shared.domain.usecase
+
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceMetrics
+import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.model.LocalGenerationEvent
+import org.apagar.shared.domain.model.TokenHeuristic
+import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.LlmEngine
+
+/**
+ * Runs one generation and turns the engine's token stream into domain events.
+ *
+ * This is the part of the local-inference flow that measures: it records when the first token
+ * arrived and how long the whole generation took, so the UI can show a live throughput figure
+ * while the model is still writing.
+ *
+ * It lives apart from [PrepareLocalInferenceUseCase] so the use case stays a thin gate in front of
+ * the engine and each piece can be reasoned about on its own.
+ */
+class LocalGenerationRunner(private val engine: LlmEngine) {
+
+    /**
+     * Streams a response as [LocalGenerationEvent]s: [LocalGenerationEvent.Partial] snapshots while
+     * the model writes, then exactly one [LocalGenerationEvent.Done] carrying the terminal result.
+     */
+    fun run(prompt: String, tokenBudget: Int): Flow<LocalGenerationEvent> = flow {
+        val startedAt = TimeSource.Monotonic.markNow()
+        var firstTokenAt: Duration? = null
+        var last = ""
+        var reportedOutputTokens: Int? = null
+        var reportedPromptTokens: Int? = null
+
+        engine.generateStreamWithUsage(prompt, tokenBudget).collect { chunk ->
+            when (chunk) {
+                is GenerationChunk.Text -> {
+                    if (chunk.text.isEmpty()) return@collect
+                    last = chunk.text
+                    if (firstTokenAt == null) {
+                        firstTokenAt = startedAt.elapsedNow()
+                    }
+                    // During streaming the platform has not reported token counts yet, so the live
+                    // figure uses the character heuristic and is marked as an estimate.
+                    emit(
+                        LocalGenerationEvent.Partial(
+                            text = chunk.text,
+                            metrics = InferenceMetrics(
+                                outputTokens = TokenHeuristic.estimate(chunk.text),
+                                duration = startedAt.elapsedNow(),
+                                timeToFirstToken = firstTokenAt,
+                                tokensAreEstimated = true,
+                            ),
+                        ),
+                    )
+                }
+
+                is GenerationChunk.Usage -> {
+                    reportedOutputTokens = chunk.outputTokens
+                    reportedPromptTokens = chunk.promptTokens
+                }
+            }
+        }
+
+        val metrics = buildMetrics(
+            text = last,
+            duration = startedAt.elapsedNow(),
+            timeToFirstToken = firstTokenAt,
+            reportedOutputTokens = reportedOutputTokens,
+            reportedPromptTokens = reportedPromptTokens,
+        )
+        emit(LocalGenerationEvent.Done(outcomeFor(last, metrics)))
+    }
+
+    /**
+     * Prefers the platform's own token counts and falls back to the character heuristic when the
+     * platform reports none (the browser Prompt API).
+     */
+    private fun buildMetrics(
+        text: String,
+        duration: Duration,
+        timeToFirstToken: Duration?,
+        reportedOutputTokens: Int?,
+        reportedPromptTokens: Int?,
+    ): InferenceMetrics {
+        val authoritative = reportedOutputTokens != null
+        return InferenceMetrics(
+            outputTokens = reportedOutputTokens ?: TokenHeuristic.estimate(text),
+            promptTokens = reportedPromptTokens,
+            duration = duration,
+            timeToFirstToken = timeToFirstToken,
+            tokensAreEstimated = !authoritative,
+        )
+    }
+
+    /** A stream that produced no text is either a missing model or an empty response. */
+    private suspend fun outcomeFor(
+        streamedText: String,
+        metrics: InferenceMetrics,
+    ): LlmGenerationResult = when {
+        streamedText.isNotEmpty() -> LlmGenerationResult.Success(
+            text = streamedText,
+            tokensUsed = metrics.outputTokens,
+            metrics = metrics,
+        )
+
+        engine.support().availability != EngineAvailability.AVAILABLE ->
+            LlmGenerationResult.ModelUnavailable
+
+        else -> LlmGenerationResult.Failed("El modelo devolvió una respuesta vacía")
+    }
+}

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.LocalModelMenu
 
 /**
  * One emission of a generation: either the text produced so far, or the platform's final token
@@ -57,6 +58,22 @@ interface LlmEngine {
      * download nothing.
      */
     suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
+
+    /**
+     * The models this engine can offer the user, best first, together with the one that is pinned.
+     *
+     * The menu is empty for engines that expose no choice, which is every platform except the
+     * local-model fallback.
+     */
+    suspend fun modelMenu(): LocalModelMenu = LocalModelMenu()
+
+    /**
+     * Switches to [modelId], which must be one of [modelMenu]'s options.
+     *
+     * Switching does not download anything: the newly chosen model becomes the one that
+     * [downloadModel] fetches, and the previously chosen one stays on disk until it is deleted.
+     */
+    suspend fun selectModel(modelId: String): Boolean = false
 
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as

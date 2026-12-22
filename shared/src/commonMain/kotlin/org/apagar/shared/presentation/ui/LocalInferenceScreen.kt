@@ -70,6 +70,7 @@ data class LocalInferenceActions(
     val onDownloadModel: () -> Unit,
     val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
+    val onSelectModel: (String) -> Unit,
 )
 
 /**
@@ -118,18 +119,18 @@ fun LocalInferenceScreen(
                     onDownloadModel = actions.onDownloadModel,
                     onDeleteModel = actions.onDeleteModel,
                 )
-                ChatMessageFeed(
-                    messages = uiState.messages,
+                ModelPickerSection(
+                    models = uiState.availableModels,
+                    selectedModelId = uiState.selectedModelId,
+                    enabled = !uiState.isRunning,
+                    onSelectModel = actions.onSelectModel,
+                )
+                ConversationBody(
+                    uiState = uiState,
                     isModelReady = isModelReady,
-                    onSelectStarter = actions.onSelectStarter,
+                    actions = actions,
                     modifier = Modifier.weight(1f),
                 )
-                uiState.notice?.let { message ->
-                    NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
-                }
-                uiState.liveMetrics?.let { metrics ->
-                    LiveMetricsStrip(metrics = metrics, isRunning = uiState.isRunning)
-                }
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
                 ChatComposer(
                     uiState = uiState,
@@ -139,6 +140,35 @@ fun LocalInferenceScreen(
                     onStop = actions.onStop,
                 )
             }
+        }
+    }
+}
+
+/**
+ * The scrolling conversation, with the notice and the live metrics strip underneath it.
+ *
+ * It is a separate composable so the screen function stays within the length the linter allows.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationBody(
+    uiState: LocalInferenceUiState,
+    isModelReady: Boolean,
+    actions: LocalInferenceActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        ChatMessageFeed(
+            messages = uiState.messages,
+            isModelReady = isModelReady,
+            onSelectStarter = actions.onSelectStarter,
+            modifier = Modifier.weight(1f),
+        )
+        uiState.notice?.let { message ->
+            NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
+        }
+        uiState.liveMetrics?.let { metrics ->
+            LiveMetricsStrip(metrics = metrics, isRunning = uiState.isRunning)
         }
     }
 }

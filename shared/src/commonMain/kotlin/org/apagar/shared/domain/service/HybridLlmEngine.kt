@@ -8,6 +8,7 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelMenu
 
 /**
  * Routes a request to the best on-device runtime available.
@@ -57,6 +58,18 @@ class HybridLlmEngine(
         // The model lives in whichever engine was selected, so the deletion goes there.
         val engine = resolve() ?: return DownloadOutcome.NotAvailable
         return engine.deleteModel()
+    }
+
+    override suspend fun modelMenu(): LocalModelMenu = resolve()?.modelMenu() ?: LocalModelMenu()
+
+    override suspend fun selectModel(modelId: String): Boolean {
+        val engine = resolve() ?: return false
+        val changed = engine.selectModel(modelId)
+        if (changed) {
+            // The routing decision may change with the model, so it is recomputed.
+            resolved = null
+        }
+        return changed
     }
 
     override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =

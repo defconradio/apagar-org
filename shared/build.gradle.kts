@@ -79,6 +79,9 @@ kotlin {
             // unsupported by AGP 8.10.1). Keep CIO until AGP & compileSdk are upgraded.
             implementation(libs.ktor.client.cio)
             implementation(libs.androidx.datastore.preferences.core)
+            // The Android preferences artifact carries the `preferencesDataStore` delegate that
+            // scopes a DataStore to a Context; the core artifact alone does not.
+            implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
             // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore)
