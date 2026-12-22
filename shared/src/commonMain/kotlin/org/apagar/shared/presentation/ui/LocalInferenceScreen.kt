@@ -120,8 +120,7 @@ fun LocalInferenceScreen(
                     onDeleteModel = actions.onDeleteModel,
                 )
                 ModelPickerSection(
-                    models = uiState.availableModels,
-                    selectedModelId = uiState.selectedModelId,
+                    menu = uiState.modelMenu,
                     enabled = !uiState.isRunning,
                     onSelectModel = actions.onSelectModel,
                 )

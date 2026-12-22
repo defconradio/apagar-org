@@ -3,7 +3,7 @@ package org.apagar.shared.presentation
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
-import org.apagar.shared.domain.model.LocalModelOption
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /** Sender role for a message in the on-device chat feed. */
@@ -52,10 +52,8 @@ data class LocalInferenceUiState(
     val liveMetrics: InferenceMetrics? = null,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
-    /** The models the user can choose from, best first. */
-    val availableModels: List<LocalModelOption> = emptyList(),
-    /** Id of the chosen model, or null when the device decides. */
-    val selectedModelId: String? = null,
+    /** The models the user can choose from, and the one that is pinned. */
+    val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
     val estimatedTokens: Int
         get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())

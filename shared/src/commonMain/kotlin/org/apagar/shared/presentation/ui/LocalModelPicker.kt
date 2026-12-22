@@ -19,12 +19,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroIceBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
+import org.apagar.shared.presentation.ui.theme.StampRed
 
 private const val PICKER_CORNER_DP = 10
 private const val PICKER_DOT_SIZE_DP = 8
@@ -41,13 +43,12 @@ private const val PICKER_SPACING_DP = 8
 @Suppress("FunctionNaming")
 @Composable
 internal fun ModelPickerSection(
-    models: List<LocalModelOption>,
-    selectedModelId: String?,
+    menu: LocalModelMenu,
     enabled: Boolean,
     onSelectModel: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (models.isEmpty()) return
+    if (menu.isEmpty) return
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(PICKER_SPACING_DP.dp),
@@ -59,11 +60,13 @@ internal fun ModelPickerSection(
             fontWeight = FontWeight.Bold,
             color = InkMuted,
         )
-        models.forEach { option ->
+        menu.options.forEach { option ->
             ModelPickerRow(
                 option = option,
-                isSelected = option.id == selectedModelId,
-                enabled = enabled,
+                isSelected = option.id == menu.selectedId,
+                // A model the device cannot hold is shown, but not offered: picking it would end
+                // in a kill by the kernel halfway through the answer.
+                enabled = enabled && menu.fits(option),
                 onClick = { onSelectModel(option.id) },
             )
         }
@@ -78,6 +81,7 @@ private fun ModelPickerRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val fits = enabled || isSelected
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -106,14 +110,23 @@ private fun ModelPickerRow(
                     color = HeroInk,
                 )
                 Text(
-                    text = "${option.sizeMegabytes} MB · necesita ${ramGigabytes(option)} GB de RAM",
+                    text = modelSubtitle(option, fits),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = InkMuted,
+                    color = if (fits) InkMuted else StampRed,
                 )
             }
         }
     }
+}
+
+/**
+ * The subtitle of a picker row: the download size, the RAM the model needs, and a warning when
+ * this device does not have that much.
+ */
+private fun modelSubtitle(option: LocalModelOption, fits: Boolean): String {
+    val size = "${option.sizeMegabytes} MB · necesita ${ramGigabytes(option)} GB de RAM"
+    return if (fits) size else "$size · no cabe en este dispositivo"
 }
 
 /** The RAM an option needs, in whole gigabytes, for the row subtitle. */

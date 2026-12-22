@@ -44,7 +44,7 @@ class LiteRtLlmEngine(
     private val context: Context,
     private val config: GemmaModelConfig = GemmaModelConfig(),
     private val selectionRepository: LocalModelSelectionRepository? = null,
-    deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
+    private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
 ) : LlmEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
@@ -108,15 +108,23 @@ class LiteRtLlmEngine(
     override suspend fun modelMenu(): LocalModelMenu = LocalModelMenu(
         options = LocalModelCatalogue.all,
         selectedId = selectionRepository?.load()?.modelId,
+        deviceMemoryBytes = deviceCapabilities.totalMemoryBytes,
     )
 
     override suspend fun selectModel(modelId: String): Boolean {
         val option = LocalModelCatalogue.byId(modelId) ?: return false
-        // Switching models invalidates the loaded runtime, so it is released and the next
-        // generation loads the new one.
-        close()
-        selectionRepository?.save(LocalModelSelection(modelId = option.id))
-        return true
+        // A model the device cannot hold would be killed by the kernel mid-generation, so it is
+        // refused here rather than after a multi-gigabyte download.
+        val fits = deviceCapabilities.totalMemoryBytes >= option.minTotalMemoryBytes
+        return if (fits) {
+            // Switching models invalidates the loaded runtime, so it is released and the next
+            // generation loads the new one.
+            close()
+            selectionRepository?.save(LocalModelSelection(modelId = option.id))
+            true
+        } else {
+            false
+        }
     }
 
     override suspend fun deleteModel(): DownloadOutcome {

@@ -82,7 +82,7 @@ class LocalModelPickerTest {
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeModelEngine()))
         advanceUntilIdle()
 
-        val options = viewModel.uiState.value.availableModels
+        val options = viewModel.uiState.value.modelMenu.options
         assertEquals(LocalModelCatalogue.all.map { it.id }, options.map { it.id })
     }
 
@@ -96,7 +96,7 @@ class LocalModelPickerTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("qwen3-0.6b", state.selectedModelId)
+        assertEquals("qwen3-0.6b", state.modelMenu.selectedId)
         assertEquals("Qwen3 0.6B", state.activeModelName)
     }
 
@@ -127,7 +127,7 @@ class LocalModelPickerTest {
 
         val state = viewModel.uiState.value
         assertNotNull(state.notice)
-        assertNull(state.selectedModelId)
+        assertNull(state.modelMenu.selectedId)
     }
 
     @Test
@@ -138,6 +138,27 @@ class LocalModelPickerTest {
 
         // With no catalogue option the name comes from the backend instead.
         assertNull(viewModel.uiState.value.activeModelName)
+    }
+
+    @Test
+    fun aModelThatDoesNotFitTheDeviceIsNotOffered() {
+        val menu = LocalModelMenu(
+            options = LocalModelCatalogue.all,
+            selectedId = null,
+            deviceMemoryBytes = 4L * 1024 * 1024 * 1024,
+        )
+
+        // The 2.4 GB model needs 10 GB of RAM, so a 4 GB device must not be offered it.
+        assertFalse(menu.fits(LocalModelCatalogue.GEMMA_4_E2B))
+        assertTrue(menu.fits(LocalModelCatalogue.QWEN3_0_6B))
+    }
+
+    @Test
+    fun anUnknownDeviceMemoryOffersEveryOption() {
+        val menu = LocalModelMenu(options = LocalModelCatalogue.all)
+
+        // Zero means "unknown", so nothing is filtered out.
+        assertTrue(menu.fits(LocalModelCatalogue.GEMMA_4_E2B))
     }
 
     @Test

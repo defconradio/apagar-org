@@ -57,8 +57,7 @@ class LocalInferenceViewModel(
             _uiState.update {
                 it.copy(
                     support = support,
-                    availableModels = menu.options,
-                    selectedModelId = menu.selectedId,
+                    modelMenu = menu,
                     activeModelName = modelChoice.nameFor(menu, support.backend),
                 )
             }
