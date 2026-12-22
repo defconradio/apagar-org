@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -19,6 +20,7 @@ class StubLlmEngine : LlmEngine {
         availability = EngineAvailability.UNAVAILABLE,
         summary = "No hay motor de inferencia local en esta plataforma. " +
             "Pruébalo en la app Android o en Chrome 148+ de escritorio.",
+        reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
     )
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =

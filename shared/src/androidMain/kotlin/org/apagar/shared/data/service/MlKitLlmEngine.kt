@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceUnavailableExplainer
+import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -35,11 +37,14 @@ class MlKitLlmEngine : LlmEngine {
         val availability = try {
             availabilityOf(model.checkStatus())
         } catch (e: GenAiException) {
+            // ML Kit reports a missing or outdated AICore as AICORE_INCOMPATIBLE; mapping the code
+            // keeps the "install AICore" case distinct from an unsupported device.
             Napier.w("No se pudo consultar AICore", e)
+            val reason = reasonFor(e)
             return DeviceSupport(
                 availability = EngineAvailability.UNAVAILABLE,
-                summary = "No se pudo consultar AICore en este dispositivo " +
-                    "(se requiere un dispositivo compatible con Gemini Nano).",
+                summary = InferenceUnavailableExplainer.explain(reason),
+                reason = reason,
             )
         }
         return DeviceSupport(
@@ -127,6 +132,30 @@ class MlKitLlmEngine : LlmEngine {
         else -> EngineAvailability.UNAVAILABLE
     }
 
+    /** Maps an ML Kit failure onto a platform-neutral reason the UI can explain. */
+    private fun reasonFor(error: GenAiException): InferenceUnavailableReason =
+        when (error.errorCode) {
+            GenAiException.ErrorCode.AICORE_INCOMPATIBLE ->
+                InferenceUnavailableReason.RUNTIME_MISSING
+            GenAiException.ErrorCode.NOT_AVAILABLE ->
+                InferenceUnavailableReason.RUNTIME_MISSING
+            GenAiException.ErrorCode.NOT_SUPPORTED ->
+                InferenceUnavailableReason.DEVICE_UNSUPPORTED
+            GenAiException.ErrorCode.FEATURE_NOT_FOUND ->
+                InferenceUnavailableReason.DEVICE_UNSUPPORTED
+            GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE ->
+                InferenceUnavailableReason.OS_VERSION_UNSUPPORTED
+            GenAiException.ErrorCode.PER_APP_BATTERY_USE_QUOTA_EXCEEDED ->
+                InferenceUnavailableReason.QUOTA_EXCEEDED
+            GenAiException.ErrorCode.BACKGROUND_USE_BLOCKED ->
+                InferenceUnavailableReason.BACKGROUND_BLOCKED
+            GenAiException.ErrorCode.NOT_ENOUGH_DISK_SPACE ->
+                InferenceUnavailableReason.NOT_ENOUGH_DISK_SPACE
+            GenAiException.ErrorCode.BUSY ->
+                InferenceUnavailableReason.TEMPORARY_ERROR
+            else -> InferenceUnavailableReason.UNKNOWN
+        }
+
     private fun summaryFor(availability: EngineAvailability): String = when (availability) {
         EngineAvailability.AVAILABLE ->
             "Modelo Gemini Nano disponible en el dispositivo."
@@ -135,7 +164,6 @@ class MlKitLlmEngine : LlmEngine {
         EngineAvailability.DOWNLOADING ->
             "El modelo Gemini Nano se está descargando."
         EngineAvailability.UNAVAILABLE ->
-            "Este dispositivo no admite Gemini Nano (requiere Pixel 9/10, Galaxy S24/S25 " +
-                "o similar con AICore)."
+            InferenceUnavailableExplainer.explain(InferenceUnavailableReason.DEVICE_UNSUPPORTED)
     }
 }
