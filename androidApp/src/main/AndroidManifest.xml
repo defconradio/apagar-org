@@ -14,6 +14,22 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Aguacate"
         tools:targetApi="s">
+
+        <!--
+            LiteRT-LM's GPU backend needs the vendor's OpenCL runtime. They are declared as
+            optional so the app still installs on devices that do not ship them, and so the CPU
+            backend remains usable as a fallback.
+        -->
+        <uses-native-library
+            android:name="libvndksupport.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libOpenCL-pixel.so"
+            android:required="false" />
+
         <activity
             android:name="org.apagar.androidApp.MainActivity"
             android:exported="true"

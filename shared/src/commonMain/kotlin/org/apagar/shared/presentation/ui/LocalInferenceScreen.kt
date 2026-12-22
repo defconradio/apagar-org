@@ -363,6 +363,6 @@ private fun statusVisuals(availability: EngineAvailability): Pair<Color, String>
 /** Names the runtime that will answer, so the user knows which model is actually running. */
 private fun backendTitle(backend: InferenceBackend): String = when (backend) {
     InferenceBackend.GEMINI_NANO -> "Gemini Nano"
-    InferenceBackend.GEMMA_LITERT -> "Gemma 3 1B"
+    InferenceBackend.GEMMA_LITERT -> "Gemma 4 E2B"
     InferenceBackend.NONE -> "IA en el dispositivo"
 }

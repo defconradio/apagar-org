@@ -5,7 +5,6 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.Message
 import io.github.aakira.napier.Napier
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -28,9 +27,12 @@ import org.apagar.shared.domain.service.LlmEngine
  * service, which only exists on Google's supported hardware matrix, while Gemma is an open-weights
  * model the app can run itself on any device with enough memory.
  *
- * The model is **never** bundled in the APK. A 4-bit Gemma 3 1B is around 530 MB, so it is
- * downloaded on demand into the app's private storage and reused afterwards. [LlmEngine.downloadModel]
- * performs that download; [support] reports [EngineAvailability.DOWNLOADABLE] until it completes.
+ * The model is **never** bundled in the APK. Gemma 4 E2B is around 2.4 GB, so it is downloaded on
+ * demand into the app's private storage and reused afterwards. [LlmEngine.downloadModel] performs
+ * that download; [support] reports [EngineAvailability.DOWNLOADABLE] until it completes.
+ *
+ * Inference prefers the GPU backend and falls back to the CPU when the GPU cannot run the model —
+ * some devices advertise a GPU that the runtime cannot use for this model.
  */
 class LiteRtLlmEngine(
     private val context: Context,
@@ -112,8 +114,9 @@ class LiteRtLlmEngine(
     }.flowOn(Dispatchers.Default)
 
     override suspend fun warmUp() {
-        // Loading the model takes seconds, so doing it while the user is still typing moves that
-        // cost off the critical path. Failure is non-fatal: the model simply loads on first use.
+        // Loading a 2.4 GB model takes many seconds, so doing it while the user is still typing
+        // moves that cost off the critical path. Failure is non-fatal: the model simply loads on
+        // first use.
         withContext(Dispatchers.IO) {
             runCatching { ensureConversation() }
                 .onFailure { Napier.w("El precalentamiento de Gemma falló", it) }
@@ -139,10 +142,25 @@ class LiteRtLlmEngine(
         }
     }
 
-    private fun createConversation(): Conversation? = try {
+    /**
+     * Creates the engine, preferring the GPU and falling back to the CPU.
+     *
+     * The GPU backend needs vendor native libraries that some devices do not provide, so a failure
+     * there is expected rather than exceptional; the CPU backend works everywhere, just slower.
+     */
+    private fun createConversation(): Conversation? {
+        createEngine(Backend.GPU())?.let { gpu ->
+            Napier.i("Gemma se ejecuta con el backend GPU")
+            return gpu
+        }
+        Napier.w("El backend GPU no está disponible; se usará la CPU")
+        return createEngine(Backend.CPU())
+    }
+
+    private fun createEngine(backend: Backend): Conversation? = try {
         val config = EngineConfig(
             modelPath = modelFile.absolutePath,
-            backend = Backend.CPU(),
+            backend = backend,
             cacheDir = context.cacheDir.absolutePath,
         )
         val created = Engine(config)
@@ -159,14 +177,14 @@ class LiteRtLlmEngine(
 
     private companion object {
         /** Name of the model file inside the app's private storage. */
-        const val DEFAULT_MODEL_FILE_NAME = "gemma3-1b-it-int4.litertlm"
+        const val DEFAULT_MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
 
-        const val READY_SUMMARY = "Gemma 3 1B está listo y se ejecuta en este dispositivo."
+        const val READY_SUMMARY = "Gemma 4 E2B está listo y se ejecuta en este dispositivo."
         const val DOWNLOADABLE_SUMMARY =
-            "Este dispositivo no tiene Gemini Nano, pero puede ejecutar Gemma 3 1B. " +
-                "La descarga del modelo es de unos 530 MB."
+            "Este dispositivo no tiene Gemini Nano, pero puede ejecutar Gemma 4 E2B. " +
+                "La descarga del modelo es de unos 2.4 GB."
         const val LOW_MEMORY_SUMMARY =
-            "Este dispositivo no tiene memoria suficiente para ejecutar Gemma 3 1B."
+            "Este dispositivo no tiene memoria suficiente para ejecutar Gemma 4 E2B."
         const val NO_MODEL_SOURCE_SUMMARY =
             "No hay una fuente de descarga configurada para el modelo Gemma."
     }

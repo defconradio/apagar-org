@@ -6,9 +6,10 @@ import android.content.Context
 /**
  * What the device can realistically run.
  *
- * A 4-bit Gemma 3 1B still needs roughly 1.5-2 GB of working memory once the runtime, the KV cache
- * and the model are all resident. Offering the download on a device that cannot hold it produces an
- * out-of-memory crash after a 530 MB download, so the gate is checked before the user is asked to
+ * Gemma 4 E2B is a 2.4 GB model file. Once the weights are resident, plus the KV cache and the
+ * runtime's own working set, a device needs comfortably more RAM than the file size or the process
+ * is killed mid-generation. Offering the download on a device that cannot hold it produces an
+ * out-of-memory crash after a 2.4 GB download, so the gate is checked before the user is asked to
  * spend bandwidth and storage.
  */
 data class DeviceCapabilities(
@@ -23,8 +24,11 @@ data class DeviceCapabilities(
         get() = totalMemoryBytes >= MIN_TOTAL_MEMORY_BYTES
 
     companion object {
-        /** 6 GB: comfortably above the ~2 GB a 1B model needs, below a mid-range 4 GB phone. */
-        const val MIN_TOTAL_MEMORY_BYTES = 6L * 1024 * 1024 * 1024
+        /**
+         * 12 GB: the 2.4 GB model plus its KV cache and runtime overhead needs roughly this much
+         * total RAM. Below the threshold the process is killed during generation.
+         */
+        const val MIN_TOTAL_MEMORY_BYTES = 12L * 1024 * 1024 * 1024
 
         /** Reads the device's total RAM from the platform. */
         fun from(context: Context): DeviceCapabilities {

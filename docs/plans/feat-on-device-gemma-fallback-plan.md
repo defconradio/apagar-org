@@ -18,27 +18,34 @@ These were verified against the actual artifacts, not assumed:
 
 - **LiteRT-LM, not MediaPipe.** Google's MediaPipe `tasks-genai` LLM Inference API has been
   superseded by LiteRT-LM (the MediaPipe docs URL now redirects to `developers.google.com/edge/litert-lm`).
-  LiteRT-LM is the current, maintained path.
-- **Artifact:** `com.google.ai.edge.litertlm:litertlm-android:0.21.0` on Google Maven. The AAR is
-  9.4 MB and ships native libraries for **two** ABIs only (`arm64-v8a`, `x86_64`), ~21 MB total —
-  far lighter than MediaPipe's four-ABI, ~106 MB payload. `minSdk 24`, which the project already
-  exceeds (it is 26).
-- **API surface:** `Engine(EngineConfig(modelPath, backend))` → `initialize()` →
-  `createConversation()` → `conversation.sendMessageStream(prompt)` returns a
+  LiteRT-LM is the current, maintained path, and it is far lighter: the AAR ships native libraries
+  for **two** ABIs only (`arm64-v8a`, `x86_64`), ~21 MB total, versus MediaPipe's four ABIs and
+  ~106 MB.
+- **Artifact:** `com.google.ai.edge.litertlm:litertlm-android`. **Pinned to 0.19.1** because
+  versions 0.20.0 and later are compiled against JDK 25 and ship class file major version 69, which
+  AGP 8.10.1's D8 cannot dex (`Unsupported class file major version 69`). 0.19.1 is Google's newest
+  release built for Java 21 (class file 65), which matches this project's `jvmToolchain(21)`.
+  Upgrading to Java 25 would also require AGP 9, which is out of scope here — see
+  `docs/plans/agp9-migration-plan.md`.
+- **API surface (0.19.1):** `Engine(EngineConfig(modelPath, backend))` → `initialize()` →
+  `createConversation()` → `conversation.sendMessageAsync(prompt)` returns a
   `kotlinx.coroutines.flow.Flow<Message>`. That Flow API is a natural fit for the existing
   `LlmEngine.generateStream` port.
-- **Token counts:** `Message.getExecutorStats()` exposes `metrics: Map<String, Double>` and
-  `latenciesInMicroseconds: Map<String, Long>`, so authoritative token counts *may* be available
-  without estimation. This needs confirming at runtime; until then the character heuristic applies
-  and the figure is marked `≈`.
-- **Model:** `litert-community/Gemma3-1B-IT` on Hugging Face. The 4-bit variants are
-  **529 MB** (`.task`, `q4_ekv2048`) and **557 MB** (`.litertlm`, `q4_ekv4096`).
-- **Model gating:** the Hugging Face repo is `gated: auto`, so downloads require an accepted Gemma
-  licence and an authenticated request. Unauthenticated requests return **401**. The app therefore
-  needs a download URL that the operator configures; it cannot hardcode a public one.
+- **Token counts:** 0.19.1 does **not** expose `ExecutorStats` (added in a later release), so the
+  character heuristic applies to Gemma and the figure is shown with the `≈` marker. Gemini Nano on
+  Android still reports exact counts through ML Kit's `UsageMetadata`.
+- **Gemma 4 is supported by 0.19.1.** The native library contains `Gemma4DataProcessorConfig` and
+  `litert.lm.proto.Gemma4`, so the runtime can load a Gemma 4 checkpoint.
+- **Model:** Gemma 4 E2B, from `litert-community/gemma-4-E2B-it-litert-lm` — Google's own AI Edge
+  organisation on Hugging Face, which publishes the LiteRT-LM conversions of Google's weights.
+  The generic build is **2.37 GB**.
+- **The Gemma 4 LiteRT-LM builds are ungated** (`gated: false`), so the download needs no licence
+  click-through and no token. Verified by fetching the first bytes anonymously: HTTP 206 with the
+  `LITERTLM` magic header. The `google/gemma-3-*` checkpoints *are* gated (`gated: manual` /
+  `gated: auto`), which is why they are not used here.
 - **No hosting infrastructure exists** in this repo. `serverApp/` is a stub and there is no
-  Supabase Storage bucket or object store wired up. Downloading from Hugging Face directly requires
-  a token, which must not be committed.
+  Supabase Storage bucket or object store wired up. The download URL is therefore supplied through
+  configuration (`GEMMA_MODEL_URL`) rather than hardcoded.
 
 ## Architecture
 
@@ -62,14 +69,21 @@ enum class InferenceBackend { GEMINI_NANO, GEMMA_LITERT, NONE }
 ### Platform pieces (`androidMain`)
 
 - `LiteRtLlmEngine : LlmEngine` — wraps LiteRT-LM. Owns the `Engine` and `Conversation` lifecycle.
-  `generateStream` maps the `Flow<Message>` onto cumulative text snapshots.
+  `generateStream` maps the `Flow<Message>` onto cumulative text snapshots. Inference prefers the
+  GPU backend and falls back to the CPU when the GPU cannot run the model, because some devices
+  advertise a GPU the runtime cannot use for this model.
 - `ModelDownloader` — downloads the `.litertlm` file to `context.filesDir`, with resume support
-  (HTTP `Range`), a progress callback, and a partial-file cleanup on failure.
+  (HTTP `Range`), a progress callback, and a partial-file cleanup on failure. The bytes land in a
+  `.part` file that is renamed only once the transfer completes, so a half-written file can never be
+  mistaken for a usable model.
 - `DeviceCapabilityChecker` — reads `ActivityManager.MemoryInfo` and refuses to offer the Gemma
-  path below a RAM threshold (the research note calls out OOM on mid-range phones).
+  path below a RAM threshold. Gemma 4 E2B is a 2.4 GB model, so the gate is 12 GB of total RAM;
+  below that the process is killed mid-generation.
 - `AndroidModelHost` / context plumbing — `shared` has no `koin-android` on its classpath, so the
   `Context` is handed over with the same pattern `AndroidAuthBrowserBridge.initialize(context)`
-  already uses, rather than by adding a DI framework dependency.
+  already uses, rather than by adding a DI framework dependency. The engine is registered with
+  `getOrNull()` so JVM unit tests, which have no Android host, resolve a stub instead of failing
+  the whole DI graph.
 
 ### UI
 
@@ -80,16 +94,18 @@ enum class InferenceBackend { GEMINI_NANO, GEMMA_LITERT, NONE }
 
 ## Risks
 
-- **APK size.** Adding `litertlm-android` adds ~9–21 MB to the APK. `abiFilters` may be needed to
-  drop `x86_64` if the project does not ship emulators.
-- **Download size.** 529–557 MB is a large user-facing download. It must be opt-in, resumable and
-  cancellable.
-- **Licensing.** The Gemma weights are gated. The download URL and any access token have to come
-  from configuration, never from the repository.
-- **Speed.** Gemma 3 1B on CPU is markedly slower than Nano on an NPU. The metrics UI already
+- **APK size.** Adding `litertlm-android` adds ~22–26 MB of native code to the APK (the debug APK
+  grows from ~22 MB to ~70 MB). `abiFilters` may be needed to drop `x86_64` if the project does not
+  ship emulators.
+- **Download size.** Gemma 4 E2B is **2.4 GB** — a large user-facing download. It must be opt-in,
+  resumable and cancellable, and the UI has to state the size before the user commits.
+- **Licensing.** The Gemma 4 LiteRT-LM build is ungated, but the upstream `google/gemma-*`
+  checkpoints are gated. Pointing the app at a gated URL would need an authenticated request, and a
+  token must never be committed.
+- **Speed.** Gemma 4 E2B on CPU is markedly slower than Nano on an NPU. The metrics UI already
   exists, so this is measurable rather than hidden.
-- **OOM.** A 1B model at 4-bit still needs roughly 1.5–2 GB of working memory. The RAM gate is a
-  hard requirement, not a nicety.
+- **OOM.** A 2.4 GB model needs roughly 2–3 GB of resident memory plus the KV cache. The 12 GB RAM
+  gate is a hard requirement, not a nicety.
 
 ## Build impact
 
