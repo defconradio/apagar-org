@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches HeroBlue / PaperBackground in the shared Compose theme. -->
+    <color name="ic_launcher_background">#38A2D1</color>
+    <!-- Matches HeroInk, used for the launcher artwork and splash icon. -->
+    <color name="ic_launcher_ink">#121417</color>
+</resources>

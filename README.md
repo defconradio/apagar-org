@@ -105,6 +105,12 @@ shared/src/commonMain/composeResources/
 3.  **Napier:** Initialized via `initLogger()` on Android, iOS, and Wasm for cross-platform logging.
 4.  **Compose Resources:** Type-safe access to resources via `org.apagar.shared.resources.Res`.
 
+### Brand Assets
+*   **Palette:** the app canvas is `#38A2D1` (`HeroBlue` / `PaperBackground` in the shared Compose theme), the light artwork is `#F2ECCE` (`HeroCream`) and the dark artwork is `#121417` (`HeroInk`).
+*   **Source of truth:** the master artwork lives in [`raw_assets/`](../raw_assets) — `apagar_icon_HEX38A2D1.png` (blue field, cream lightbulb), `apagar_logo_HEXF2ECCE.png` (cream logo) and `apagar_logo_HEX121417.png` (ink logo). The web/Wasm header uses the cream logo (`Res.drawable.apagar_logo`).
+*   **Android launcher:** `androidApp/src/main/res/mipmap-*/ic_launcher.png` (legacy), `drawable/ic_launcher_foreground.png` (adaptive foreground, artwork inside the 66dp safe zone) and `drawable*/in_launcher_padded.png` (splash). The adaptive background and the splash background both reference `@color/ic_launcher_background` (`#38A2D1`).
+*   **Regenerating:** resize from the `raw_assets` master rather than editing the PNGs in place, so the launcher, the splash and the web header stay in sync.
+
 ## How to Build
 
 ### 1. Build Shared Module
