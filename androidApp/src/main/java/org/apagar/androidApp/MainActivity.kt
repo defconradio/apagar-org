@@ -7,20 +7,53 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import org.apagar.shared.App
 import org.apagar.shared.domain.service.AndroidAuthBrowserBridge
+import org.apagar.shared.presentation.ui.theme.HeroInk
+
+/** Opacity of the ink used to tint the system-bar strips. */
+private const val SYSTEM_BAR_ALPHA = 0.92f
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // White system icons: the strips drawn below fill the system-bar areas with the ink color,
+        // the same color as the in-app footer.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
         AndroidAuthBrowserBridge.handleCallbackUri(intent?.dataString)
 
         setContent {
-            App()
+            Box(modifier = Modifier.fillMaxSize()) {
+                App()
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                        .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
+                )
+            }
         }
     }
 
