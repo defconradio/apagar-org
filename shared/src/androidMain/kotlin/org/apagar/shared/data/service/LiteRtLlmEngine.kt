@@ -6,93 +6,136 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import io.github.aakira.napier.Napier
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
- * Android on-device engine backed by LiteRT-LM running Gemma in-process.
+ * Android on-device engine backed by LiteRT-LM running an open-weights model in-process.
  *
  * This is the fallback for devices that cannot run Gemini Nano: Nano needs the AICore system
- * service, which only exists on Google's supported hardware matrix, while Gemma is an open-weights
- * model the app can run itself on any device with enough memory.
+ * service, which only exists on Google's supported hardware matrix, while an open-weights model is
+ * something the app can run itself on any device with enough memory.
  *
- * The model is **never** bundled in the APK. Gemma 4 E2B is around 2.4 GB, so it is downloaded on
- * demand into the app's private storage and reused afterwards. [LlmEngine.downloadModel] performs
- * that download; [support] reports [EngineAvailability.DOWNLOADABLE] until it completes.
+ * The model is **never** bundled in the APK. Depending on the option it is a few hundred megabytes
+ * to a few gigabytes, so it is downloaded on demand into the app's private storage and reused
+ * afterwards. [LlmEngine.downloadModel] performs that download and [LlmEngine.deleteModel] removes
+ * it again, so a user who no longer wants on-device inference can reclaim the space.
  *
- * Inference prefers the GPU backend and falls back to the CPU when the GPU cannot run the model —
- * some devices advertise a GPU that the runtime cannot use for this model.
+ * Which model is used depends on the device: the catalogue is ordered best-first and the first
+ * option whose RAM requirement the device meets is chosen. Inference prefers the GPU backend and
+ * falls back to the CPU when the GPU cannot run the model — some devices advertise a GPU that the
+ * runtime cannot use.
  */
 class LiteRtLlmEngine(
     private val context: Context,
-    private val modelUrl: String,
-    private val modelFileName: String = DEFAULT_MODEL_FILE_NAME,
+    private val config: GemmaModelConfig = GemmaModelConfig(),
     private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
 ) : LlmEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
 
-    private val modelFile: File get() = File(context.filesDir, modelFileName)
-
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
-    override suspend fun support(): DeviceSupport = when {
-        !deviceCapabilities.canRunLargeModel -> unavailable(LOW_MEMORY_SUMMARY)
-        // No download source is configured, so the model can never be fetched. Reporting
-        // DOWNLOADABLE here would offer the user a button that cannot work.
-        modelUrl.isBlank() -> unavailable(NO_MODEL_SOURCE_SUMMARY)
-        modelFile.isFile && modelFile.length() > 0L -> DeviceSupport(
-            availability = EngineAvailability.AVAILABLE,
-            summary = READY_SUMMARY,
-            backend = backend,
-        )
-        else -> DeviceSupport(
-            availability = EngineAvailability.DOWNLOADABLE,
-            summary = DOWNLOADABLE_SUMMARY,
-            canDownload = true,
-            backend = backend,
-        )
+    /**
+     * The option this device can run, resolved once. A pinned [GemmaModelConfig.modelId] wins; an
+     * explicit [GemmaModelConfig.modelUrl] overrides the download source but not the RAM gate.
+     */
+    private val selected: LocalModelOption? by lazy {
+        val pinned = config.modelId.takeIf { it.isNotBlank() }?.let { LocalModelCatalogue.byId(it) }
+        pinned ?: LocalModelCatalogue.all.firstOrNull {
+            deviceCapabilities.totalMemoryBytes >= it.minTotalMemoryBytes
+        }
     }
 
-    private fun unavailable(summary: String): DeviceSupport = DeviceSupport(
-        availability = EngineAvailability.UNAVAILABLE,
-        summary = summary,
-        reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
-        backend = backend,
-    )
+    /** The storage for the selected model, or null when no option fits the device. */
+    private val store: LocalModelStore? by lazy {
+        selected?.let { option ->
+            LocalModelStore(
+                context = context,
+                option = option,
+                downloadUrl = config.modelUrl.takeIf { it.isNotBlank() } ?: option.downloadUrl,
+            )
+        }
+    }
+
+    override suspend fun support(): DeviceSupport {
+        val option = selected
+        val storage = store
+        return when {
+            option == null || storage == null -> DeviceSupport(
+                availability = EngineAvailability.UNAVAILABLE,
+                summary = "Este dispositivo no tiene memoria suficiente para ejecutar un modelo local.",
+                reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
+                backend = backend,
+            )
+            // No download source is configured, so the model can never be fetched. Reporting
+            // DOWNLOADABLE here would offer the user a button that cannot work.
+            storage.url().isBlank() -> DeviceSupport(
+                availability = EngineAvailability.UNAVAILABLE,
+                summary = "No hay una fuente de descarga configurada para el modelo local.",
+                reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
+                backend = backend,
+            )
+            storage.isDownloaded() -> DeviceSupport(
+                availability = EngineAvailability.AVAILABLE,
+                summary = "${option.displayName} está listo y se ejecuta en este dispositivo.",
+                backend = backend,
+            )
+            else -> DeviceSupport(
+                availability = EngineAvailability.DOWNLOADABLE,
+                summary = "Este dispositivo no tiene Gemini Nano, pero puede ejecutar " +
+                    "${option.displayName}. La descarga del modelo es de unos " +
+                    "${option.sizeMegabytes} MB.",
+                canDownload = true,
+                backend = backend,
+            )
+        }
+    }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
-        if (support().availability != EngineAvailability.DOWNLOADABLE) {
-            return DownloadOutcome.NotAvailable
-        }
-        return withContext(Dispatchers.IO) {
-            ModelDownloader.download(modelUrl, modelFile, onProgress)
+        val storage = store
+        return if (storage == null || support().availability != EngineAvailability.DOWNLOADABLE) {
+            DownloadOutcome.NotAvailable
+        } else {
+            withContext(Dispatchers.IO) {
+                ModelDownloader.download(storage.url(), storage.file, onProgress)
+            }
         }
     }
 
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
-        val active = ensureConversation() ?: return@flow
-        val last = StringBuilder()
-        active.sendMessageAsync(prompt).collect { message ->
-            val text = message.textOrEmpty()
-            if (text.isEmpty()) return@collect
-            last.append(text)
-            emit(last.toString())
+    override suspend fun deleteModel(): DownloadOutcome {
+        val storage = store ?: return DownloadOutcome.NotAvailable
+        return withContext(Dispatchers.IO) {
+            // Release the runtime first: a mapped model file cannot be deleted on some platforms.
+            close()
+            if (storage.delete()) {
+                DownloadOutcome.Completed
+            } else {
+                DownloadOutcome.Failed("No se pudo eliminar el modelo descargado")
+            }
         }
-        if (last.isEmpty()) emit("")
-    }.flowOn(Dispatchers.Default)
+    }
+
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
+        generateStreamWithUsage(prompt, tokenBudget)
+            .filterIsInstance<GenerationChunk.Text>()
+            .map { it.text }
 
     override fun generateStreamWithUsage(
         prompt: String,
@@ -114,12 +157,12 @@ class LiteRtLlmEngine(
     }.flowOn(Dispatchers.Default)
 
     override suspend fun warmUp() {
-        // Loading a 2.4 GB model takes many seconds, so doing it while the user is still typing
-        // moves that cost off the critical path. Failure is non-fatal: the model simply loads on
-        // first use.
+        // Loading a multi-gigabyte model takes many seconds, so doing it while the user is still
+        // typing moves that cost off the critical path. Failure is non-fatal: the model simply loads
+        // on first use.
         withContext(Dispatchers.IO) {
             runCatching { ensureConversation() }
-                .onFailure { Napier.w("El precalentamiento de Gemma falló", it) }
+                .onFailure { Napier.w("El precalentamiento del modelo local falló", it) }
         }
     }
 
@@ -149,17 +192,20 @@ class LiteRtLlmEngine(
      * there is expected rather than exceptional; the CPU backend works everywhere, just slower.
      */
     private fun createConversation(): Conversation? {
-        createEngine(Backend.GPU())?.let { gpu ->
-            Napier.i("Gemma se ejecuta con el backend GPU")
-            return gpu
+        val storage = store ?: return null
+        val gpu = createEngine(Backend.GPU(), storage.file.absolutePath)
+        return if (gpu != null) {
+            Napier.i("El modelo local se ejecuta con el backend GPU")
+            gpu
+        } else {
+            Napier.w("El backend GPU no está disponible; se usará la CPU")
+            createEngine(Backend.CPU(), storage.file.absolutePath)
         }
-        Napier.w("El backend GPU no está disponible; se usará la CPU")
-        return createEngine(Backend.CPU())
     }
 
-    private fun createEngine(backend: Backend): Conversation? = try {
+    private fun createEngine(backend: Backend, modelPath: String): Conversation? = try {
         val config = EngineConfig(
-            modelPath = modelFile.absolutePath,
+            modelPath = modelPath,
             backend = backend,
             cacheDir = context.cacheDir.absolutePath,
         )
@@ -171,21 +217,7 @@ class LiteRtLlmEngine(
         // LiteRT-LM signals a missing, corrupt or half-downloaded model by throwing when the engine
         // is created or initialized. Catching it keeps the app alive: the caller sees an empty
         // stream and reports the failure instead of the app crashing.
-        Napier.w("No se pudo inicializar Gemma", e)
+        Napier.w("No se pudo inicializar el modelo local", e)
         null
-    }
-
-    private companion object {
-        /** Name of the model file inside the app's private storage. */
-        const val DEFAULT_MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
-
-        const val READY_SUMMARY = "Gemma 4 E2B está listo y se ejecuta en este dispositivo."
-        const val DOWNLOADABLE_SUMMARY =
-            "Este dispositivo no tiene Gemini Nano, pero puede ejecutar Gemma 4 E2B. " +
-                "La descarga del modelo es de unos 2.4 GB."
-        const val LOW_MEMORY_SUMMARY =
-            "Este dispositivo no tiene memoria suficiente para ejecutar Gemma 4 E2B."
-        const val NO_MODEL_SOURCE_SUMMARY =
-            "No hay una fuente de descarga configurada para el modelo Gemma."
     }
 }

@@ -68,6 +68,7 @@ data class LocalInferenceActions(
     val onStop: () -> Unit,
     val onClear: () -> Unit,
     val onDownloadModel: () -> Unit,
+    val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
 )
 
@@ -115,6 +116,7 @@ fun LocalInferenceScreen(
                     uiState = uiState,
                     showStatusBanner = showStatusBanner,
                     onDownloadModel = actions.onDownloadModel,
+                    onDeleteModel = actions.onDeleteModel,
                 )
                 ChatMessageFeed(
                     messages = uiState.messages,
@@ -147,6 +149,7 @@ private fun ModelStatusSection(
     uiState: LocalInferenceUiState,
     showStatusBanner: Boolean,
     onDownloadModel: () -> Unit,
+    onDeleteModel: () -> Unit,
 ) {
     if (showStatusBanner) {
         ModelStatusBanner(
@@ -154,6 +157,7 @@ private fun ModelStatusSection(
             isDownloading = uiState.isDownloading,
             downloadProgress = uiState.downloadProgress,
             onDownloadModel = onDownloadModel,
+            onDeleteModel = onDeleteModel,
         )
         HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
     }
@@ -187,14 +191,6 @@ private fun LiveMetricsStrip(
                 fontFamily = FontFamily.Monospace,
                 color = HeroInk,
             )
-            metrics.timeToFirstTokenMs?.let { ttft ->
-                Text(
-                    text = "· ${ttft} ms hasta el primer token",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = InkMuted,
-                )
-            }
         }
     }
 }
@@ -281,6 +277,7 @@ private fun ModelStatusBanner(
     isDownloading: Boolean,
     downloadProgress: Float?,
     onDownloadModel: () -> Unit,
+    onDeleteModel: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -311,6 +308,20 @@ private fun ModelStatusBanner(
                 ) {
                     Text(
                         text = "Descargar modelo local",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else if (support.availability == EngineAvailability.AVAILABLE) {
+                // The model is already downloaded. It occupies a lot of storage, so the user needs a
+                // way to give that space back.
+                OutlinedButton(
+                    onClick = onDeleteModel,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
+                ) {
+                    Text(
+                        text = "Eliminar modelo local",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -363,6 +374,6 @@ private fun statusVisuals(availability: EngineAvailability): Pair<Color, String>
 /** Names the runtime that will answer, so the user knows which model is actually running. */
 private fun backendTitle(backend: InferenceBackend): String = when (backend) {
     InferenceBackend.GEMINI_NANO -> "Gemini Nano"
-    InferenceBackend.GEMMA_LITERT -> "Gemma 4 E2B"
+    InferenceBackend.GEMMA_LITERT -> "IA en el dispositivo"
     InferenceBackend.NONE -> "IA en el dispositivo"
 }

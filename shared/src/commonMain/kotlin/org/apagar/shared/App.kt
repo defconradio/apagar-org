@@ -380,6 +380,7 @@ private fun AppContent(
                                             onStop = localInferenceViewModel::stop,
                                             onClear = localInferenceViewModel::clearConversation,
                                             onDownloadModel = localInferenceViewModel::downloadModel,
+                                            onDeleteModel = localInferenceViewModel::deleteModel,
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
                                         ),
                                     )

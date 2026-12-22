@@ -65,11 +65,13 @@ val appModule = module {
         )
     }
 
-    // Gemma fallback model source. Empty by default: the weights are licence-gated, so a working
-    // URL is deployment-specific and must come from configuration.
+    // Local fallback model selection. Blank means "pick the best option this device can run";
+    // GEMMA_MODEL_ID pins a specific catalogue entry and GEMMA_MODEL_URL overrides the download
+    // source outright, for deployments that mirror the file themselves.
     single<GemmaModelConfig> {
         GemmaModelConfig(
-            modelUrl = getProperty("GEMMA_MODEL_URL", DEFAULT_GEMMA_MODEL_URL),
+            modelId = getProperty("GEMMA_MODEL_ID", ""),
+            modelUrl = getProperty("GEMMA_MODEL_URL", ""),
         )
     }
 
@@ -119,14 +121,3 @@ val appModule = module {
     viewModelOf(::InvoiceReceiptViewModel)
     viewModelOf(::LocalInferenceViewModel)
 }
-
-/**
- * Default source for the Gemma fallback model.
- *
- * The weights are Google's; this is the LiteRT-LM conversion published by Google's own AI Edge
- * organisation. The build is ungated, so the download needs no token and no licence click-through.
- * It is ~2.4 GB and is fetched on demand, never bundled.
- */
-private const val DEFAULT_GEMMA_MODEL_URL =
-    "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/" +
-        "gemma-4-E2B-it.litertlm"

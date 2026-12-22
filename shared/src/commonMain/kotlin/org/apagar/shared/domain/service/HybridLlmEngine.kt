@@ -53,6 +53,12 @@ class HybridLlmEngine(
         return engine.downloadModel(onProgress)
     }
 
+    override suspend fun deleteModel(): DownloadOutcome {
+        // The model lives in whichever engine was selected, so the deletion goes there.
+        val engine = resolve() ?: return DownloadOutcome.NotAvailable
+        return engine.deleteModel()
+    }
+
     override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
         generateStreamWithUsage(prompt, tokenBudget)
             .filterIsInstance<GenerationChunk.Text>()
@@ -110,6 +116,6 @@ class HybridLlmEngine(
     private companion object {
         /** Shown when neither the primary nor the fallback can run on this device. */
         const val NO_ENGINE_SUMMARY =
-            "Este dispositivo no puede ejecutar IA local: ni Gemini Nano ni Gemma están disponibles."
+            "Este dispositivo no puede ejecutar IA local: ningún motor local está disponible aquí."
     }
 }

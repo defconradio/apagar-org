@@ -50,6 +50,15 @@ interface LlmEngine {
     suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome
 
     /**
+     * Removes the downloaded model from storage, reclaiming the space it occupies.
+     *
+     * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
+     * on-device inference needs a way to give that space back. Default is a no-op for engines that
+     * download nothing.
+     */
+    suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
+
+    /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as
      * they arrive: every emission is the full response produced so far, so a renderer can replace its
      * output without tracking deltas.

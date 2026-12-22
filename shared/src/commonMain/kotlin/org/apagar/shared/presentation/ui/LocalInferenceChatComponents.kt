@@ -139,7 +139,7 @@ private fun EmptyChatState(
         }
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "Chat local con Gemini Nano",
+            text = "Chat local en el dispositivo",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
             color = HeroInk,

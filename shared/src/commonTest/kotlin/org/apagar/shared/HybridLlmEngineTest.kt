@@ -167,6 +167,19 @@ class HybridLlmEngineTest {
     }
 
     @Test
+    fun forwardsTheDeletionToTheSelectedEngine() = runTest {
+        val primary = FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE)
+        val fallback = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMMA_LITERT)
+        val hybrid = HybridLlmEngine(primary, fallback)
+
+        val outcome = hybrid.deleteModel()
+
+        assertEquals(DownloadOutcome.Completed, outcome)
+        assertTrue(fallback.deleteCalled)
+        assertFalse(primary.deleteCalled)
+    }
+
+    @Test
     fun reportsNoDownloadWhenNeitherEngineIsUsable() = runTest {
         val primary = FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE)
         val fallback = FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE)
@@ -189,6 +202,8 @@ class HybridLlmEngineTest {
             private set
         var downloadCalled = false
             private set
+        var deleteCalled = false
+            private set
         var closed = false
             private set
 
@@ -204,6 +219,11 @@ class HybridLlmEngineTest {
 
         override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
             downloadCalled = true
+            return DownloadOutcome.Completed
+        }
+
+        override suspend fun deleteModel(): DownloadOutcome {
+            deleteCalled = true
             return DownloadOutcome.Completed
         }
 

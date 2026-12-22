@@ -32,6 +32,17 @@ class LocalInferenceViewModel(
     private var generationJob: Job? = null
     private var nextMessageId: Long = 1L
 
+    /** Drives the download and the removal of the on-device model file. */
+    private val modelFiles = LocalModelFiles(
+        scope = viewModelScope,
+        useCase = prepareLocalInference,
+        onStateChange = { busy, progress ->
+            _uiState.update { it.copy(isDownloading = busy, downloadProgress = progress) }
+        },
+        onNotice = { message -> _uiState.update { it.copy(notice = message) } },
+        onCompleted = { refreshSupport() },
+    )
+
     init {
         refreshSupport()
     }
@@ -51,10 +62,11 @@ class LocalInferenceViewModel(
         _uiState.update { it.copy(prompt = value) }
     }
 
-    fun run() {
-        sendPrompt(_uiState.value.prompt)
-    }
+    /** Sends the prompt currently in the composer. */
+    /** Sends the prompt currently in the composer. */
+    fun run() = sendPrompt(_uiState.value.prompt)
 
+    /** Sends [rawPrompt] as a new turn. */
     fun sendPrompt(rawPrompt: String) {
         val trimmed = rawPrompt.trim()
         if (trimmed.isEmpty() || _uiState.value.isRunning) return
@@ -93,7 +105,13 @@ class LocalInferenceViewModel(
                             liveMetrics = event.metrics,
                         )
                     }
-                    is LocalGenerationEvent.Done -> applyResult(event.result, assistantMsgId, trimmed)
+                    is LocalGenerationEvent.Done ->
+                        applyResult(
+                            state = _uiState,
+                            result = event.result,
+                            assistantMsgId = assistantMsgId,
+                            submittedPrompt = trimmed,
+                        )
                 }
             }
         }
@@ -131,20 +149,10 @@ class LocalInferenceViewModel(
 
     fun downloadModel() {
         if (_uiState.value.isDownloading) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloading = true, downloadProgress = 0f, notice = null) }
-            val outcome = prepareLocalInference.downloadModel { fraction ->
-                _uiState.update { it.copy(downloadProgress = fraction) }
-            }
-            _uiState.update { it.copy(isDownloading = false, downloadProgress = null) }
-            when (outcome) {
-                DownloadOutcome.Completed -> refreshSupport()
-                DownloadOutcome.NotAvailable -> _uiState.update {
-                    it.copy(notice = "La descarga del modelo local no está disponible aquí.")
-                }
-                is DownloadOutcome.Failed -> _uiState.update { it.copy(notice = outcome.message) }
-            }
-        }
+        modelFiles.download(
+            onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
+            unavailableMessage = DOWNLOAD_UNAVAILABLE,
+        )
     }
 
     override fun onCleared() {
@@ -152,47 +160,71 @@ class LocalInferenceViewModel(
         super.onCleared()
     }
 
-    private fun applyResult(
-        result: LlmGenerationResult,
-        assistantMsgId: Long,
-        submittedPrompt: String,
-    ) {
-        _uiState.update { state ->
-            when (result) {
-                is LlmGenerationResult.Success -> state.copy(
-                    isRunning = false,
-                    notice = null,
-                    liveMetrics = result.metrics,
-                    messages = replaceMessage(
-                        messages = state.messages,
-                        id = assistantMsgId,
-                        text = result.text,
-                        isStreaming = false,
-                        metrics = result.metrics,
-                    ),
-                )
+    /**
+     * Removes the downloaded model from storage, reclaiming the space it occupies.
+     *
+     * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
+     * on-device inference needs a way to give that space back.
+     */
+    fun deleteModel() {
+        if (_uiState.value.isDownloading) return
+        modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
+    }
 
-                LlmGenerationResult.ModelUnavailable -> failedTurnState(
-                    state = state,
-                    assistantMsgId = assistantMsgId,
-                    notice = state.support.summary,
-                )
+    private companion object {
+        /** Shown when the model cannot be downloaded on this device. */
+        const val DOWNLOAD_UNAVAILABLE = "La descarga del modelo local no está disponible aquí."
 
-                is LlmGenerationResult.PromptTooLong -> failedTurnState(
-                    state = state,
-                    assistantMsgId = assistantMsgId,
-                    notice = "El texto es demasiado largo para el modelo local " +
-                        "(${result.estimatedTokens} tokens estimados, máximo ${result.budget}). " +
-                        "Reduce tu problema y vuelve a intentar.",
-                    restorePrompt = submittedPrompt,
-                )
+        /** Shown when there is no model on the device to remove. */
+        const val NOTHING_TO_DELETE = "No hay ningún modelo local que eliminar."
+    }
 
-                is LlmGenerationResult.Failed -> failedTurnState(
-                    state = state,
-                    assistantMsgId = assistantMsgId,
-                    notice = result.message,
-                )
-            }
+}
+
+/**
+ * Folds the terminal result of a generation into the UI state.
+ */
+private fun applyResult(
+    state: MutableStateFlow<LocalInferenceUiState>,
+    result: LlmGenerationResult,
+    assistantMsgId: Long,
+    submittedPrompt: String,
+) {
+    state.update { current ->
+        when (result) {
+            is LlmGenerationResult.Success -> current.copy(
+                isRunning = false,
+                notice = null,
+                liveMetrics = result.metrics,
+                messages = replaceMessage(
+                    messages = current.messages,
+                    id = assistantMsgId,
+                    text = result.text,
+                    isStreaming = false,
+                    metrics = result.metrics,
+                ),
+            )
+
+            LlmGenerationResult.ModelUnavailable -> failedTurnState(
+                state = current,
+                assistantMsgId = assistantMsgId,
+                notice = current.support.summary,
+            )
+
+            is LlmGenerationResult.PromptTooLong -> failedTurnState(
+                state = current,
+                assistantMsgId = assistantMsgId,
+                notice = "El texto es demasiado largo para el modelo local " +
+                    "(${result.estimatedTokens} tokens estimados, máximo ${result.budget}). " +
+                    "Reduce tu problema y vuelve a intentar.",
+                restorePrompt = submittedPrompt,
+            )
+
+            is LlmGenerationResult.Failed -> failedTurnState(
+                state = current,
+                assistantMsgId = assistantMsgId,
+                notice = result.message,
+            )
         }
     }
 }

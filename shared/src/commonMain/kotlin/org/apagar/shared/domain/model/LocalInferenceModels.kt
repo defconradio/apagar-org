@@ -100,8 +100,8 @@ object InferenceUnavailableExplainer {
     fun explain(reason: InferenceUnavailableReason): String = when (reason) {
         InferenceUnavailableReason.RUNTIME_MISSING ->
             "Este dispositivo no tiene el servicio AICore, que es donde se ejecuta Gemini Nano. " +
-                "Actualiza Google Play Services y la Play Store, o prueba en un dispositivo " +
-                "compatible con Gemini Nano."
+                "Actualiza Google Play Services y la Play Store, o usa un modelo local que no " +
+                "necesite ese servicio."
 
         InferenceUnavailableReason.DEVICE_UNSUPPORTED ->
             "Este dispositivo no admite Gemini Nano. $SUPPORTED_DEVICES"
@@ -228,18 +228,16 @@ data class InferenceMetrics(
             return tokens.toFloat() / seconds.toFloat()
         }
 
-    /** A compact, user-facing summary such as `"18.4 tok/s · 124 tokens"`. */
+    /**
+     * A compact, user-facing summary of the throughput, such as `"18.4 tok/s"`.
+     *
+     * Only the rate is shown. The token count and the millisecond timings are noise for the user —
+     * what they want to know is how fast the model feels, and a figure they can compare at a glance.
+     */
     fun describe(): String {
-        val throughput = tokensPerSecond
-        val tokens = outputTokens?.takeIf { it > 0 }
+        val throughput = tokensPerSecond ?: return NO_THROUGHPUT
         val approximate = if (tokensAreEstimated) APPROXIMATION_MARK else ""
-        return when {
-            throughput != null && tokens != null ->
-                "$approximate${format(throughput)} tok/s · $approximate$tokens tokens"
-            throughput != null -> "$approximate${format(throughput)} tok/s"
-            tokens != null -> "$approximate$tokens tokens"
-            else -> "${durationMs} ms"
-        }
+        return "$approximate${format(throughput)} tok/s"
     }
 
     private fun format(value: Float): String {
@@ -254,6 +252,9 @@ data class InferenceMetrics(
     private companion object {
         /** Marks a figure that was estimated rather than reported by the platform. */
         const val APPROXIMATION_MARK = "≈"
+
+        /** Shown when there is no measurable throughput, for example a zero-length generation. */
+        const val NO_THROUGHPUT = "—"
 
         /** Nanoseconds in one second, used to convert the duration into seconds. */
         const val NANOS_PER_SECOND = 1_000_000_000.0

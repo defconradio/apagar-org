@@ -34,6 +34,14 @@ class PrepareLocalInferenceUseCase(private val engine: LlmEngine) {
         engine.downloadModel(onProgress)
 
     /**
+     * Removes the downloaded model, reclaiming the space it occupies.
+     *
+     * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
+     * on-device inference needs a way to give that space back.
+     */
+    suspend fun deleteModel(): DownloadOutcome = engine.deleteModel()
+
+    /**
      * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides
      * whether it has anything to do.
      */

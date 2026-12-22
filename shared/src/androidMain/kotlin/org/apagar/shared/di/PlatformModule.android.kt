@@ -31,7 +31,7 @@ actual val platformModule: Module = module {
         } else {
             LiteRtLlmEngine(
                 context = context,
-                modelUrl = get<GemmaModelConfig>().modelUrl,
+                config = get<GemmaModelConfig>(),
             )
         }
     }
