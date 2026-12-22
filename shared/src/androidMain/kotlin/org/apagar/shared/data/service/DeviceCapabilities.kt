@@ -25,10 +25,11 @@ data class DeviceCapabilities(
 
     companion object {
         /**
-         * 12 GB: the 2.4 GB model plus its KV cache and runtime overhead needs roughly this much
-         * total RAM. Below the threshold the process is killed during generation.
+         * 10 GB: the 2.4 GB model plus its KV cache and runtime overhead needs roughly 3.5 GB of
+         * working set, and the system keeps a large share of RAM reserved. Below this threshold the
+         * process is killed during generation.
          */
-        const val MIN_TOTAL_MEMORY_BYTES = 12L * 1024 * 1024 * 1024
+        const val MIN_TOTAL_MEMORY_BYTES = 10L * 1024 * 1024 * 1024
 
         /** Reads the device's total RAM from the platform. */
         fun from(context: Context): DeviceCapabilities {
