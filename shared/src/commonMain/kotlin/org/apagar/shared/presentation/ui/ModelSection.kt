@@ -75,6 +75,7 @@ internal fun ModelHeader(
             }
         }
         if (state.messages.isNotEmpty()) {
+            ChatTranscriptButton(state.messages)
             ChatIconButton(ChatGlyph.NEW_CHAT, "Nuevo chat", onClick = actions.onClear)
         }
     }

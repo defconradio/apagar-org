@@ -54,6 +54,9 @@ runtime files and weights, but never falls back to a cloud inference service.
 Assistant replies render common Markdown formatting such as headings, lists,
 emphasis and code. Your own messages stay plain text. The chat does not fetch
 remote images or run HTML from model output.
+The copy icon beside **Nuevo chat** opens a selectable snapshot of the entire
+conversation with model names and original Markdown. Select a passage to copy
+just that text, or choose **Copiar todo** to copy the full transcript.
 
 ### Local AI runtime map
 
