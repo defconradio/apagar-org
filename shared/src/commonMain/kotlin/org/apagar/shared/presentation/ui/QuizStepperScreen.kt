@@ -14,29 +14,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.ChildrenBracket
 import org.apagar.shared.domain.model.CountryDebtProfile
@@ -54,8 +61,11 @@ import org.apagar.shared.resources.es
 import org.apagar.shared.resources.us
 import org.apagar.shared.resources.ve
 import kotlin.math.roundToInt
-import androidx.compose.foundation.verticalScroll
 import org.jetbrains.compose.resources.painterResource
+
+private const val CHEVRON_TURN = 90f
+private const val MIN_BIRTH_YEAR = 1930
+private const val MAX_BIRTH_YEAR = 2025
 
 @Composable
 fun QuizStepperScreen(
@@ -78,7 +88,10 @@ fun QuizStepperScreen(
     BoxWithConstraints(modifier = modifier) {
         val isMobileQuiz = maxWidth < 600.dp
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(4.dp),
@@ -88,10 +101,11 @@ fun QuizStepperScreen(
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp, vertical = 24.dp),
+                    .verticalScroll(key(stepIndex) { rememberScrollState() })
+                    .padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp)
+                    .padding(top = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
@@ -114,12 +128,42 @@ fun QuizStepperScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            QuizNavigation(isLastStep, canProceed, onBack, onNext)
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun QuizNavigation(isLastStep: Boolean, canProceed: Boolean, onBack: () -> Unit, onNext: () -> Unit) {
+    Row(
+        modifier = Modifier.padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedIconButton(
+            onClick = onBack,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = "Atrás" },
+            border = BorderStroke(1.dp, HeroInk),
+        ) {
+            DropdownChevronIcon(Modifier.size(24.dp).rotate(CHEVRON_TURN))
+        }
+        if (isLastStep) {
+            Button(
+                onClick = onNext,
+                enabled = canProceed,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
             ) {
-                OutlinedButton(onClick = onBack, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk), border = BorderStroke(1.dp, HeroInk), modifier = Modifier.weight(1f).height(48.dp)) { Text("Atrás", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                Button(onClick = onNext, enabled = canProceed, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream, disabledContainerColor = HeroInk.copy(alpha = 0.38f), disabledContentColor = HeroCream.copy(alpha = 0.55f)), modifier = Modifier.weight(1f).height(48.dp)) { Text(if (isLastStep) "Emitir factura" else "Siguiente", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text("Emitir factura", fontWeight = FontWeight.Bold)
+            }
+        } else {
+            FilledIconButton(
+                onClick = onNext,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Siguiente" },
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = HeroInk),
+            ) {
+                DropdownChevronIcon(Modifier.size(24.dp).rotate(-CHEVRON_TURN), tint = HeroCream)
             }
         }
     }
@@ -194,7 +238,7 @@ private fun ColumnScope.BirthYearStep(
             Slider(
                 value = birthYear.toFloat(),
                 onValueChange = { onUpdateBirthYear(it.roundToInt()) },
-                valueRange = 1930f..2025f,
+                valueRange = MIN_BIRTH_YEAR.toFloat()..MAX_BIRTH_YEAR.toFloat(),
                 colors = SliderDefaults.colors(
                     thumbColor = HeroInk,
                     activeTrackColor = HeroInk,
@@ -204,24 +248,21 @@ private fun ColumnScope.BirthYearStep(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedButton(
+                OutlinedIconButton(
                     onClick = { onUpdateBirthYear(birthYear - 1) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                    border = BorderStroke(1.dp, HeroInk),
-                    modifier = Modifier.weight(1f)
+                    enabled = birthYear > MIN_BIRTH_YEAR,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = "Restar un año" },
                 ) {
-                    Text("-1 año")
+                    Text("−", style = MaterialTheme.typography.titleLarge)
                 }
-                OutlinedButton(
+                OutlinedIconButton(
                     onClick = { onUpdateBirthYear(birthYear + 1) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                    border = BorderStroke(1.dp, HeroInk),
-                    modifier = Modifier.weight(1f)
+                    enabled = birthYear < MAX_BIRTH_YEAR,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = "Sumar un año" },
                 ) {
-                    Text("+1 año")
+                    Text("+", style = MaterialTheme.typography.titleLarge)
                 }
             }
         }
@@ -391,4 +432,3 @@ private fun CountryBadge(countryCode: String) {
         )
     }
 }
-
