@@ -49,12 +49,40 @@ why others are disabled. Selecting a model does not download its weights. Choose
 **Descargar modelo** to start. **Prompts stay on the device**: the app downloads
 runtime files and weights, but never falls back to a cloud inference service.
 
+### Local AI runtime map
+
+```text
+AI local
+├── Gemini Nano · managed by the platform
+│   ├── Chrome desktop → Prompt API
+│   └── Android → ML Kit → AICore
+│
+├── Android · LiteRT-LM
+│   ├── Qwen3 0.6B
+│   └── Gemma 4 E2B
+│
+├── Browser GPU · WebLLM → WebGPU
+│   ├── Qwen3 0.6B
+│   └── Gemma 4 E2B
+│
+└── Browser CPU · Transformers.js → ONNX Runtime Web → WebAssembly
+    ├── Gemma 3 270M · Q4
+    ├── Qwen3 0.6B   · INT8, when WebGPU is unavailable
+    └── Gemma 3 1B   · Q4
+```
+
+The two Gemma 3 models always use the browser CPU, even on devices with WebGPU.
+This lets you compare CPU and GPU inference on the same machine without changing
+browser settings. Each worker runs on the device displaying the page, not the web server.
+
 ### Which model can I use?
 
 | Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
 |---|---|---|---|---|---|
 | Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
+| Gemma 3 270M | No | CPU | CPU | CPU | No |
 | Qwen3 0.6B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| Gemma 3 1B | No | CPU | CPU | CPU | No |
 | Gemma 4 E2B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
 Each cell names the runtime the app can use, **not a guarantee that a particular
@@ -63,11 +91,14 @@ that combination. Opening the website in Safari on an iPhone uses the browser
 column. The native iOS and desktop JVM builds show the picker but cannot run inference.
 
 **Which one should I try first?** Use Gemini Nano if your device already offers it.
-Otherwise, start with Qwen3. It has the smallest download and lower memory requirements.
+Otherwise, try Gemma 3 270M for the smallest CPU download or Qwen3 for a model
+you can compare across Android and the browser.
 
 | Downloadable model | Android download | Android total RAM | Web download | Estimated GPU memory |
 |---|---:|---:|---:|---:|
+| Gemma 3 270M | — | — | ~345 MB | CPU only |
 | Qwen3 0.6B | ~585 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
+| Gemma 3 1B | — | — | ~880 MB | CPU only |
 | Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
 
 ### Why is a model unavailable?
@@ -77,11 +108,11 @@ Otherwise, start with Qwen3. It has the smallest download and lower memory requi
 - **Browser downloads** use HTTPS or `localhost`. An HTTP LAN address can load
   the calculator while AI is unavailable. Firefox and Safari do not need Chrome's
   Prompt API for Qwen or Gemma.
-- **Qwen without WebGPU** runs on the CPU if the browser supports WebAssembly
-  SIMD, workers and Cache Storage. Look for **CPU (WASM)** in the picker. This
-  route is slower and requires a separate download. The app never starts a CPU
-  download automatically if GPU inference fails.
-- **Gemma on WebGPU** also requires a storage buffer of at least 192 MiB. The
+- **Browser CPU models** require WebAssembly SIMD, workers and Cache Storage.
+  Look for **CPU (WASM)** in the picker. The download size is not a RAM estimate.
+  Qwen uses this route when its WebGPU probe fails, not after a failed generation.
+  The app never starts a second download automatically.
+- **Gemma 4 on WebGPU** also requires a storage buffer of at least 192 MiB. The
   browser can check buffer limits but not free graphics memory. If Gemma fails to
   load, try Qwen even when both appear selectable.
 
@@ -91,11 +122,11 @@ Otherwise, start with Qwen3. It has the smallest download and lower memory requi
    `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
    Nano and then the device fallback. The browser defaults to Qwen before Gemma.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
-   `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter probes WebGPU for
-   [WebLLM](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) first. If Qwen
-   cannot use WebGPU, a [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs)
-   runs Transformers.js with ONNX Runtime Web. Android, WebGPU and CPU weights
-   use different formats and are not shared.
+   `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
+   [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or
+   [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs) by model and
+   device capabilities. Android, WebGPU and CPU weights use different formats
+   and are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
    Responses stream to the chat. **Mostrar estadísticas** reveals timing and
    token counts; `≈` marks estimates. The worker keeps up to two previous turns

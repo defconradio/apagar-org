@@ -8,8 +8,8 @@ the runtime, tokenizer, and weights needs network access.
 | --- | --- |
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
 | Android without AICore | LiteRT-LM offers Gemma 4 E2B (10 GB total RAM) or Qwen3 0.6B (4 GB). Unknown RAM is not treated as zero. Look for the required RAM on disabled rows. |
-| Firefox with WebGPU | Without the Chrome Prompt API, Qwen is the default. Gemma additionally requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
-| Firefox without WebGPU | Look for **CPU (WASM)** on Qwen. Gemma should still explain why WebGPU is unavailable. |
+| Firefox with WebGPU | Without a saved choice, Qwen is the default. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. Gemma 3 uses the CPU. |
+| Firefox without WebGPU | Look for **CPU (WASM)** on Qwen and both Gemma 3 models. Gemma 4 should explain why WebGPU is unavailable. |
 | Chrome with Gemini Nano but no WebGPU | Nano remains the default unless you saved a different choice. Select Qwen to try the CPU runtime. |
 | Chrome with both APIs | Choose Qwen, reload and check the selection. Switching to Nano restores the default route. |
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
@@ -49,22 +49,30 @@ change is needed. To use the same tunnel from a USB-connected Android phone,
 run `adb reverse tcp:8188 tcp:8188` on the computer and open the same URL on
 the phone. This checks the mobile browser, not the installed Android app.
 
-## Try Qwen without WebGPU
+## Compare CPU models
 
-1. Use HTTPS or localhost in a browser without a usable WebGPU adapter. Open
-   **AI local → Modelos locales**. The Qwen row should show **CPU (WASM)** and
-   explain why it is not using WebGPU. Opening the menu checks storage and SIMD
-   support without downloading weights.
-2. Select Qwen, then **Descargar modelo**. Transformers.js loads the INT8
-   `onnx-community/Qwen3-0.6B-ONNX` weights and tokenizer (~630 MB). ONNX Runtime
-   Web uses a single CPU thread in a dedicated worker. Expect a slower first reply
-   and higher memory use than the download size suggests.
-3. Ask a short question, stop a longer reply, and choose **Nuevo chat**. Reload
-   the page and check that Qwen is still selected and does not fetch weights again.
-   The CPU worker limits responses to 256 new tokens.
-4. Delete Qwen in the picker. Confirm the download action returns. The CPU cache
-   is separate from WebLLM's GPU cache. If adapter availability changes between
-   visits, the same model name may now require a different download.
+Open **AI local → Modelos locales** over HTTPS or localhost. Opening the menu
+checks SIMD and storage support without downloading weights. Both Gemma 3 models
+use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
+
+| Model | Transformers.js export | Download with tokenizer |
+|---|---|---:|
+| Gemma 3 270M | [Q4](https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX) | ~345 MB |
+| Qwen3 0.6B | [INT8](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX) | ~630 MB |
+| Gemma 3 1B | [Q4](https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX) | ~880 MB |
+
+1. Choose Gemma 3 270M and **Descargar modelo**. Each Gemma export includes a
+   small ONNX graph and a separate `.onnx_data` file. Both must be cached.
+2. Enable **Mostrar estadísticas**. Ask each model the same short question,
+   such as “¿Qué es la deuda pública? Explícalo en dos frases.” Start a new
+   chat between models. Compare response quality, time to first token and
+   estimated tokens per second. The first reply can include model loading.
+3. Stop a longer reply, ask another question, then reload. Confirm the selected
+   model stays selected, even in Chrome with Gemini Nano available. ONNX Runtime
+   Web uses one CPU thread and limits each response to 256 new tokens.
+4. Delete one model in the picker and confirm the others remain cached. Switching
+   releases the previous worker and its history, not its files. Qwen's WebGPU
+   weights and CPU weights are separate downloads.
 
 ## Follow the WebGPU path
 

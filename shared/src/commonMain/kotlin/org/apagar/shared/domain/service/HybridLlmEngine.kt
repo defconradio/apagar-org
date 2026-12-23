@@ -135,8 +135,9 @@ class HybridLlmEngine(
      */
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
-        val pinned = selection?.load()?.resolve()
-        val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned.id
+        // The fallback knows its own catalogue, including browser-only ONNX models.
+        val pinned = selection?.load()?.modelId
+        val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned
         val candidates = if (preferFile) listOf(fallback, primary) else listOf(primary, fallback)
         val engine = candidates.firstOrNull {
             it.support().availability != EngineAvailability.UNAVAILABLE

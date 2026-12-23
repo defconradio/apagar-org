@@ -5,22 +5,23 @@ package org.apagar.shared.data.service
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelCatalogue
-import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.model.ModelChoice
+
+private data class Weights(val bytes: Long, val description: String)
 
 /** Each browser runtime uses different weights, even when the model ID is the same. */
 internal class BrowserModel private constructor(
-    option: LocalModelOption,
-    private val gpuBytes: Long,
-    private val gpuRequirements: String,
+    val id: String,
+    val name: String,
+    private val gpuWeights: Weights? = null,
+    private val cpuWeights: Weights? = null,
 ) {
-    val id = option.id
-    val name = option.displayName
-    var backend = InferenceBackend.WEBGPU
+    var backend = if (gpuWeights == null) InferenceBackend.WASM_CPU else InferenceBackend.WEBGPU
         private set
     val cpu get() = backend == InferenceBackend.WASM_CPU
-    val weightBytes get() = if (cpu) CPU_BYTES else gpuBytes
-    val requirements get() = if (cpu) "CPU (WASM) · ~630 MB de descarga · Más lento que WebGPU" else gpuRequirements
+    private val weights get() = checkNotNull(if (cpu) cpuWeights else gpuWeights)
+    val weightBytes get() = weights.bytes
+    val requirements get() = if (cpu) "CPU (WASM) · ${weights.description}" else weights.description
     var cached = false
     private var blockedReason: String? = null
     private var gpuReason: String? = null
@@ -33,11 +34,19 @@ internal class BrowserModel private constructor(
         }
 
     suspend fun probe(worker: BrowserModelWorker) {
+        if (!isSecureContext()) {
+            blockedReason = "Usa HTTPS o localhost. Una IP de red local por HTTP no es suficiente."
+            return
+        }
+        if (gpuWeights != null) probeGpu(worker)
+        if (cpuWeights != null && (gpuWeights == null || gpuReason != null)) probeCpu(worker)
+    }
+
+    private suspend fun probeGpu(worker: BrowserModelWorker) {
         backend = InferenceBackend.WEBGPU
         val result = if (hasWebGpu()) worker.execute("status", this) else null
         cached = result?.cached == true
         gpuReason = when {
-            !isSecureContext() -> "WebGPU necesita HTTPS o localhost. Una IP de red local por HTTP no es suficiente."
             !hasWebGpu() -> "Tu navegador no ofrece WebGPU. Actualízalo y comprueba la aceleración por hardware."
             result == null -> "No se pudo iniciar WebGPU. Revisa el almacenamiento y los permisos del navegador."
             result.unsupported -> "WebGPU no encontró una GPU compatible. Revisa los controladores gráficos."
@@ -45,15 +54,16 @@ internal class BrowserModel private constructor(
             else -> null
         }
         blockedReason = gpuReason
-        if (gpuReason != null && id == LocalModelCatalogue.QWEN3_0_6B.id && isSecureContext()) {
-            backend = InferenceBackend.WASM_CPU
-            val status = if (hasWasmCpu()) worker.execute("status", this) else null
-            cached = status?.cached == true
-            blockedReason = when {
-                status == null -> "La CPU necesita almacenamiento local. Revisa los permisos del navegador."
-                status.unsupported -> "El navegador no admite las instrucciones SIMD necesarias para la CPU."
-                else -> null
-            }
+    }
+
+    private suspend fun probeCpu(worker: BrowserModelWorker) {
+        backend = InferenceBackend.WASM_CPU
+        val status = if (hasWasmCpu()) worker.execute("status", this) else null
+        cached = status?.cached == true
+        blockedReason = when {
+            status == null -> "La CPU necesita almacenamiento local. Revisa los permisos del navegador."
+            status.unsupported -> "El navegador no admite las instrucciones SIMD necesarias para la CPU."
+            else -> null
         }
     }
 
@@ -64,7 +74,7 @@ internal class BrowserModel private constructor(
             cpu -> requirements
             else -> "$runtime · $requirements"
         }
-        return if (cpu) "$state. $gpuReason" else state
+        return if (cpu && gpuReason != null) "$state. $gpuReason" else state
     }
 
     fun choice() = ModelChoice(
@@ -77,13 +87,32 @@ internal class BrowserModel private constructor(
     )
 
     companion object {
-        private const val QWEN_BYTES = 335_372_288L
-        private const val CPU_BYTES = 617_687_478L
-        private const val GEMMA_BYTES = 2_797_577_798L
+        private const val QWEN_GPU_BYTES = 335_372_288L
+        private const val QWEN_CPU_BYTES = 617_687_478L
+        private const val GEMMA_4_BYTES = 2_797_577_798L
+        private const val GEMMA_270M_BYTES = 323_175_770L
+        private const val GEMMA_1B_BYTES = 859_454_179L
 
         fun catalogue() = listOf(
-            BrowserModel(LocalModelCatalogue.QWEN3_0_6B, QWEN_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
-            BrowserModel(LocalModelCatalogue.GEMMA_4_E2B, GEMMA_BYTES, "2,8 GB de descarga · ~4 GB de memoria gráfica"),
+            BrowserModel(
+                LocalModelCatalogue.QWEN3_0_6B.id,
+                LocalModelCatalogue.QWEN3_0_6B.displayName,
+                gpuWeights = Weights(QWEN_GPU_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
+                cpuWeights = Weights(QWEN_CPU_BYTES, "~630 MB de descarga · Más lento que WebGPU"),
+            ),
+            BrowserModel(
+                LocalModelCatalogue.GEMMA_4_E2B.id,
+                LocalModelCatalogue.GEMMA_4_E2B.displayName,
+                gpuWeights = Weights(GEMMA_4_BYTES, "2,8 GB de descarga · ~4 GB de memoria gráfica"),
+            ),
+            BrowserModel(
+                "gemma-3-270m", "Gemma 3 270M",
+                cpuWeights = Weights(GEMMA_270M_BYTES, "~345 MB de descarga · La opción más ligera"),
+            ),
+            BrowserModel(
+                "gemma-3-1b", "Gemma 3 1B",
+                cpuWeights = Weights(GEMMA_1B_BYTES, "~880 MB de descarga"),
+            ),
         )
     }
 }

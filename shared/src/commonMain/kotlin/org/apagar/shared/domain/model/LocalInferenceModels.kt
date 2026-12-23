@@ -20,7 +20,7 @@ enum class InferenceBackend {
     /** Qwen3 or Gemma in a WebLLM worker on the browser's local GPU. */
     WEBGPU,
 
-    /** Quantized Qwen3 in a single-threaded ONNX Runtime Web worker. */
+    /** Quantized Qwen3 or Gemma 3 in a single-threaded ONNX Runtime Web worker. */
     WASM_CPU,
 
     /** No on-device runtime is usable here. */

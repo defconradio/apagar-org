@@ -1,24 +1,49 @@
 import { env, pipeline, TextStreamer } from "@huggingface/transformers";
 
-const model = "onnx-community/Qwen3-0.6B-ONNX";
-const revision = "79346d370dfae34801d26993fda9ae2372900fd0";
-const cacheName = "apagar-qwen3-int8-v1";
-const base = `https://huggingface.co/${model}/resolve/${revision}/`;
-const required = ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_int8.onnx"];
+const models = new Map([
+    ["qwen3-0.6b", {
+        repo: "onnx-community/Qwen3-0.6B-ONNX",
+        revision: "79346d370dfae34801d26993fda9ae2372900fd0",
+        cacheName: "apagar-qwen3-int8-v1",
+        dtype: "int8",
+        weightBytes: 617687478,
+        templateOptions: { enable_thinking: false },
+    }],
+    ["gemma-3-270m", {
+        repo: "onnx-community/gemma-3-270m-it-ONNX",
+        revision: "2dbbfdb1b59bd034eb959428c6a7da9dd7ea27f0",
+        cacheName: "apagar-gemma3-270m-q4-v1",
+        dtype: "q4",
+        weightBytes: 322933248,
+        external: true,
+    }],
+    ["gemma-3-1b", {
+        repo: "onnx-community/gemma-3-1b-it-ONNX",
+        revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf",
+        cacheName: "apagar-gemma3-1b-q4-v1",
+        dtype: "q4",
+        weightBytes: 859106816,
+        external: true,
+    }],
+]);
 const system = { role: "system", content: "Responde en español, de forma clara y breve." };
 let generator;
+let loadedModel;
 let history = [];
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-env.cacheKey = cacheName;
 env.backends.onnx.wasm.numThreads = 1;
 env.backends.onnx.wasm.wasmPaths = {
     wasm: new URL("onnxruntime-web/ort-wasm-simd-threaded.wasm", import.meta.url).href,
 };
 
-async function cached() {
-    const cache = await caches.open(cacheName);
+async function cached(model) {
+    const base = `https://huggingface.co/${model.repo}/resolve/${model.revision}/`;
+    const graph = `onnx/model_${model.dtype}.onnx`;
+    const required = ["config.json", "tokenizer.json", "tokenizer_config.json", graph];
+    if (model.external) required.push(`${graph}_data`);
+    const cache = await caches.open(model.cacheName);
     const urls = new Set((await cache.keys()).map(request => request.url));
     return required.every(file => urls.has(base + file));
 }
@@ -31,24 +56,30 @@ function hasSimd() {
     ]));
 }
 
-async function load(download) {
-    if (generator) return;
+async function load(model, download) {
+    // BrowserLlmEngine terminates the worker on a switch. Never reuse another model's history.
+    if (loadedModel === model) return;
+    if (generator) throw new Error("Model switch requires a fresh worker");
+    env.cacheKey = model.cacheName;
+    const weights = `onnx/model_${model.dtype}.onnx${model.external ? "_data" : ""}`;
     // Do not silently fetch missing weights after cache eviction or during generation.
     env.fetch = download ? self.fetch.bind(self) : async () => new Response(null, { status: 404 });
-    generator = await pipeline("text-generation", model, {
-        revision,
+    generator = await pipeline("text-generation", model.repo, {
+        revision: model.revision,
         device: "wasm",
-        dtype: "int8",
+        dtype: model.dtype,
+        use_external_data_format: !!model.external,
         progress_callback: ({ status, file, loaded }) => {
-            if (status === "progress" && file === "onnx/model_int8.onnx") {
-                self.postMessage({ progress: loaded / 617687478 });
+            if (status === "progress" && file === weights) {
+                self.postMessage({ progress: loaded / model.weightBytes });
             }
         },
     });
+    loadedModel = model;
 }
 
-async function generate(prompt) {
-    await load(false);
+async function generate(model, prompt) {
+    await load(model, false);
     const user = { role: "user", content: prompt };
     let answer = "";
     const streamer = new TextStreamer(generator.tokenizer, {
@@ -60,7 +91,7 @@ async function generate(prompt) {
     });
     await generator([system, ...history, user], {
         streamer,
-        tokenizer_encode_kwargs: { enable_thinking: false },
+        tokenizer_encode_kwargs: model.templateOptions ?? {},
         max_new_tokens: 256,
         return_full_text: false,
     });
@@ -68,23 +99,25 @@ async function generate(prompt) {
 }
 
 async function run({ command, modelId, prompt }) {
-    if (modelId !== "qwen3-0.6b") throw new Error("Unsupported CPU model");
+    const model = models.get(modelId);
+    if (!model) throw new Error("Unsupported CPU model");
     switch (command) {
         case "status":
             if (!hasSimd()) return { unsupported: true };
-            return { cached: await cached() };
+            return { cached: await cached(model) };
         case "download":
-            await load(true);
-            if (!await cached()) throw new Error("Model cache incomplete");
+            await load(model, true);
+            if (!await cached(model)) throw new Error("Model cache incomplete");
             return { cached: true };
         case "generate":
-            await generate(prompt);
+            await generate(model, prompt);
             return {};
         case "delete":
             await generator?.dispose();
             generator = undefined;
+            loadedModel = undefined;
             history = [];
-            await caches.delete(cacheName);
+            await caches.delete(model.cacheName);
             return { cached: false };
         default:
             throw new Error("Unknown model command");
