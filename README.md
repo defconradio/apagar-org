@@ -45,9 +45,15 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its 
 
 Open **AI local** in the drawer and tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
-why others are disabled. Selecting a model does not download its weights. Choose
-**Descargar modelo** to start. **Prompts stay on the device**: the app downloads
+why others are disabled. Selecting a model does not download its weights. Tap
+the download arrow to start. To remove a downloaded model, select it, reopen the
+picker, tap the red trash icon beside its name and confirm.
+**Prompts stay on the device**: the app downloads
 runtime files and weights, but never falls back to a cloud inference service.
+
+Assistant replies render common Markdown formatting such as headings, lists,
+emphasis and code. Your own messages stay plain text. The chat does not fetch
+remote images or run HTML from model output.
 
 ### Local AI runtime map
 

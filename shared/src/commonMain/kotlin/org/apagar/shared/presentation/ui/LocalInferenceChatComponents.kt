@@ -29,11 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -118,8 +118,8 @@ internal fun ChatMessageFeed(
             item { Spacer(Modifier.height(1.dp)) }
         }
         if (!follow) {
-            FilledTonalButton(onClick = { follow = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
-                Text("Ir al final ↓")
+            FilledTonalIconButton(onClick = { follow = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                ChatIcon(ChatGlyph.BOTTOM, "Ir al final")
             }
         }
     }
@@ -156,8 +156,8 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
                 }
             }
         }
-        TextButton(onClick = { page = (page + 1) % STARTER_PAGES.size }) {
-            Text("Ver otras preguntas", color = HeroDeepBlue)
+        ChatIconButton(ChatGlyph.REFRESH, "Ver otras preguntas") {
+            page = (page + 1) % STARTER_PAGES.size
         }
     }
 }
@@ -192,7 +192,9 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
             } else {
                 SelectionContainer {
                     Text(
-                        text = message.text,
+                        text = remember(isUser, message.text) {
+                            if (isUser) AnnotatedString(message.text) else formatAssistantReply(message.text)
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (isUser) HeroCream else HeroInk,
                     )

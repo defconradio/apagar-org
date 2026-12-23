@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +71,7 @@ internal fun ModelHeader(
             }
         }
         if (state.messages.isNotEmpty()) {
-            TextButton(onClick = actions.onClear) { Text("Nuevo chat", color = HeroDeepBlue) }
+            ChatIconButton(ChatGlyph.NEW_CHAT, "Nuevo chat", onClick = actions.onClear)
         }
     }
     if (open) {
@@ -106,10 +105,11 @@ internal fun ModelSetup(
             DownloadProgress(state.downloadProgress)
         } else if (state.canDownload) {
             Text(state.support.summary, color = InkMuted, textAlign = TextAlign.Center)
-            Button(
+            FilledIconButton(
                 onClick = onDownload,
-                colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
-            ) { Text("Descargar modelo") }
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = HeroInk, contentColor = HeroCream),
+            ) { ChatIcon(ChatGlyph.DOWNLOAD, "Descargar modelo") }
         }
     }
 }

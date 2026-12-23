@@ -1,0 +1,50 @@
+package org.apagar.shared.presentation.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
+
+/** Stroked paths avoid missing icon-font glyphs on Wasm. */
+internal enum class ChatGlyph(data: String) {
+    DELETE("M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"),
+    DOWNLOAD("M12 3V15 M7 10L12 15L17 10 M4 16V21H20V16"),
+    NEW_CHAT("M9 4H4V20H20V15 M10 11L18 3L21 6L13 14L9 15Z"),
+    BOTTOM("M12 3V16 M6 10L12 16L18 10 M5 21H19"),
+    REFRESH("M20 9A8.5 8.5 0 1 0 20 16 M20 3V9H14"),
+    ;
+
+    val path = PathParser().parsePathString(data).toPath()
+}
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatIcon(glyph: ChatGlyph, label: String, tint: Color = LocalContentColor.current) {
+    Canvas(Modifier.size(24.dp).semantics { contentDescription = label }) {
+        val scaleFactor = size.minDimension / 24f
+        withTransform({ scale(scaleFactor, scaleFactor, pivot = Offset.Zero) }) {
+            drawPath(glyph.path, tint, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatIconButton(glyph: ChatGlyph, label: String, tint: Color = HeroDeepBlue, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        ChatIcon(glyph, label, tint)
+    }
+}

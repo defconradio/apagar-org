@@ -61,7 +61,7 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 | Qwen3 0.6B | [INT8](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX) | ~630 MB |
 | Gemma 3 1B | [Q4](https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX) | ~880 MB |
 
-1. Choose Gemma 3 270M and **Descargar modelo**. Each Gemma export includes a
+1. Choose Gemma 3 270M and tap the download arrow. Each Gemma export includes a
    small ONNX graph and a separate `.onnx_data` file. Both must be cached.
 2. Enable **Mostrar estadísticas (tok/s)**. Ask each model the same short question,
    such as “¿Qué es la deuda pública? Explícalo en dos frases.” Start a new
@@ -71,7 +71,8 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 3. Stop a longer reply, ask another question, then reload. Confirm the selected
    model stays selected, even in Chrome with Gemini Nano available. ONNX Runtime
    Web uses one CPU thread and limits each response to 256 new tokens.
-4. Delete one model in the picker and confirm the others remain cached. Switching
+4. Reopen the picker and tap the red trash icon beside the selected model.
+   Confirm deletion and verify the other models remain cached. Switching
    releases the previous worker and its history, not its files. Qwen's WebGPU
    weights and CPU weights are separate downloads.
 
@@ -82,14 +83,14 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 2. The Wasm Koin module wires `ChromePromptLlmEngine` and `BrowserLlmEngine` into
    `HybridLlmEngine`. The GPU probe asks the dedicated worker for an adapter and cache
    status. It does not infer support from the user agent or download model weights.
-3. Click **Descargar modelo**. WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)
+3. Click the download arrow. WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)
    or `gemma-4-E2B-it-q4f32_1-MLC` (roughly 2.8 GB) from Hugging Face and the compiled
    model library from MLC's GitHub repository. Both variants avoid requiring `shader-f16`.
    Budget about 2 GB of graphics memory for Qwen and 4 GB for Gemma.
    An adapter is not a guarantee of sufficient memory. Private browsing, storage quotas
    and site data eviction can prevent reuse.
 4. Send a short prompt. Inspect the network panel: no inference request should leave
-   the browser. Stop a response, start another and choose **Nuevo chat** to reset context.
+   the browser. Stop a response, start another and tap the pencil icon to reset context.
    Close the screen to release the worker. Reopen it to check cache reuse.
 5. Switch models, then switch back. Delete the selected model from the picker and
    confirm the download action returns without removing the other model. Browser
