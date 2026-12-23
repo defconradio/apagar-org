@@ -3,7 +3,7 @@ package org.apagar.shared.domain.service
 import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
 
-actual fun launchAuthRedirect(url: String) = Unit
+actual fun launchAuthRedirect(url: String): Boolean = false
 actual fun readAuthCallbackAccessToken(): String? = null
 actual fun saveAuthAccessToken(token: String) = Unit
 actual fun clearAuthAccessToken() = Unit
@@ -17,7 +17,7 @@ actual fun pushBrowserHistoryState(route: String) = Unit
 actual fun readAuthCallbackError(): AuthCallbackError? = null
 actual suspend fun createPkceChallenge(): PkceChallenge? = null
 actual fun readAuthCallbackPkceCode(): PkceCallback? = null
-actual fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit = {}
+actual fun addAuthCallbackListener(awaitingEmail: () -> String?, onToken: (String) -> Unit): () -> Unit = {}
 actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit = {}
 actual fun saveEmailConfirmationVerifier(email: String, codeVerifier: String) = Unit
 actual fun loadEmailConfirmationVerifiers(): List<String> = emptyList()

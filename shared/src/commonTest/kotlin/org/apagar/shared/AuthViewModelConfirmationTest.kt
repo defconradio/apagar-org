@@ -7,11 +7,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.AuthSession
 import org.apagar.shared.domain.model.AuthUser
 import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.repository.AuthRepository
+import org.apagar.shared.domain.service.PkceCallback
 import org.apagar.shared.domain.service.PkceChallenge
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
@@ -57,6 +59,16 @@ class AuthViewModelConfirmationTest {
         var lastResendEmail: String? = null
 
         var lastSignupChallenge: String? = null
+        var exchanges = 0
+
+        override suspend fun exchangePkceCode(authCode: String, codeVerifier: String): AuthResult {
+            exchanges++
+            return if (authCode == "callback" && codeVerifier == "verifier-1") {
+                AuthResult.Success(AuthSession("test-session", "", null))
+            } else {
+                AuthResult.Failure("Invalid callback")
+            }
+        }
 
         override suspend fun signUpWithEmail(
             email: String,
@@ -96,6 +108,34 @@ class AuthViewModelConfirmationTest {
     }
 
     @Test
+    fun providerCallbackSignsInWithoutASecondClick() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository()
+        var launches = 0
+        val viewModel = AuthViewModel(repository, testPkce) {
+            launches++
+            true
+        }
+        repeat(2) { viewModel.launchOAuth(AuthProvider.GOOGLE) }
+        advanceUntilIdle()
+        assertEquals(1, launches)
+        assertIs<AuthUiState.Connecting>(viewModel.uiState.value)
+        viewModel.handleCallback(PkceCallback("callback", "verifier-1"))
+        advanceUntilIdle()
+        assertIs<AuthUiState.SignedIn>(viewModel.uiState.value)
+        assertEquals(1, repository.exchanges)
+        viewModel.dismissEmailConfirmation(signOut = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun providerLaunchFailureDoesNotLeaveAStuckSpinner() = runTest(testDispatcher) {
+        val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) { false }
+        viewModel.launchOAuth(AuthProvider.GOOGLE)
+        advanceUntilIdle()
+        assertIs<AuthUiState.Error>(viewModel.uiState.value)
+    }
+
+    @Test
     fun signupNeedingConfirmationParksUiOnConfirmationScreen() = runTest {
         val repository = FakeAuthRepository()
         val viewModel = AuthViewModel(repository, testPkce)
@@ -126,21 +166,24 @@ class AuthViewModelConfirmationTest {
     @Test
     fun resendConfirmationEmailReportsSuccessAndTargetsTheSameAddress() = runTest {
         val repository = FakeAuthRepository()
-        val viewModel = AuthViewModel(repository, testPkce)
-
+        var challenges = 0
+        val viewModel = AuthViewModel(repository, pkceChallengeFactory = {
+            challenges++
+            testPkce()
+        })
         viewModel.signUp("pending@apagar.org", "password123")
         advanceUntilIdle()
         viewModel.resendConfirmationEmail()
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
+        assertEquals(1, challenges)
         assertIs<AuthUiState.AwaitingEmailConfirmation>(state)
         assertEquals(1, repository.resendCalls)
         assertEquals("pending@apagar.org", repository.lastResendEmail)
         assertTrue(!state.isResending)
         assertTrue(
-            state.resendMessage?.contains("Reenvío solicitado") == true &&
-                state.resendMessage.contains("GitHub o Google"),
+            state.resendMessage?.contains("Reenvío solicitado") == true,
             "expected a success message, was: ${state.resendMessage}",
         )
     }

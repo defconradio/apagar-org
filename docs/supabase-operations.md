@@ -202,10 +202,9 @@ Rotating the Google client requires updating Supabase in the same sitting, or si
 
 ## 5b. Email Confirmation (GoTrue SMTP → Resend)
 
-This project has **no custom SMTP** (`smtp_host` is `null`), so Supabase uses its built-in email
-provider. That provider is not a production mail service: it only allows **2 emails per hour**
-(`rate_limit_email_sent = 2`) and only delivers to project team members. A confirmation email
-sent to a real user from this project is therefore likely to be dropped.
+Supabase Auth sends confirmation links through Resend SMTP. The `apagar-invoice` Edge
+Function uses Resend's HTTP API separately and does not handle sign-in. A successful
+signup or resend request does not prove that the recipient's mail server accepted it.
 
 `mailer_autoconfirm` is set to **`false`**: signup returns a session only after the user clicks
 the confirmation link, and that link is delivered through Resend over SMTP.
@@ -222,8 +221,10 @@ the confirmation link, and that link is delivered through Resend over SMTP.
 | `rate_limit_email_sent` | `30` |
 
 `apagar.org` is a **verified** sending domain on Resend, so the apex can be used directly for
-sending. The `rate_limit_email_sent` quota only applies to the built-in provider — it is raised to
-30 here so a burst of signups is not throttled.
+sending. There is no need to verify `mail.apagar.org` unless the From address uses it.
+For a missing confirmation, check Resend's Emails dashboard for the corresponding
+event. For a bounce, check the SMTP diagnostic and recipient address before retrying;
+for a suppression, resolve the underlying bounce rather than repeatedly resending.
 
 ```bash
 # Inspect
@@ -263,15 +264,7 @@ curl -s -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
 working mailer, a signup is accepted but the confirmation mail is never delivered, and the user is
 stranded on the confirmation screen with no way forward.
 
-### If custom SMTP is added later
-
-Point Supabase at a real provider and raise the quota in the same change:
-
-| Setting | Before | Now |
-|---|---|---|
-| `smtp_host` / `smtp_port` / `smtp_user` / `smtp_pass` | `null` | Resend credentials |
-| `rate_limit_email_sent` | `2` (built-in quota) | `30` |
-| `mailer_autoconfirm` | `true` | `false` |
+### Changing SMTP providers
 
 If the provider ever changes, update `smtp_host`, `smtp_port`, `smtp_user` and `smtp_pass` in the
 same change, and keep `smtp_admin_email` on a domain that provider has verified.

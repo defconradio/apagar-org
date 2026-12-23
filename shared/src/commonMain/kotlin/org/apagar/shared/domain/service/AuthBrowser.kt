@@ -3,7 +3,7 @@ package org.apagar.shared.domain.service
 import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
 
-expect fun launchAuthRedirect(url: String)
+expect fun launchAuthRedirect(url: String): Boolean
 expect fun getBrowserOrigin(): String
 expect fun readAuthCallbackAccessToken(): String?
 expect fun saveAuthAccessToken(token: String)
@@ -35,7 +35,10 @@ expect suspend fun createPkceChallenge(): PkceChallenge?
 
 /** Reads a PKCE authorization code from the callback URL, if one is present. */
 expect fun readAuthCallbackPkceCode(): PkceCallback?
-expect fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit
+expect fun addAuthCallbackListener(
+    awaitingEmail: () -> String?,
+    onToken: (String) -> Unit,
+): () -> Unit
 expect fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit
 
 /**
@@ -57,9 +60,11 @@ data class AuthCallbackError(
     /** Human-readable explanation for a confirmation link that could not be applied. */
     fun userMessage(): String = when (code) {
         "otp_expired" ->
-            "El enlace de confirmación expiró o ya se usó. Crea la cuenta de nuevo para recibir otro correo."
+            "El enlace venció o ya se usó. Inicia sesión para solicitar otro si aún lo necesitas."
         "access_denied" ->
-            "No pudimos validar el enlace de confirmación. Intenta iniciar sesión o regístrate otra vez."
+            "Se canceló el acceso. Puedes volver a intentarlo."
+        "missing_verifier" ->
+            "No pudimos completar el acceso. Vuelve a intentarlo desde el mismo navegador y sitio donde empezaste."
         else -> description ?: "No se pudo confirmar el correo."
     }
 }

@@ -139,7 +139,12 @@ class SupabaseAuthRepository(
                 contentType(ContentType.Application.Json)
                 setBody(EmailRequest(email, password))
             }
-            toAuthResult(httpResponse.status.isSuccess(), httpResponse.body<SupabaseAuthResponse>())
+            val payload = httpResponse.body<SupabaseAuthResponse>()
+            if (payload.errorCode == "email_not_confirmed") {
+                AuthResult.ConfirmationRequired(email)
+            } else {
+                toAuthResult(httpResponse.status.isSuccess(), payload)
+            }
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }.getOrElse {
