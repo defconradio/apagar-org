@@ -41,7 +41,7 @@ Paste URL → validate repository → pin revision → inspect manifest
   checks saved IDs against the actual fallback menu, not Android's catalogue.
   Keep `apagar.web.model` for selection. Do not overwrite it during import.
   [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-  supplies system/user/assistant roles and bounded history. Don't add a second
+  supplies user/assistant roles and bounded history without a system prompt. Don't add a second
   history buffer or send conversation text to Hugging Face.
 - [Picker](shared/src/commonMain/kotlin/org/apagar/shared/presentation/ui/LocalModelChooser.kt)
   is top-aligned, scrollable, with a fixed back action and statistics switch.

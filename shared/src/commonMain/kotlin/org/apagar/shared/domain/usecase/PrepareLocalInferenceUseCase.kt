@@ -7,7 +7,6 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.model.LocalModelMenu
-import org.apagar.shared.domain.model.SystemPrompt
 import org.apagar.shared.domain.model.TokenHeuristic
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -26,9 +25,6 @@ class PrepareLocalInferenceUseCase(
     private val engine: LlmEngine,
     private val runner: LocalGenerationRunner = LocalGenerationRunner(engine),
 ) {
-    val systemPrompt: String? get() = engine.systemPrompt
-
-    fun updateSystemPrompt(text: String): Boolean = engine.updateSystemPrompt(text)
 
     suspend fun support(): DeviceSupport = engine.support()
 
@@ -71,16 +67,15 @@ class PrepareLocalInferenceUseCase(
         tokenBudget: Int = DEFAULT_TOKEN_BUDGET,
     ): Flow<LocalGenerationEvent> = flow {
         val trimmed = prompt.trim()
-        val available = (tokenBudget - SystemPrompt.reservedTokens(systemPrompt)).coerceAtLeast(0)
         when {
             trimmed.isEmpty() ->
                 emit(LocalGenerationEvent.Done(LlmGenerationResult.Failed("Empty prompt")))
 
-            estimateTokens(trimmed) > available -> {
+            estimateTokens(trimmed) > tokenBudget -> {
                 val estimated = estimateTokens(trimmed)
                 emit(
                     LocalGenerationEvent.Done(
-                        LlmGenerationResult.PromptTooLong(estimated, available),
+                        LlmGenerationResult.PromptTooLong(estimated, tokenBudget),
                     ),
                 )
             }

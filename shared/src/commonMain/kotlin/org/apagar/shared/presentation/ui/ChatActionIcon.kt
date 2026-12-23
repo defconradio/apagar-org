@@ -28,10 +28,6 @@ internal enum class ChatGlyph(data: String) {
     INFO("M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3 M12 11V16 M12 7.5V8"),
     SOURCE("M7 7L2 12L7 17 M17 7L22 12L17 17 M14 4L10 20"),
     FORMATTED("M4 5H20 M4 10H15 M4 15H20 M4 20H13"),
-    INSTRUCTIONS(
-        "M3 7H6 M12 7H21 M3 17H12 M18 17H21 M6 7A3 3 0 1 0 12 7A3 3 0 1 0 6 7 " +
-            "M12 17A3 3 0 1 0 18 17A3 3 0 1 0 12 17",
-    ),
     ;
 
     val path = PathParser().parsePathString(data).toPath()

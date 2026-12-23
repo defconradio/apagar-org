@@ -7,7 +7,6 @@ import androidx.compose.runtime.Immutable
 data class LocalInferenceActions(
     val onBack: () -> Unit,
     val onPromptChange: (String) -> Unit,
-    val onSaveInstructions: (String) -> Unit,
     val onRun: () -> Unit,
     val onSelectStarter: (String) -> Unit,
     val onStop: () -> Unit,

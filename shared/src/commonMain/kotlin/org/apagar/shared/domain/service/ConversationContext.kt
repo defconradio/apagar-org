@@ -1,7 +1,6 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.serialization.Serializable
-import org.apagar.shared.domain.model.SystemPrompt
 import org.apagar.shared.domain.model.TokenHeuristic
 
 @Serializable
@@ -13,32 +12,31 @@ internal class ConversationContext {
 
     fun remember(question: String, answer: String) {
         if (turns.size == MAX_TURNS) turns.removeFirst()
-        turns.addLast(question.take(MAX_QUESTION) to answer.take(MAX_ANSWER))
+        turns.addLast(question to answer)
     }
 
     fun clear() = turns.clear()
 
-    fun messages(prompt: String, tokenBudget: Int, instructions: String?): List<PromptMessage> {
+    fun messages(prompt: String, tokenBudget: Int, includeContext: Boolean): List<PromptMessage> {
         val messages = mutableListOf(PromptMessage("user", prompt))
-        if (instructions == null) return messages
+        if (!includeContext) return messages
         // Never truncate the current question to accommodate history.
-        var room = tokenBudget - TokenHeuristic.estimate(prompt) - SystemPrompt.reservedTokens(instructions)
+        val remaining = tokenBudget - TokenHeuristic.estimate(prompt) - MESSAGE_OVERHEAD
+        var room = minOf(remaining, MAX_HISTORY_TOKENS)
         for ((question, answer) in turns.asReversed()) {
-            val cost = TokenHeuristic.estimate(question) + TokenHeuristic.estimate(answer) +
-                2 * SystemPrompt.MESSAGE_OVERHEAD
+            val cost = TokenHeuristic.estimate(question) + TokenHeuristic.estimate(answer) + 2 * MESSAGE_OVERHEAD
             if (cost > room) break
             messages.add(0, PromptMessage("assistant", answer))
             messages.add(0, PromptMessage("user", question))
             room -= cost
         }
-        messages.add(0, PromptMessage("system", instructions))
         return messages
     }
 
     private companion object {
         const val MAX_TURNS = 2
-        const val MAX_QUESTION = 160
-        const val MAX_ANSWER = 240
+        const val MAX_HISTORY_TOKENS = 512
+        const val MESSAGE_OVERHEAD = 12
     }
 }
 

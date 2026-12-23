@@ -97,8 +97,9 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 2. Switch to Gemma 3. **Preparando modelo…** means the cached model is loading.
    You can type immediately; the first request waits for the same load.
 3. Ask “¿Cómo se llama mi mascota?” Look for the model-change separator.
-   The app passes the start of up to two completed turns (160 characters per
-   question and 240 per answer), subject to the estimated prompt budget.
+   The app adds no system instructions. It passes up to two complete recent
+   turns within a shared history allowance of 512 estimated tokens or less
+   if the current question needs more room. It never sends a cut-off turn.
    Incomplete responses are not added to this shared history. Recall depends
    on the model; the visible transcript can be longer than the supplied context.
 4. Tap the pencil to clear the chat. To compare speed fairly, wait for preparation

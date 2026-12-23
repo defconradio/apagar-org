@@ -55,24 +55,6 @@ Assistant replies render common Markdown formatting such as headings, lists,
 emphasis and code. Your own messages stay plain text. The chat does not fetch
 remote images or run HTML from model output.
 
-### Give every model the same instructions
-
-Open **AI local → sliders icon → Instrucciones globales**. For example:
-
-> Explica los términos económicos en español sencillo. Usa un ejemplo con
-> euros y termina con una pregunta para comprobar si lo he entendido.
-
-Choose **Guardar** to apply the instructions to the next question and future
-chats, including after a model switch. **Nuevo chat** clears the conversation
-but keeps the instructions. To restore the original prompt, choose
-**Restablecer instrucciones → Guardar**. Cancel discards the draft.
-
-Instructions have a 2,000-character limit and count toward the prompt budget.
-The browser stores them per origin and browser profile; Android stores them in
-app preferences. They are not synced to an account. Anyone sharing the same
-profile can read them, so do not include secrets. Instructions guide the model;
-they do not train it, grant file access or guarantee a particular answer.
-
 ### Local AI runtime map
 
 ```text
@@ -157,11 +139,13 @@ you can compare across Android and the browser.
    token IDs, excluding the prompt. `≈` marks rates estimated from text when
    a runtime does not supply token counts.
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   holds the shared instruction and up to two short, completed turns in memory.
+   keeps up to two completed turns in memory. The app does not prepend a system
+   prompt or read previously saved instructions. The latest question always
+   comes last, and older turns are included only if they fit in full.
    Switching models releases the previous runtime without clearing that context.
    Browser workers receive structured messages. Text-only engines receive a
    formatted prompt, and LiteRT is seeded only when its conversation starts.
-   **Nuevo chat** clears the turns, not the shared instruction or downloaded files.
+   **Nuevo chat** clears the turns without deleting downloaded files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.

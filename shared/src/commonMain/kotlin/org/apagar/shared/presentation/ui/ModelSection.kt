@@ -74,7 +74,6 @@ internal fun ModelHeader(
                 )
             }
         }
-        state.systemPrompt?.let { InstructionsButton(it, state.isBusy, actions.onSaveInstructions) }
         if (state.messages.isNotEmpty()) {
             ChatIconButton(ChatGlyph.NEW_CHAT, "Nuevo chat", onClick = actions.onClear)
         }
