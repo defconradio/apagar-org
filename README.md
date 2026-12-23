@@ -57,6 +57,7 @@ A **local-only** test scaffold for on-device Gemini Nano behind a single port
 *   **Download UX:** a model download button appears only when the state is `DOWNLOADABLE`; it must be clicked (Chrome requires a user gesture) and shows a progress bar.
 *   **Diagnostics:** the status card explains *why* support is missing — Chrome older than 148, no `LanguageModel` global, unsupported hardware — in plain Spanish.
 *   **Android failure reasons:** ML Kit failures are mapped to a platform-neutral reason (`InferenceUnavailableReason`) and rendered as a specific message. `AICORE_INCOMPATIBLE` (the AICore service is missing or too old) is reported as *"Este dispositivo no tiene el servicio AICore…"* instead of a generic "not detected".
+*   **Metrics:** each generation reports its throughput (tokens/second) and time to first token. On Android the token counts come from ML Kit's `UsageMetadata` and are exact; on the browser the Prompt API reports no counts, so the figure is estimated and marked with `≈`.
 *   **Copy/paste:** status, notices and model output are wrapped in `SelectionContainer`.
 *   **Layout:** matches the quiz screen — content centered in a 520dp column, 16dp/32dp side padding at the 600dp breakpoint.
 

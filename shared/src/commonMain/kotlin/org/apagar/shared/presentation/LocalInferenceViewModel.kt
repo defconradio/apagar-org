@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
@@ -82,7 +83,14 @@ class LocalInferenceViewModel(
                 when (event) {
                     is LocalGenerationEvent.Partial -> _uiState.update { state ->
                         state.copy(
-                            messages = replaceMessage(state.messages, assistantMsgId, event.text, true),
+                            messages = replaceMessage(
+                                messages = state.messages,
+                                id = assistantMsgId,
+                                text = event.text,
+                                isStreaming = true,
+                                metrics = event.metrics,
+                            ),
+                            liveMetrics = event.metrics,
                         )
                     }
                     is LocalGenerationEvent.Done -> applyResult(event.result, assistantMsgId, trimmed)
@@ -97,6 +105,7 @@ class LocalInferenceViewModel(
         _uiState.update { state ->
             state.copy(
                 isRunning = false,
+                liveMetrics = null,
                 messages = state.messages.mapNotNull { msg ->
                     when {
                         !msg.isStreaming -> msg
@@ -111,7 +120,9 @@ class LocalInferenceViewModel(
     fun clearConversation() {
         generationJob?.cancel()
         generationJob = null
-        _uiState.update { it.copy(messages = emptyList(), isRunning = false, notice = null) }
+        _uiState.update {
+            it.copy(messages = emptyList(), isRunning = false, notice = null, liveMetrics = null)
+        }
     }
 
     fun dismissNotice() {
@@ -151,7 +162,14 @@ class LocalInferenceViewModel(
                 is LlmGenerationResult.Success -> state.copy(
                     isRunning = false,
                     notice = null,
-                    messages = replaceMessage(state.messages, assistantMsgId, result.text, false),
+                    liveMetrics = result.metrics,
+                    messages = replaceMessage(
+                        messages = state.messages,
+                        id = assistantMsgId,
+                        text = result.text,
+                        isStreaming = false,
+                        metrics = result.metrics,
+                    ),
                 )
 
                 LlmGenerationResult.ModelUnavailable -> failedTurnState(
@@ -188,6 +206,7 @@ private fun failedTurnState(
     isRunning = false,
     notice = notice,
     prompt = restorePrompt ?: state.prompt,
+    liveMetrics = null,
     messages = state.messages
         .filterNot { it.id == assistantMsgId && it.text.isBlank() }
         .map { if (it.id == assistantMsgId) it.copy(isStreaming = false) else it },
@@ -198,6 +217,7 @@ private fun replaceMessage(
     id: Long,
     text: String,
     isStreaming: Boolean,
+    metrics: InferenceMetrics? = null,
 ): List<ChatMessage> = messages.map { msg ->
-    if (msg.id == id) msg.copy(text = text, isStreaming = isStreaming) else msg
+    if (msg.id == id) msg.copy(text = text, isStreaming = isStreaming, metrics = metrics) else msg
 }

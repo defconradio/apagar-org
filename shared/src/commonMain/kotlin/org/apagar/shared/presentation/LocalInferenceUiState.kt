@@ -2,6 +2,7 @@ package org.apagar.shared.presentation
 
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /** Sender role for a message in the on-device chat feed. */
@@ -16,6 +17,8 @@ data class ChatMessage(
     val role: ChatRole,
     val text: String,
     val isStreaming: Boolean = false,
+    /** Measured cost of the generation that produced this message, when known. */
+    val metrics: InferenceMetrics? = null,
 )
 
 /**
@@ -23,6 +26,9 @@ data class ChatMessage(
  * summary and whether a download can be triggered; [messages] holds the conversation history;
  * [notice] carries an actionable message for non-success outcomes (model unavailable, prompt over
  * budget, failure).
+ *
+ * [liveMetrics] holds the throughput of the generation in flight, so the UI can show tokens per
+ * second while the model is still writing.
  */
 data class LocalInferenceUiState(
     val support: DeviceSupport = DeviceSupport(
@@ -36,6 +42,8 @@ data class LocalInferenceUiState(
     val downloadProgress: Float? = null,
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
+    /** Throughput of the in-flight generation, or null when nothing is running. */
+    val liveMetrics: InferenceMetrics? = null,
 ) {
     val estimatedTokens: Int
         get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())

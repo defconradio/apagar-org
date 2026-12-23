@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.presentation.ChatMessage
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -232,7 +233,10 @@ private fun ChatBubble(message: ChatMessage) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (!isUser) {
-                    AssistantBubbleHeader(isStreaming = message.isStreaming)
+                    AssistantBubbleHeader(
+                        isStreaming = message.isStreaming,
+                        metrics = message.metrics,
+                    )
                 }
                 if (message.isStreaming && message.text.isBlank()) {
                     ThinkingIndicator()
@@ -252,7 +256,10 @@ private fun ChatBubble(message: ChatMessage) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun AssistantBubbleHeader(isStreaming: Boolean) {
+private fun AssistantBubbleHeader(
+    isStreaming: Boolean,
+    metrics: InferenceMetrics?,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -270,6 +277,14 @@ private fun AssistantBubbleHeader(isStreaming: Boolean) {
                 style = MaterialTheme.typography.labelSmall,
                 color = HeroDeepBlue,
                 fontWeight = FontWeight.SemiBold,
+            )
+        }
+        metrics?.let { measured ->
+            Text(
+                text = "· ${measured.describe()}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = InkMuted,
             )
         }
     }
