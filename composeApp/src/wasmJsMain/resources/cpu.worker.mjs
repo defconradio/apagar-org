@@ -62,6 +62,9 @@ async function load(model, download) {
     if (loadedModel === model) return;
     if (generator) throw new Error("Model switch requires a fresh worker");
     env.cacheKey = model.cacheName;
+    // Transformers.js 4.3 probes tokenizer_config.json and config.json without passing
+    // revision. Route those /main/ probes to the same pinned cache keys as the weights.
+    env.remotePathTemplate = `{model}/resolve/${model.revision}/`;
     const weights = `onnx/model_${model.dtype}.onnx${model.external ? "_data" : ""}`;
     // Do not silently fetch missing weights after cache eviction or during generation.
     env.fetch = download ? self.fetch.bind(self) : async () => new Response(null, { status: 404 });
@@ -76,6 +79,10 @@ async function load(model, download) {
             }
         },
     });
+    if (!generator.tokenizer) {
+        phase = "tokenizer";
+        throw new Error("Missing tokenizer");
+    }
     loadedModel = model;
 }
 
@@ -84,7 +91,7 @@ async function generate(model, prompt) {
     if (!generator && !await cached(model)) throw new Error("Incomplete cache");
     phase = "load";
     await load(model, false);
-    phase = "generate";
+    phase = "tokenizer";
     const user = { role: "user", content: prompt };
     let answer = "";
     let output = 0;
@@ -98,6 +105,7 @@ async function generate(model, prompt) {
             self.postMessage({ text: answer, output });
         },
     });
+    phase = "generate";
     const [result] = await generator([system, ...history, user], {
         streamer,
         tokenizer_encode_kwargs: model.templateOptions ?? {},
@@ -150,8 +158,11 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ ...await run(data), done: true });
     } catch (error) {
         // Never forward raw exception text: it can include user input or resource URLs.
-        const failure = /out of memory|allocation failed|cannot enlarge memory/i.test(error?.message)
-            ? "memory" : phase;
+        const message = error?.message ?? "";
+        let failure = phase;
+        if (/out of memory|allocation failed|cannot enlarge memory/i.test(message)) failure = "memory";
+        else if (/chat_template|jinja|conversation roles/i.test(message)) failure = "template";
+        else if (/onnxruntime|failed to call ortRun|session\.run/i.test(message)) failure = "inference";
         self.postMessage({ done: true, failed: true, failure });
     }
 };

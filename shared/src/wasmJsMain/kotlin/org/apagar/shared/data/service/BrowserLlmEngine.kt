@@ -107,6 +107,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         val detail = when (code) {
             "cache" -> "Faltan archivos en el navegador. Vuelve a descargar el modelo."
             "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
+            "tokenizer" -> "No se pudo iniciar el tokenizador del modelo guardado."
+            "template" -> "No se pudo preparar el formato de la conversación."
+            "inference" -> "ONNX Runtime no pudo ejecutar el modelo en la CPU."
             "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
             "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
             "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
