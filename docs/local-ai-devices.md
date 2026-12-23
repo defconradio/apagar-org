@@ -9,6 +9,8 @@ the runtime, tokenizer, and weights needs network access.
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
 | Android without AICore | LiteRT-LM offers Gemma 4 E2B (10 GB total RAM) or Qwen3 0.6B (4 GB). Unknown RAM is not treated as zero. Look for the required RAM on disabled rows. |
 | Firefox with WebGPU | Without the Chrome Prompt API, Qwen is the default. Gemma additionally requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
+| Firefox without WebGPU | Look for **CPU (WASM)** on Qwen. Gemma should still explain why WebGPU is unavailable. |
+| Chrome with Gemini Nano but no WebGPU | Nano remains the default unless you saved a different choice. Select Qwen to try the CPU runtime. |
 | Chrome with both APIs | Choose Qwen, reload and check the selection. Switching to Nano restores the default route. |
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
 | iOS native / desktop JVM | The stub lists the missing runtimes. Safari in a browser is the Wasm target, not the native iOS target. |
@@ -41,17 +43,34 @@ python3 scripts/serve_wasm.py --prod --port 8188
 
 Leave the server running. On another computer, run
 `ssh -N -L 8188:127.0.0.1:8188 blackbox` (replace `blackbox` with the SSH host).
-Open `http://localhost:8188` in Firefox or Chrome. The browser uses the GPU of
-the computer displaying the page, not the GPU of the server. No LAN firewall
+Open `http://localhost:8188` in Firefox or Chrome. The browser uses the CPU or GPU
+of the computer displaying the page, not the server. No LAN firewall
 change is needed. To use the same tunnel from a USB-connected Android phone,
 run `adb reverse tcp:8188 tcp:8188` on the computer and open the same URL on
 the phone. This checks the mobile browser, not the installed Android app.
+
+## Try Qwen without WebGPU
+
+1. Use HTTPS or localhost in a browser without a usable WebGPU adapter. Open
+   **AI local → Modelos locales**. The Qwen row should show **CPU (WASM)** and
+   explain why it is not using WebGPU. Opening the menu checks storage and SIMD
+   support without downloading weights.
+2. Select Qwen, then **Descargar modelo**. Transformers.js loads the INT8
+   `onnx-community/Qwen3-0.6B-ONNX` weights and tokenizer (~630 MB). ONNX Runtime
+   Web uses a single CPU thread in a dedicated worker. Expect a slower first reply
+   and higher memory use than the download size suggests.
+3. Ask a short question, stop a longer reply, and choose **Nuevo chat**. Reload
+   the page and check that Qwen is still selected and does not fetch weights again.
+   The CPU worker limits responses to 256 new tokens.
+4. Delete Qwen in the picker. Confirm the download action returns. The CPU cache
+   is separate from WebLLM's GPU cache. If adapter availability changes between
+   visits, the same model name may now require a different download.
 
 ## Follow the WebGPU path
 
 1. Open **AI local** and compare the disabled rows and download sizes in Firefox
    and Chrome. Each browser keeps a separate cache, even at the same URL.
-2. The Wasm Koin module wires `ChromePromptLlmEngine` and `WebGpuLlmEngine` into
+2. The Wasm Koin module wires `ChromePromptLlmEngine` and `BrowserLlmEngine` into
    `HybridLlmEngine`. The GPU probe asks the dedicated worker for an adapter and cache
    status. It does not infer support from the user agent or download model weights.
 3. Click **Descargar modelo**. WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)

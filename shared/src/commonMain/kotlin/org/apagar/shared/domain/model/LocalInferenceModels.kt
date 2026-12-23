@@ -17,8 +17,11 @@ enum class InferenceBackend {
     /** Gemma, served in-process by LiteRT-LM. */
     GEMMA_LITERT,
 
-    /** Qwen3 in a WebLLM worker on the browser's local GPU. */
+    /** Qwen3 or Gemma in a WebLLM worker on the browser's local GPU. */
     WEBGPU,
+
+    /** Quantized Qwen3 in a single-threaded ONNX Runtime Web worker. */
+    WASM_CPU,
 
     /** No on-device runtime is usable here. */
     NONE,

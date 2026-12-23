@@ -4,6 +4,7 @@ package org.apagar.shared.data.service
 
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
+import org.apagar.shared.domain.model.InferenceBackend
 import kotlin.js.JsAny
 import kotlin.js.js
 
@@ -25,8 +26,16 @@ private external interface WorkerHandle : JsAny {
 
 internal fun hasWebGpu(): Boolean = js("!!(globalThis.isSecureContext && navigator.gpu && globalThis.Worker)")
 
-private fun createWorker(): WorkerHandle? = js(
-    "(() => { try { return new Worker('composeApp-webgpu.js'); } catch { return null; } })()",
+internal fun hasWasmCpu(): Boolean = js(
+    "!!(globalThis.isSecureContext && globalThis.Worker && globalThis.WebAssembly && 'caches' in globalThis)",
+)
+
+@Suppress("UnusedParameter")
+private fun createWorker(cpu: Boolean): WorkerHandle? = js(
+    """(() => {
+        try { return new Worker(cpu ? 'composeApp-cpu.js' : 'composeApp-webgpu.js'); }
+        catch { return null; }
+    })()""",
 )
 
 @Suppress("UnusedParameter")
@@ -44,23 +53,26 @@ private fun request(
     })()""",
 )
 
-/** A worker belongs to one screen. Termination also stops in-flight downloads and GPU inference. */
-internal class WebGpuWorker {
+/** A screen owns one runtime at a time. Termination cancels downloads and inference. */
+internal class BrowserModelWorker {
     private var worker: WorkerHandle? = null
+    private var backend: InferenceBackend? = null
     private var replies: Channel<WorkerReply>? = null
 
     suspend fun execute(
         command: String,
-        modelId: String,
+        model: BrowserModel,
         prompt: String = "",
         onUpdate: suspend (WorkerReply) -> Unit = {},
     ): WorkerReply? {
-        val handle = worker ?: createWorker()?.also { worker = it } ?: return null
+        if (backend != model.backend) close()
+        backend = model.backend
+        val handle = worker ?: createWorker(backend == InferenceBackend.WASM_CPU)?.also { worker = it } ?: return null
         val channel = Channel<WorkerReply>(Channel.UNLIMITED)
         replies = channel
         var result: WorkerReply? = null
         try {
-            request(handle, command, modelId, prompt) { channel.trySend(it) }
+            request(handle, command, model.id, prompt) { channel.trySend(it) }
             var reply = channel.nextReply()
             while (reply != null && !reply.done) {
                 onUpdate(reply)

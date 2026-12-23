@@ -13,11 +13,11 @@ import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.UsageReportingEngine
 
-internal class WebGpuLlmEngine : UsageReportingEngine {
-    override val backend = InferenceBackend.WEBGPU
-    private val models = WebGpuModel.catalogue()
+internal class BrowserLlmEngine : UsageReportingEngine {
+    override val backend: InferenceBackend get() = model.backend
+    private val models = BrowserModel.catalogue()
     private var model = models.first()
-    private val worker = WebGpuWorker()
+    private val worker = BrowserModelWorker()
     private var initialized = false
 
     private suspend fun initialize() {
@@ -56,7 +56,7 @@ internal class WebGpuLlmEngine : UsageReportingEngine {
         val next = models.firstOrNull {
             it.id == modelId && it.availability != EngineAvailability.UNAVAILABLE
         } ?: return false
-        // A worker owns one loaded engine and its conversation, never two GPU allocations.
+        // Discard the previous model and its conversation before loading another.
         if (next !== model) worker.close()
         model = next
         WebModelSelection.save(LocalModelSelection(modelId))
@@ -65,19 +65,20 @@ internal class WebGpuLlmEngine : UsageReportingEngine {
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (!support().canDownload) return DownloadOutcome.NotAvailable
-        val result = worker.execute("download", model.id) { onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f)) }
+        val result = worker.execute("download", model) { onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f)) }
         return if (result?.cached == true) {
             model.cached = true
             DownloadOutcome.Completed
         } else {
+            val memory = if (model.cpu) "RAM" else "gráfica"
             DownloadOutcome.Failed(
-                "No se pudo cargar ${model.name}. Revisa la conexión, el espacio y la memoria gráfica.",
+                "No se pudo cargar ${model.name}. Revisa la conexión, el espacio y la memoria $memory.",
             )
         }
     }
 
     override suspend fun deleteModel(): DownloadOutcome {
-        return if (worker.execute("delete", model.id) != null) {
+        return if (worker.execute("delete", model) != null) {
             model.cached = false
             DownloadOutcome.Completed
         } else {
@@ -87,7 +88,7 @@ internal class WebGpuLlmEngine : UsageReportingEngine {
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
-        val result = worker.execute("generate", model.id, prompt) { reply ->
+        val result = worker.execute("generate", model, prompt) { reply ->
             reply.text?.let { emit(GenerationChunk.Text(it)) }
             reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
         }

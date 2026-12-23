@@ -23,7 +23,7 @@ class StubLlmEngine : LlmEngine {
     override suspend fun support(): DeviceSupport = DeviceSupport(
         availability = EngineAvailability.UNAVAILABLE,
         summary = "No hay motor de inferencia local en esta plataforma. " +
-            "Prueba la app Android o la versión web con WebGPU.",
+            "Prueba la app Android o la versión web.",
         reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
     )
 
@@ -42,7 +42,11 @@ class StubLlmEngine : LlmEngine {
                 displayName = model.displayName,
                 subtitle = model.sizeGigabytes,
                 enabled = false,
-                blockedReason = "Necesita la app Android o la versión web con WebGPU.",
+                blockedReason = if (model == LocalModelCatalogue.QWEN3_0_6B) {
+                    "Necesita la app Android o la versión web con WebGPU o CPU (WASM)."
+                } else {
+                    "Necesita la app Android o la versión web con WebGPU."
+                },
             )
         }
         return LocalModelMenu(choices = listOf(nano) + files)

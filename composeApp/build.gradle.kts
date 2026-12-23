@@ -22,6 +22,7 @@ kotlin {
     }
     sourceSets {
         wasmJsMain.dependencies {
+            implementation(npm("@huggingface/transformers", "4.3.2"))
             implementation(npm("@mlc-ai/web-llm", "0.2.89"))
             implementation(projects.shared)
             implementation(compose.runtime)
