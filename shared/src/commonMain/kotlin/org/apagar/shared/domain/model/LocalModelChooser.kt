@@ -60,7 +60,7 @@ object LocalModelChooser {
             displayName = option.displayName,
             subtitle = "${option.sizeGigabytes} · necesita ${option.requiredMemoryGigabytes} GB de RAM",
             enabled = fits,
-            blockedReason = if (fits) null else NOT_ENOUGH_RAM,
+            blockedReason = if (fits) null else "$NOT_ENOUGH_RAM Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
             isAppOwned = true,
         )
     }

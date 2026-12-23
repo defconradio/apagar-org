@@ -61,7 +61,7 @@ private data class DrawerNavEntry(
 private val DrawerNavEntries = listOf(
     DrawerNavEntry(AppDestination.Home, "Inicio"),
     DrawerNavEntry(AppDestination.Quiz, "Calculadora de Deuda"),
-    DrawerNavEntry(AppDestination.AiTest, "IA en el dispositivo"),
+    DrawerNavEntry(AppDestination.AiTest, "AI local"),
 )
 
 @Suppress("FunctionNaming")

@@ -7,8 +7,10 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
@@ -21,7 +23,7 @@ class StubLlmEngine : LlmEngine {
     override suspend fun support(): DeviceSupport = DeviceSupport(
         availability = EngineAvailability.UNAVAILABLE,
         summary = "No hay motor de inferencia local en esta plataforma. " +
-            "Pruébalo en la app Android o en Chrome 148+ de escritorio.",
+            "Prueba la app Android o la versión web con WebGPU.",
         reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
     )
 
@@ -30,7 +32,21 @@ class StubLlmEngine : LlmEngine {
      * Desktop and iOS explains that this platform has no on-device model instead of appearing
      * broken.
      */
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
+    override suspend fun modelMenu(): LocalModelMenu {
+        val nano = LocalModelChooser.platformChoice(support()).copy(
+            blockedReason = "Necesita AICore en Android o la API de Gemini Nano en Chrome de escritorio.",
+        )
+        val files = LocalModelCatalogue.all.map { model ->
+            ModelChoice(
+                id = model.id,
+                displayName = model.displayName,
+                subtitle = model.sizeGigabytes,
+                enabled = false,
+                blockedReason = "Necesita la app Android o la versión web con WebGPU.",
+            )
+        }
+        return LocalModelMenu(choices = listOf(nano) + files)
+    }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         DownloadOutcome.NotAvailable
