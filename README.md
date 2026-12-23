@@ -57,6 +57,7 @@ A **local-only** test scaffold for on-device Gemini Nano behind a single port
 *   **Download UX:** a model download button appears only when the state is `DOWNLOADABLE`; it must be clicked (Chrome requires a user gesture) and shows a progress bar.
 *   **Diagnostics:** the status card explains *why* support is missing — Chrome older than 148, no `LanguageModel` global, unsupported hardware — in plain Spanish.
 *   **Android failure reasons:** ML Kit failures are mapped to a platform-neutral reason (`InferenceUnavailableReason`) and rendered as a specific message. `AICORE_INCOMPATIBLE` (the AICore service is missing or too old) is reported as *"Este dispositivo no tiene el servicio AICore…"* instead of a generic "not detected".
+*   **Metrics:** each generation reports its throughput (tokens/second) and time to first token. On Android the token counts come from ML Kit's `UsageMetadata` and are exact; on the browser the Prompt API reports no counts, so the figure is estimated and marked with `≈`.
 *   **Copy/paste:** status, notices and model output are wrapped in `SelectionContainer`.
 *   **Layout:** matches the quiz screen — content centered in a 520dp column, 16dp/32dp side padding at the 600dp breakpoint.
 
@@ -104,6 +105,12 @@ shared/src/commonMain/composeResources/
 2.  **Ktor Client:** Configured with JSON serialization (`kotlinx.serialization`) and Timeouts.
 3.  **Napier:** Initialized via `initLogger()` on Android, iOS, and Wasm for cross-platform logging.
 4.  **Compose Resources:** Type-safe access to resources via `org.apagar.shared.resources.Res`.
+
+### Brand Assets
+*   **Palette:** the app canvas is `#38A2D1` (`HeroBlue` / `PaperBackground` in the shared Compose theme), the light artwork is `#F2ECCE` (`HeroCream`) and the dark artwork is `#121417` (`HeroInk`).
+*   **Source of truth:** the master artwork lives in [`raw_assets/`](../raw_assets) — `apagar_icon_HEX38A2D1.png` (blue field, cream lightbulb), `apagar_logo_HEXF2ECCE.png` (cream logo) and `apagar_logo_HEX121417.png` (ink logo). The web/Wasm header uses the cream logo (`Res.drawable.apagar_logo`).
+*   **Android launcher:** `androidApp/src/main/res/mipmap-*/ic_launcher.png` (legacy), `drawable/ic_launcher_foreground.png` (adaptive foreground, artwork inside the 66dp safe zone) and `drawable*/in_launcher_padded.png` (splash). The adaptive background and the splash background both reference `@color/ic_launcher_background` (`#38A2D1`).
+*   **Regenerating:** resize from the `raw_assets` master rather than editing the PNGs in place, so the launcher, the splash and the web header stay in sync.
 
 ## How to Build
 

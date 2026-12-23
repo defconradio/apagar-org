@@ -1,13 +1,18 @@
 package org.apagar.shared.domain.usecase
 
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
+import org.apagar.shared.domain.model.TokenHeuristic
+import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
@@ -16,6 +21,10 @@ import org.apagar.shared.domain.service.LlmEngine
  * The app is local-only, so there is no cloud fallback: when the estimated prompt size exceeds
  * [tokenBudget] the use case yields [LlmGenerationResult.PromptTooLong] and never calls the engine,
  * letting the UI ask the user to reduce the problem.
+ *
+ * While the model writes, the use case measures how long generation has taken so far, so the UI
+ * can show a live throughput figure. When the engine reports authoritative token counts — ML Kit
+ * does, through `UsageMetadata` — the final result carries the exact numbers instead of estimates.
  */
 class PrepareLocalInferenceUseCase(private val engine: LlmEngine) {
 
@@ -61,19 +70,87 @@ class PrepareLocalInferenceUseCase(private val engine: LlmEngine) {
         prompt: String,
         tokenBudget: Int,
     ) {
+        val startedAt = TimeSource.Monotonic.markNow()
+        var firstTokenAt: Duration? = null
         var last = ""
-        engine.generateStream(prompt, tokenBudget).collect { snapshot ->
-            last = snapshot
-            if (snapshot.isNotEmpty()) emit(LocalGenerationEvent.Partial(snapshot))
+        var reportedOutputTokens: Int? = null
+        var reportedPromptTokens: Int? = null
+
+        engine.generateStreamWithUsage(prompt, tokenBudget).collect { chunk ->
+            when (chunk) {
+                is GenerationChunk.Text -> {
+                    if (chunk.text.isEmpty()) return@collect
+                    last = chunk.text
+                    if (firstTokenAt == null) {
+                        firstTokenAt = startedAt.elapsedNow()
+                    }
+                    // During streaming the platform has not reported token counts yet, so the live
+                    // figure uses the character heuristic and is marked as an estimate.
+                    emit(
+                        LocalGenerationEvent.Partial(
+                            text = chunk.text,
+                            metrics = InferenceMetrics(
+                                outputTokens = TokenHeuristic.estimate(chunk.text),
+                                duration = startedAt.elapsedNow(),
+                                timeToFirstToken = firstTokenAt,
+                                tokensAreEstimated = true,
+                            ),
+                        ),
+                    )
+                }
+
+                is GenerationChunk.Usage -> {
+                    reportedOutputTokens = chunk.outputTokens
+                    reportedPromptTokens = chunk.promptTokens
+                }
+            }
         }
-        emit(doneEvent(outcomeFor(last)))
+
+        val metrics = buildMetrics(
+            text = last,
+            duration = startedAt.elapsedNow(),
+            timeToFirstToken = firstTokenAt,
+            reportedOutputTokens = reportedOutputTokens,
+            reportedPromptTokens = reportedPromptTokens,
+        )
+        emit(doneEvent(outcomeFor(last, metrics)))
+    }
+
+    /**
+     * Prefers the platform's own token counts and falls back to the character heuristic when the
+     * platform reports none (the browser Prompt API).
+     */
+    private fun buildMetrics(
+        text: String,
+        duration: Duration,
+        timeToFirstToken: Duration?,
+        reportedOutputTokens: Int?,
+        reportedPromptTokens: Int?,
+    ): InferenceMetrics {
+        val authoritative = reportedOutputTokens != null
+        return InferenceMetrics(
+            outputTokens = reportedOutputTokens ?: TokenHeuristic.estimate(text),
+            promptTokens = reportedPromptTokens,
+            duration = duration,
+            timeToFirstToken = timeToFirstToken,
+            tokensAreEstimated = !authoritative,
+        )
     }
 
     /** A stream that produced no text is either a missing model or an empty response. */
-    private suspend fun outcomeFor(streamedText: String): LlmGenerationResult = when {
-        streamedText.isNotEmpty() -> LlmGenerationResult.Success(streamedText)
+    private suspend fun outcomeFor(
+        streamedText: String,
+        metrics: InferenceMetrics,
+    ): LlmGenerationResult = when {
+        streamedText.isNotEmpty() -> LlmGenerationResult.Success(
+            text = streamedText,
+            tokensUsed = metrics.outputTokens,
+            metrics = metrics,
+        )
+
         engine.support().availability != EngineAvailability.AVAILABLE ->
             LlmGenerationResult.ModelUnavailable
+
         else -> LlmGenerationResult.Failed("El modelo devolvió una respuesta vacía")
     }
 
@@ -84,10 +161,8 @@ class PrepareLocalInferenceUseCase(private val engine: LlmEngine) {
         /** On-device requests are capped at 4000 tokens across Gemini Nano surfaces. */
         const val DEFAULT_TOKEN_BUDGET = 4_000
 
-        private const val CHARS_PER_TOKEN = 4
-
         /** Cheap upper-bound estimate: ~4 characters per token, rounded up. */
-        fun estimateTokens(text: String): Int =
-            (text.length + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN
+        fun estimateTokens(text: String): Int = TokenHeuristic.estimate(text)
     }
 }
+

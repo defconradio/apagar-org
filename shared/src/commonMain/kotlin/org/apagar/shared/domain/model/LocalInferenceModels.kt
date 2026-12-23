@@ -1,5 +1,7 @@
 package org.apagar.shared.domain.model
 
+import kotlin.time.Duration
+
 /**
  * Availability of the on-device model, mirroring platform statuses (AICore `FeatureStatus` on
  * Android / `LanguageModel.availability()` on Chrome).
@@ -119,7 +121,11 @@ object InferenceUnavailableExplainer {
 sealed interface LlmGenerationResult {
 
     /** The on-device model produced [text]. [tokensUsed] is null when the platform does not report it. */
-    data class Success(val text: String, val tokensUsed: Int? = null) : LlmGenerationResult
+    data class Success(
+        val text: String,
+        val tokensUsed: Int? = null,
+        val metrics: InferenceMetrics? = null,
+    ) : LlmGenerationResult
 
     /** No on-device model is present on this device; the caller must inform the user. */
     data object ModelUnavailable : LlmGenerationResult
@@ -135,13 +141,117 @@ sealed interface LlmGenerationResult {
 }
 
 /**
+ * Cheap character-to-token heuristic for platforms that do not report token counts.
+ *
+ * Roughly four characters per token holds across the Gemini family for Spanish and English
+ * prose. It is an estimate and is labelled as such wherever it is shown, so it is never mistaken
+ * for the platform's own accounting.
+ */
+object TokenHeuristic {
+    /** Average characters per token used by the estimate. */
+    const val CHARS_PER_TOKEN = 4
+
+    /** Upper-bound estimate of the tokens in [text], rounded up. */
+    fun estimate(text: String): Int =
+        (text.length + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN
+}
+
+/**
+ * Measured cost of one on-device generation.
+ *
+ * [tokensPerSecond] is the throughput that matters to a user: it is how fast the model produces
+ * text on *this* device. It is derived from [outputTokens] over the generation window, so it
+ * reflects the real end-to-end speed rather than a benchmark.
+ *
+ * Durations are kept as [Duration] rather than whole milliseconds because a fast generation can
+ * finish in under a millisecond; truncating to milliseconds would report zero and hide the
+ * throughput entirely. [Duration] also carries sub-millisecond precision on every target, including
+ * the browser, where the underlying clock has coarse resolution.
+ *
+ * Every field is nullable because platforms report different subsets: ML Kit reports authoritative
+ * token counts from `UsageMetadata`, while the browser Prompt API reports none, so the browser
+ * engine falls back to the [TokenHeuristic] estimate.
+ */
+data class InferenceMetrics(
+    /** Tokens the model generated, as reported by the platform (or estimated). */
+    val outputTokens: Int?,
+    /** Tokens consumed by the prompt, as reported by the platform. */
+    val promptTokens: Int? = null,
+    /** Elapsed time of the generation. */
+    val duration: Duration,
+    /** Elapsed time until the first token was produced (time to first token). */
+    val timeToFirstToken: Duration? = null,
+    /**
+     * True when [outputTokens] comes from the character heuristic rather than the platform. The UI
+     * marks estimated figures with "≈" so they are not read as exact.
+     */
+    val tokensAreEstimated: Boolean = false,
+) {
+    /** The generation window in whole milliseconds, for display. */
+    val durationMs: Long get() = duration.inWholeMilliseconds
+
+    /** The time to first token in whole milliseconds, for display. */
+    val timeToFirstTokenMs: Long? get() = timeToFirstToken?.inWholeMilliseconds
+
+    /**
+     * Generation throughput in tokens per second, or null when the platform does not report token
+     * counts or the duration is zero.
+     */
+    val tokensPerSecond: Float?
+        get() {
+            val tokens = outputTokens ?: return null
+            if (tokens <= 0) return null
+            val seconds = duration.inWholeNanoseconds / NANOS_PER_SECOND
+            if (seconds <= 0.0) return null
+            return tokens.toFloat() / seconds.toFloat()
+        }
+
+    /** A compact, user-facing summary such as `"18.4 tok/s · 124 tokens"`. */
+    fun describe(): String {
+        val throughput = tokensPerSecond
+        val tokens = outputTokens?.takeIf { it > 0 }
+        val approximate = if (tokensAreEstimated) APPROXIMATION_MARK else ""
+        return when {
+            throughput != null && tokens != null ->
+                "$approximate${format(throughput)} tok/s · $approximate$tokens tokens"
+            throughput != null -> "$approximate${format(throughput)} tok/s"
+            tokens != null -> "$approximate$tokens tokens"
+            else -> "${durationMs} ms"
+        }
+    }
+
+    private fun format(value: Float): String {
+        val rounded = (value * THROUGHPUT_DECIMALS).toInt() / THROUGHPUT_DECIMALS
+        return if (rounded == rounded.toInt().toFloat()) {
+            rounded.toInt().toString()
+        } else {
+            rounded.toString()
+        }
+    }
+
+    private companion object {
+        /** Marks a figure that was estimated rather than reported by the platform. */
+        const val APPROXIMATION_MARK = "≈"
+
+        /** Nanoseconds in one second, used to convert the duration into seconds. */
+        const val NANOS_PER_SECOND = 1_000_000_000.0
+
+        /** Decimal places kept when formatting a throughput figure. */
+        const val THROUGHPUT_DECIMALS = 10f
+    }
+}
+
+/**
  * Progress of one local generation: zero or more [Partial] snapshots followed by exactly one [Done].
  * [Partial.text] is the full response generated so far — render it as-is, no delta bookkeeping.
  */
 sealed interface LocalGenerationEvent {
 
     /** [text] is everything the model has produced so far and replaces any previously rendered text. */
-    data class Partial(val text: String) : LocalGenerationEvent
+    data class Partial(
+        val text: String,
+        val metrics: InferenceMetrics? = null,
+    ) : LocalGenerationEvent
 
     /** Terminal outcome of the request. Always the last event of the stream. */
     data class Done(val result: LlmGenerationResult) : LocalGenerationEvent

@@ -8,13 +8,16 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableExplainer
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
@@ -103,22 +106,41 @@ class MlKitLlmEngine : LlmEngine {
      * Streams the response as cumulative snapshots. A partial response is rendered as soon as the
      * first chunk arrives instead of after the whole generation completes.
      */
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
-        if (support().availability != EngineAvailability.AVAILABLE) {
-            return@flow
-        }
-        val accumulator = StreamingTextAccumulator()
-        try {
-            model.generateContentStream(prompt).collect { response ->
-                val chunk = response.candidates.firstOrNull()?.text
-                val accumulated = accumulator.append(chunk.orEmpty())
-                if (accumulated.isNotEmpty()) emit(accumulated)
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
+        generateStreamWithUsage(prompt, tokenBudget).filterIsInstance<GenerationChunk.Text>()
+            .map { it.text }
+
+    /**
+     * Streams the response and additionally reports ML Kit's own token accounting, taken from
+     * `UsageMetadata`. Those counts are authoritative, so the tokens-per-second figure shown to the
+     * user is measured rather than estimated.
+     */
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
+        flow {
+            if (support().availability != EngineAvailability.AVAILABLE) {
+                return@flow
             }
-        } catch (e: GenAiException) {
-            Napier.w("generateContentStream falló", e)
+            val accumulator = StreamingTextAccumulator()
+            var outputTokens: Int? = null
+            var promptTokens: Int? = null
+            try {
+                model.generateContentStream(prompt).collect { response ->
+                    val chunk = response.candidates.firstOrNull()?.text
+                    val accumulated = accumulator.append(chunk.orEmpty())
+                    if (accumulated.isNotEmpty()) emit(GenerationChunk.Text(accumulated))
+                    // ML Kit reports usage on the final chunk of the stream. A count of zero means
+                    // "not reported", so it is left unset and the caller falls back to its estimate.
+                    response.usageMetadata?.let { usage ->
+                        outputTokens = usage.candidatesTokenCount.takeIf { it > 0 }
+                        promptTokens = usage.promptTokenCount.takeIf { it > 0 }
+                    }
+                }
+            } catch (e: GenAiException) {
+                Napier.w("generateContentStream falló", e)
+            }
+            if (accumulator.text().isEmpty()) emit(GenerationChunk.Text(""))
+            emit(GenerationChunk.Usage(outputTokens = outputTokens, promptTokens = promptTokens))
         }
-        if (accumulator.text().isEmpty()) emit("")
-    }
 
     /** Releases the AICore client; call when the owning ViewModel is destroyed. */
     override fun close() {

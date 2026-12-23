@@ -4,6 +4,7 @@
     <style name="Theme.Aguacate" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="Theme.Aguacate.Launcher" parent="Theme.Aguacate">
-        <item name="android:windowBackground">#FFCB7E</item>
+        <!-- Same blue as the app canvas (HeroBlue / PaperBackground). -->
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 </resources>
