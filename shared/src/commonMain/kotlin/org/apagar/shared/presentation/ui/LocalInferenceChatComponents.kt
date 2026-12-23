@@ -33,12 +33,15 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -66,11 +69,18 @@ private const val PULSE_DURATION_MS = 650
 private const val PULSE_MIN_ALPHA = 0.25f
 private const val NOTICE_BG_ALPHA = 0.10f
 
-private val STARTER_PROMPTS = listOf(
+private const val STARTERS_PER_PAGE = 3
+private val STARTER_PAGES = listOf(
+    "¿Tengo que pagar la deuda pública o puedo alistarme en el ejército?",
+    "El Estado pide prestado y yo pago. ¿Esto es socialismo o mala suerte?",
     "Explícame la deuda pública",
+    "Si todos los países deben dinero, ¿a qué planeta le debemos?",
+    "¿Puedo pagar mi parte de la deuda pública con puntos del súper?",
     "¿Cómo afecta la inflación a mis ahorros?",
+    "Si nací con deuda pública, ¿quién firmó por mí en el hospital?",
+    "Si el Estado imprime dinero, ¿por qué no imprime mi recibo de «pagado»?",
     "Dame tres ideas para ahorrar",
-)
+).chunked(STARTERS_PER_PAGE)
 
 @Suppress("FunctionNaming")
 @Composable
@@ -118,6 +128,7 @@ internal fun ChatMessageFeed(
 @Suppress("FunctionNaming")
 @Composable
 private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier = Modifier) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -131,7 +142,7 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = 14.dp),
         )
-        STARTER_PROMPTS.forEach { suggestion ->
+        STARTER_PAGES[page].forEach { suggestion ->
             Surface(
                 onClick = { onSelectStarter(suggestion) },
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
@@ -144,6 +155,9 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
                     Text("↗", color = HeroDeepBlue)
                 }
             }
+        }
+        TextButton(onClick = { page = (page + 1) % STARTER_PAGES.size }) {
+            Text("Ver otras preguntas", color = HeroDeepBlue)
         }
     }
 }
