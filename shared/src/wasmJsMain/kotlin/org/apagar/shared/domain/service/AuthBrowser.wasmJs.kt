@@ -10,6 +10,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.SavedAccount
+import org.w3c.dom.StorageEvent
+import org.w3c.dom.events.Event
 
 private const val ACCOUNTS_KEY = "apagar_saved_accounts"
 private const val PKCE_VERIFIER_KEY = "sb_pkce_code_verifier"
@@ -53,10 +55,9 @@ private fun jsGeneratePkcePair(): Promise<JsString> = js(
     })()""",
 )
 
-actual fun launchAuthRedirect(url: String) {
-    if (ALLOWED_REDIRECT_URL.containsMatchIn(url)) {
-        window.location.href = url
-    }
+actual fun launchAuthRedirect(url: String): Boolean {
+    if (!ALLOWED_REDIRECT_URL.containsMatchIn(url)) return false
+    return runCatching { window.location.href = url }.isSuccess
 }
 
 actual fun readAuthCallbackAccessToken(): String? {
@@ -72,7 +73,6 @@ actual fun readAuthCallbackAccessToken(): String? {
 
         val accessToken = params["access_token"]?.let(::decodeParam)
         if (!accessToken.isNullOrBlank()) {
-            saveAuthAccessToken(accessToken)
             window.history.replaceState(null, "", window.location.pathname)
             return accessToken
         }
@@ -133,7 +133,24 @@ actual fun readAuthCallbackPkceCode(): PkceCallback? {
     )
 }
 
-actual fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit = {}
+actual fun addAuthCallbackListener(
+    awaitingEmail: () -> String?,
+    onToken: (String) -> Unit,
+): () -> Unit {
+    // A confirmation link may open a second tab. Notify the waiting tab after sign-in succeeds.
+    val listener: (Event) -> Unit = listener@{ event ->
+        val email = awaitingEmail() ?: return@listener
+        val change = event as? StorageEvent ?: return@listener
+        if (change.key != ACCESS_TOKEN_KEY || change.storageArea != localStorage) return@listener
+        val store = loadAccountStore()
+        val account = store.accounts.firstOrNull { it.userId == store.activeUserId } ?: return@listener
+        if (account.email.equals(email, ignoreCase = true) && change.newValue == account.accessToken) {
+            onToken(account.accessToken)
+        }
+    }
+    window.addEventListener("storage", listener)
+    return { window.removeEventListener("storage", listener) }
+}
 
 actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit = {}
 
@@ -165,6 +182,11 @@ private fun readEmailConfirmVerifierMap(): Map<String, List<String>> =
         .orEmpty()
 
 actual fun readAuthCallbackError(): AuthCallbackError? {
+    // A successful PKCE read already removed the code. A leftover code cannot be redeemed here.
+    if (window.location.search.removePrefix("?").split('&').any { it.startsWith("code=") }) {
+        window.history.replaceState(null, "", window.location.pathname)
+        return AuthCallbackError("missing_verifier", null)
+    }
     val hash = window.location.hash
     val isErrorMessage = hash.startsWith("#") && hash.contains("error")
     val params = if (isErrorMessage) {

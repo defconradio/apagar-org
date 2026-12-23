@@ -67,7 +67,7 @@ import org.apagar.shared.presentation.ui.AccountAvatarButton
 import org.apagar.shared.presentation.ui.AppDrawerActions
 import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
-import org.apagar.shared.presentation.ui.EmailConfirmationScreen
+import org.apagar.shared.presentation.ui.AuthActions
 import org.apagar.shared.presentation.ui.CalculatingScreen
 import org.apagar.shared.presentation.ui.DrawerSelection
 import org.apagar.shared.presentation.ui.IntroScreen
@@ -117,21 +117,21 @@ private fun AppContent(
         when (authState) {
             is AuthUiState.SignedIn -> {
                 showAuth = false
-                invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken())
+                invoiceViewModel.loadLatestInvoice(authViewModel.activeAccessToken)
             }
             is AuthUiState.SignedOut -> {
                 showAuth = accountStore.activeUserId == null
                 invoiceViewModel.clearLatestInvoice()
             }
             is AuthUiState.Error -> {
-                showAuth = accountStore.activeUserId == null
+                showAuth = true
                 invoiceViewModel.clearLatestInvoice()
             }
             is AuthUiState.AwaitingEmailConfirmation -> {
                 showAuth = true
                 invoiceViewModel.clearLatestInvoice()
             }
-            is AuthUiState.Loading -> Unit
+            is AuthUiState.Connecting, is AuthUiState.Loading -> Unit
         }
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -389,7 +389,7 @@ private fun AppContent(
                                         if (!fromHistory && authState is AuthUiState.SignedIn) {
                                             LaunchedEffect(invoice.invoiceId, authState) {
                                                 invoiceViewModel.saveForAuthenticatedUser(
-                                                    invoice, authViewModel.activeAccessToken()
+                                                    invoice, authViewModel.activeAccessToken
                                                 )
                                             }
                                         }
@@ -498,23 +498,17 @@ private fun AuthOverlay(
     viewModel: AuthViewModel,
     onClose: () -> Unit,
 ) {
-    val confirmation = authState as? AuthUiState.AwaitingEmailConfirmation
-    if (confirmation != null) {
-        EmailConfirmationScreen(
-            state = confirmation,
-            onResend = viewModel::resendConfirmationEmail,
-            onChangeEmail = viewModel::dismissEmailConfirmation,
-            onClose = onClose,
-        )
-    } else {
-        AuthScreen(
-            authState = authState,
+    AuthScreen(
+        authState = authState,
+        actions = AuthActions(
             onSignIn = viewModel::signIn,
             onSignUp = viewModel::signUp,
             onLaunchOAuth = viewModel::launchOAuth,
-            onClose = onClose,
-        )
-    }
+            onResend = viewModel::resendConfirmationEmail,
+            onReturn = { viewModel.dismissEmailConfirmation() },
+        ),
+        onClose = onClose,
+    )
 }
 
 @Suppress("FunctionNaming")

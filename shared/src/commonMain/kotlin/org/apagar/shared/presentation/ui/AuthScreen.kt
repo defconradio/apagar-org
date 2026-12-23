@@ -2,260 +2,162 @@ package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import org.apagar.shared.presentation.ui.theme.appTextFieldColors
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
+import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.resources.Res
-import org.apagar.shared.resources.google
 import org.apagar.shared.resources.github
-import androidx.compose.ui.layout.ContentScale
+import org.apagar.shared.resources.google
 import org.jetbrains.compose.resources.painterResource
 
+@Suppress("FunctionNaming")
 @Composable
 fun AuthScreen(
     authState: AuthUiState,
-    onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
-    onLaunchOAuth: (AuthProvider) -> Unit,
+    actions: AuthActions,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isSignUpMode by remember { mutableStateOf(false) }
-    val isLoading = authState is AuthUiState.Loading
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(HeroInk.copy(alpha = 0.52f))
-            .padding(16.dp)
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                onClick = onClose
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            modifier = Modifier
-                .widthIn(max = 380.dp)
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = HeroCream),
+    val form = remember { EmailFormState() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = modifier.imePadding().padding(16.dp).widthIn(max = 420.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = HeroCream,
+            contentColor = HeroInk,
             border = BorderStroke(2.dp, HeroInk),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = if (isSignUpMode) "Crear cuenta" else "Iniciar sesión",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = HeroInk
-                )
-
-                if (authState is AuthUiState.Error) {
-                    Text(
-                        text = (authState as AuthUiState.Error).message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
+                when (authState) {
+                    is AuthUiState.AwaitingEmailConfirmation -> EmailConfirmationScreen(
+                        state = authState,
+                        onResend = actions.onResend,
+                        onReturn = { signUp ->
+                            form.email = authState.email
+                            form.selectMode(signUp)
+                            actions.onReturn()
+                        },
                     )
-                }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email", color = HeroInk) },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = HeroInk),
-                    singleLine = true,
-                    enabled = !isLoading,
-                    colors = appTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Contraseña", color = HeroInk) },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = HeroInk),
-                    singleLine = true,
-                    enabled = !isLoading,
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = appTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        if (email.isBlank() || password.length < 6) return@Button
-                        if (isSignUpMode) onSignUp(email.trim(), password)
-                        else onSignIn(email.trim(), password)
-                    },
-                    enabled = !isLoading && email.isNotBlank() && password.length >= 6,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = HeroInk,
-                        contentColor = HeroCream
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = HeroCream
-                        )
-                    } else {
-                        Text(
-                            text = if (isSignUpMode) "Crear cuenta" else "Iniciar sesión",
-                            fontWeight = FontWeight.Bold
-                        )
+                    is AuthUiState.Connecting -> ProviderProgress(authState.provider, actions.onReturn)
+                    AuthUiState.Loading -> AuthProgress("Comprobando tus datos…")
+                    else -> {
+                        ProviderOptions(actions.onLaunchOAuth)
+                        EmailAccessForm(form, actions, (authState as? AuthUiState.Error)?.message)
                     }
                 }
-
-                TextButton(
-                    onClick = { isSignUpMode = !isSignUpMode },
-                    enabled = !isLoading
-                ) {
-                    Text(
-                        text = if (isSignUpMode) "¿Ya tienes cuenta? Iniciar sesión" else "¿No tienes cuenta? Crear cuenta",
-                        color = HeroInk
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                    Text(
-                        text = " O ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HeroInk
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                }
-
-                OutlinedButton(
-                    onClick = { onLaunchOAuth(AuthProvider.GOOGLE) },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF747775)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = androidx.compose.ui.graphics.Color.White,
-                        contentColor = androidx.compose.ui.graphics.Color(0xFF1F1F1F)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(Res.drawable.google),
-                            contentDescription = "Google",
-                            modifier = Modifier.size(20.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                        Spacer(modifier = Modifier.size(10.dp))
-                        Text("Continuar con Google", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = { onLaunchOAuth(AuthProvider.GITHUB) },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFF24292F)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = androidx.compose.ui.graphics.Color(0xFF24292F),
-                        contentColor = androidx.compose.ui.graphics.Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(Res.drawable.github),
-                            contentDescription = "GitHub",
-                            modifier = Modifier.size(20.dp),
-                            contentScale = ContentScale.Fit,
-                            colorFilter = ColorFilter.tint(Color.White)
-                        )
-                        Spacer(modifier = Modifier.size(10.dp))
-                        Text("Continuar con GitHub", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                if (authState is AuthUiState.SignedIn) {
-                    Text(
-                        text = "Sesión iniciada",
-                        color = HeroInk,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
+                TextButton(onClick = onClose) {
+                    val guest = authState is AuthUiState.SignedOut
+                    Text(if (guest) "Continuar sin cuenta" else "Cerrar", color = InkMuted)
                 }
             }
         }
     }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ProviderOptions(onLaunch: (AuthProvider) -> Unit) {
+    Text("Tu cuenta", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+    Text(
+        "Guarda tu factura y consúltala desde cualquier dispositivo.",
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        color = InkMuted,
+    )
+    ProviderButton(AuthProvider.GOOGLE, onLaunch)
+    ProviderButton(AuthProvider.GITHUB, onLaunch)
+    Text(
+        "Si es tu primera vez, crearemos tu cuenta al continuar.",
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        color = InkMuted,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(Modifier.weight(1f), color = InkMuted)
+        Text("o usa tu correo", style = MaterialTheme.typography.labelMedium)
+        HorizontalDivider(Modifier.weight(1f), color = InkMuted)
+    }
+}
+
+private val AuthProvider.label: String
+    get() = when (this) {
+        AuthProvider.GOOGLE -> "Google"
+        AuthProvider.GITHUB -> "GitHub"
+    }
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ProviderButton(provider: AuthProvider, onLaunch: (AuthProvider) -> Unit) {
+    val google = provider == AuthProvider.GOOGLE
+    Button(
+        onClick = { onLaunch(provider) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (google) InkMuted else HeroInk),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (google) Color.White else HeroInk,
+            contentColor = if (google) HeroInk else Color.White,
+        ),
+    ) {
+        Image(
+            painter = painterResource(if (google) Res.drawable.google else Res.drawable.github),
+            contentDescription = null,
+            colorFilter = if (google) null else ColorFilter.tint(Color.White),
+            modifier = Modifier.size(20.dp),
+        )
+        Text("Continuar con ${provider.label}", Modifier.padding(start = 10.dp), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ProviderProgress(provider: AuthProvider, onReturn: () -> Unit) {
+    AuthProgress("Continúa con ${provider.label}")
+    Text("Al terminar, volverás a la app con tu sesión iniciada.", textAlign = TextAlign.Center)
+    TextButton(onClick = onReturn) { Text("Usar otro método", color = HeroDeepBlue) }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AuthProgress(label: String) {
+    CircularProgressIndicator(modifier = Modifier.size(30.dp), color = HeroDeepBlue)
+    Text(label, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 }

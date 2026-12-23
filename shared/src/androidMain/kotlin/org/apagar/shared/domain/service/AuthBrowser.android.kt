@@ -58,16 +58,16 @@ object AndroidAuthBrowserBridge {
                 codeVerifier = verifier,
                 isEmailConfirmation = emailVerifier != null,
             )
-            pendingPkceCallback = callback
-            pkceListeners.toList().forEach { listener -> listener(callback) }
+            // Queue a cold start OR deliver to the active screen, never both.
+            if (pkceListeners.isEmpty()) pendingPkceCallback = callback
+            else pkceListeners.toList().forEach { listener -> listener(callback) }
             return
         }
 
         val token = params["access_token"]?.let(Uri::decode)
         if (!token.isNullOrBlank()) {
-            pendingCallbackToken = token
-            saveAuthAccessToken(token)
-            callbackListeners.toList().forEach { listener -> listener(token) }
+            if (callbackListeners.isEmpty()) pendingCallbackToken = token
+            else callbackListeners.toList().forEach { listener -> listener(token) }
         }
     }
 
@@ -107,12 +107,12 @@ object AndroidAuthBrowserBridge {
 
 private val authJson = Json { ignoreUnknownKeys = true }
 
-actual fun launchAuthRedirect(url: String) {
-    val context = AndroidAuthBrowserBridge.contextOrNull() ?: return
+actual fun launchAuthRedirect(url: String): Boolean {
+    val context = AndroidAuthBrowserBridge.contextOrNull() ?: return false
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(intent) }
+    return runCatching { context.startActivity(intent) }.isSuccess
 }
 
 actual fun readAuthCallbackAccessToken(): String? {
@@ -185,8 +185,10 @@ actual suspend fun createPkceChallenge(): PkceChallenge? {
 actual fun readAuthCallbackPkceCode(): PkceCallback? =
     AndroidAuthBrowserBridge.consumePendingPkce()
 
-actual fun addAuthCallbackListener(onToken: (String) -> Unit): () -> Unit =
-    AndroidAuthBrowserBridge.addListener(onToken)
+actual fun addAuthCallbackListener(
+    awaitingEmail: () -> String?,
+    onToken: (String) -> Unit,
+): () -> Unit = AndroidAuthBrowserBridge.addListener(onToken)
 
 actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit =
     AndroidAuthBrowserBridge.addPkceListener(onCallback)

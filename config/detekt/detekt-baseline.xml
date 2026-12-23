@@ -29,7 +29,6 @@
     <ID>CyclomaticComplexMethod:IntroScreen.kt$@Composable fun IntroScreen( onStartQuiz: () -&gt; Unit, modifier: Modifier = Modifier, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, )</ID>
     <ID>FunctionNaming:App.kt$@Composable fun App(modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:App.kt$@Composable private fun AppContent( modifier: Modifier = Modifier, viewModel: DebtQuizViewModel = koinViewModel(), authViewModel: AuthViewModel = koinViewModel(), invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(), )</ID>
-    <ID>FunctionNaming:AuthScreen.kt$@Composable fun AuthScreen( authState: AuthUiState, onSignIn: (String, String) -&gt; Unit, onSignUp: (String, String) -&gt; Unit, onLaunchOAuth: (AuthProvider) -&gt; Unit, onClose: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:CalculatingScreen.kt$@Composable fun CalculatingScreen( statusMessageEs: String, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:IntroScreen.kt$@Composable fun IntroScreen( onStartQuiz: () -&gt; Unit, modifier: Modifier = Modifier, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, )</ID>
     <ID>FunctionNaming:MainViewController.kt$fun MainViewController(): UIViewController</ID>
@@ -48,10 +47,8 @@
     <ID>FunctionNaming:Theme.kt$@Composable fun AppTheme( content: @Composable () -&gt; Unit )</ID>
     <ID>FunctionNaming:Theme.wasmJs.kt$@Composable actual fun SystemBarColoring()</ID>
     <ID>LongMethod:App.kt$@Composable private fun AppContent( modifier: Modifier = Modifier, viewModel: DebtQuizViewModel = koinViewModel(), authViewModel: AuthViewModel = koinViewModel(), invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(), )</ID>
-    <ID>LongMethod:AuthScreen.kt$@Composable fun AuthScreen( authState: AuthUiState, onSignIn: (String, String) -&gt; Unit, onSignUp: (String, String) -&gt; Unit, onLaunchOAuth: (AuthProvider) -&gt; Unit, onClose: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:IntroScreen.kt$@Composable fun IntroScreen( onStartQuiz: () -&gt; Unit, modifier: Modifier = Modifier, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, )</ID>
     <ID>LongMethod:QuizStepperScreen.kt$@Composable private fun ColumnScope.BirthYearStep( birthYear: Int, onUpdateBirthYear: (Int) -&gt; Unit )</ID>
-    <ID>LongParameterList:AuthScreen.kt$( authState: AuthUiState, onSignIn: (String, String) -&gt; Unit, onSignUp: (String, String) -&gt; Unit, onLaunchOAuth: (AuthProvider) -&gt; Unit, onClose: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LongParameterList:IntroScreen.kt$( onStartQuiz: () -&gt; Unit, modifier: Modifier = Modifier, savedInvoice: DebtInvoice? = null, onOpenSavedInvoice: ((DebtInvoice) -&gt; Unit)? = null, onDisputeInvoice: (() -&gt; Unit)? = null, onDismissSavedInvoice: (() -&gt; Unit)? = null, showSavedInvoiceCard: Boolean = savedInvoice != null, isPrimaryActionLoading: Boolean = false, )</ID>
     <ID>LongParameterList:QuizStepperScreen.kt$( uiState: DebtQuizUiState, stepIndex: Int, onSelectCountry: (CountryDebtProfile) -&gt; Unit, onUpdateBirthYear: (Int) -&gt; Unit, onSelectChildren: (ChildrenBracket) -&gt; Unit, onSelectSector: (WorkSector) -&gt; Unit, onSelectStealthOption: (StealthOption) -&gt; Unit, onNext: () -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>MagicNumber:App.kt$0.6f</ID>
@@ -62,9 +59,6 @@
     <ID>MagicNumber:App.kt$16</ID>
     <ID>MagicNumber:App.kt$3</ID>
     <ID>MagicNumber:App.kt$90_000</ID>
-    <ID>MagicNumber:AuthScreen.kt$0xFF1F1F1F</ID>
-    <ID>MagicNumber:AuthScreen.kt$0xFF24292F</ID>
-    <ID>MagicNumber:AuthScreen.kt$0xFF747775</ID>
     <ID>MagicNumber:CalculateDebtInvoiceUseCase.kt$CalculateDebtInvoiceUseCase$0.10</ID>
     <ID>MagicNumber:CalculateDebtInvoiceUseCase.kt$CalculateDebtInvoiceUseCase$0.15</ID>
     <ID>MagicNumber:CalculateDebtInvoiceUseCase.kt$CalculateDebtInvoiceUseCase$0xff</ID>
@@ -111,7 +105,6 @@
     <ID>MaxLineLength:AuthBrowser.android.kt$actual fun saveAccountSession(account: SavedAccount): AccountStoreState</ID>
     <ID>MaxLineLength:AuthBrowser.ios.kt$actual fun saveAccountSession(account: SavedAccount): AccountStoreState</ID>
     <ID>MaxLineLength:AuthBrowser.jvm.kt$actual fun saveAccountSession(account: SavedAccount): AccountStoreState</ID>
-    <ID>MaxLineLength:AuthScreen.kt$text = if (isSignUpMode) "¿Ya tienes cuenta? Iniciar sesión" else "¿No tienes cuenta? Crear cuenta"</ID>
     <ID>MaxLineLength:DebtQuizViewModel.kt$DebtQuizViewModel$_uiState.update { it.copy(step = QuizScreenStep.Calculating("Calculando intereses moratorios acumulados...")) }</ID>
     <ID>MaxLineLength:IntroScreen.kt$Row</ID>
     <ID>MaxLineLength:IntroScreen.kt$Text("${formatUsd(savedInvoice.totalPayableUsd)} USD", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = StampRed, textAlign = TextAlign.Right, softWrap = false)</ID>

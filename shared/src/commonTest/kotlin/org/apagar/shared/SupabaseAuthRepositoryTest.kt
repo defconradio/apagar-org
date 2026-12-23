@@ -164,7 +164,7 @@ class SupabaseAuthRepositoryTest {
     }
 
     @Test
-    fun unconfirmedEmailSurfacesConfirmationMessageInsteadOfGenericRejection() = runTest {
+    fun unconfirmedPasswordGrantOffersResendForTheSubmittedAddress() = runTest {
         val client = clientReturning(
             """{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}""",
             HttpStatusCode.BadRequest
@@ -173,11 +173,7 @@ class SupabaseAuthRepositoryTest {
         val result = SupabaseAuthRepository(client, config)
             .signInWithEmail("pending@example.com", "password123")
 
-        assertIs<AuthResult.Failure>(result)
-        assertTrue(
-            result.message.contains("confirm", ignoreCase = true),
-            "expected a confirmation-required message, was: ${result.message}"
-        )
+        assertEquals(AuthResult.ConfirmationRequired("pending@example.com"), result)
         client.close()
     }
 

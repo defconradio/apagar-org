@@ -2,6 +2,7 @@ package org.apagar.shared.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +15,7 @@ import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.model.SavedAccount
 import org.apagar.shared.domain.repository.AuthRepository
+import org.apagar.shared.domain.service.PkceCallback
 import org.apagar.shared.domain.service.clearAuthAccessToken
 import org.apagar.shared.domain.service.clearEmailConfirmationVerifiers
 import org.apagar.shared.domain.service.PkceChallenge
@@ -36,6 +38,7 @@ import org.apagar.shared.domain.service.signOutActiveAccount as removeActiveAcco
 sealed interface AuthUiState {
     data object SignedOut : AuthUiState
     data object Loading : AuthUiState
+    data class Connecting(val provider: AuthProvider) : AuthUiState
     data class SignedIn(val session: AuthSession) : AuthUiState
     data class Error(val message: String) : AuthUiState
 
@@ -55,6 +58,7 @@ class AuthViewModel(
      * to keep tests deterministic across platforms.
      */
     private val pkceChallengeFactory: suspend () -> PkceChallenge? = { createPkceChallenge() },
+    private val openProvider: (String) -> Boolean = ::launchAuthRedirect,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.SignedOut)
@@ -67,34 +71,17 @@ class AuthViewModel(
     private val removePkceListener: () -> Unit
 
     init {
-        removeCallbackListener = addAuthCallbackListener { token ->
+        removeCallbackListener = addAuthCallbackListener(
+            awaitingEmail = { (_uiState.value as? AuthUiState.AwaitingEmailConfirmation)?.email },
+        ) { token ->
             completeCallbackAuth { repository.getUser(token) }
         }
-        removePkceListener = addPkceCallbackListener { callback ->
-            completeCallbackAuth {
-                repository.exchangePkceCode(callback.authCode, callback.codeVerifier)
-            }
-        }
+        removePkceListener = addPkceCallbackListener(::handleCallback)
         val pkceCallback = readAuthCallbackPkceCode()
-        val emailVerifiers = if (pkceCallback?.isEmailConfirmation == true) {
-            loadEmailConfirmationVerifiers()
-        } else {
-            emptyList()
-        }
-        val callbackToken = if (pkceCallback == null) readAuthCallbackAccessToken() else null
-        val callbackError = if (pkceCallback == null && callbackToken.isNullOrBlank()) {
-            readAuthCallbackError()
-        } else {
-            null
-        }
+        val callbackError = if (pkceCallback == null) readAuthCallbackError() else null
+        val callbackToken = if (pkceCallback == null && callbackError == null) readAuthCallbackAccessToken() else null
         when {
-            pkceCallback != null -> completeCallbackAuth {
-                if (emailVerifiers.isEmpty()) {
-                    repository.exchangePkceCode(pkceCallback.authCode, pkceCallback.codeVerifier)
-                } else {
-                    repository.exchangeEmailConfirmationCode(pkceCallback.authCode, emailVerifiers)
-                }
-            }
+            pkceCallback != null -> handleCallback(pkceCallback)
             !callbackToken.isNullOrBlank() -> completeCallbackAuth {
                 repository.getUser(callbackToken)
             }
@@ -129,9 +116,18 @@ class AuthViewModel(
         super.onCleared()
     }
 
+    internal fun handleCallback(callback: PkceCallback) = completeCallbackAuth {
+        if (callback.isEmailConfirmation) {
+            val candidates = (listOf(callback.codeVerifier) + loadEmailConfirmationVerifiers()).distinct()
+            repository.exchangeEmailConfirmationCode(callback.authCode, candidates)
+        } else {
+            repository.exchangePkceCode(callback.authCode, callback.codeVerifier)
+        }
+    }
+
     private fun completeCallbackAuth(fetchSession: suspend () -> AuthResult) {
+        _uiState.value = AuthUiState.Loading
         viewModelScope.launch {
-            _uiState.update { AuthUiState.Loading }
             when (val result = fetchSession()) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
                 is AuthResult.ConfirmationRequired -> {
@@ -176,19 +172,16 @@ class AuthViewModel(
         if (current.isResending) return
         _uiState.update { current.copy(isResending = true, resendMessage = null) }
         viewModelScope.launch {
-            val refreshed = pkceChallengeFactory()
+            // Resend does not submit a new challenge. Keep the verifier for the original link.
             val result = repository.resendConfirmationEmail(current.email)
-            if (refreshed != null) {
-                saveEmailConfirmationVerifier(current.email, refreshed.codeVerifier)
-            }
             _uiState.update { state ->
                 val awaiting = state as? AuthUiState.AwaitingEmailConfirmation ?: return@update state
+                if (awaiting.email != current.email) return@update state
                 awaiting.copy(
                     isResending = false,
                     resendMessage = when (result) {
                         ResendConfirmationResult.Sent ->
-                            "Reenvío solicitado. Si tu cuenta necesita confirmación, recibirás un correo. " +
-                                "Si te registraste con GitHub o Google, inicia sesión con ese proveedor."
+                            "Reenvío solicitado. Revisa tu bandeja de entrada y la carpeta de spam."
                         ResendConfirmationResult.RateLimited ->
                             "Ya enviamos un correo hace poco. Espera un minuto antes de reintentar."
                         is ResendConfirmationResult.Failure -> result.message
@@ -212,15 +205,19 @@ class AuthViewModel(
     }
 
     fun launchOAuth(provider: AuthProvider) {
+        if (_uiState.value is AuthUiState.Connecting || _uiState.value is AuthUiState.Loading) return
+        val pending = AuthUiState.Connecting(provider)
+        _uiState.value = pending
         viewModelScope.launch {
-            val pkce = pkceChallengeFactory()
-            launchAuthRedirect(
-                repository.getOAuthLoginUrl(
-                    provider.value,
-                    getBrowserOrigin(),
-                    pkce?.codeChallenge
-                )
-            )
+            val launched = runCatching {
+                val pkce = pkceChallengeFactory() ?: return@runCatching false
+                if (_uiState.value !== pending) return@launch
+                val url = repository.getOAuthLoginUrl(provider.value, getBrowserOrigin(), pkce.codeChallenge)
+                openProvider(url)
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            if (!launched && _uiState.value === pending) {
+                _uiState.value = AuthUiState.Error("No se pudo abrir el proveedor. Inténtalo en el navegador.")
+            }
         }
     }
 
@@ -238,11 +235,12 @@ class AuthViewModel(
         }
     }
 
-    /**
-     * Clears the pending confirmation state so the user can correct the address, or signs the
-     * active account out when [signOut] is true.
-     */
+    /** Returning to the form must not sign out an account or invalidate an emailed link. */
     fun dismissEmailConfirmation(signOut: Boolean = false) {
+        if (!signOut) {
+            _uiState.value = AuthUiState.SignedOut
+            return
+        }
         (_uiState.value as? AuthUiState.AwaitingEmailConfirmation)?.email
             ?.let(::clearEmailConfirmationVerifiers)
         val activeToken = (_uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
@@ -253,7 +251,7 @@ class AuthViewModel(
         _accountStore.update { nextStore }
         clearAuthAccessToken()
         _uiState.update { AuthUiState.SignedOut }
-        if (signOut && !activeToken.isNullOrBlank()) {
+        if (!activeToken.isNullOrBlank()) {
             viewModelScope.launch { repository.signOut(activeToken) }
         }
     }
@@ -273,6 +271,6 @@ class AuthViewModel(
         _uiState.update { AuthUiState.SignedIn(session) }
     }
 
-    fun activeAccessToken(): String? =
-        (uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
+    val activeAccessToken: String?
+        get() = (uiState.value as? AuthUiState.SignedIn)?.session?.accessToken
 }
