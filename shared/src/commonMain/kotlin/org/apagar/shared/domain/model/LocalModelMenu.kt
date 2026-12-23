@@ -1,5 +1,16 @@
 package org.apagar.shared.domain.model
 
+data class CpuTiming(val threads: Int, val loadMs: Int?, val firstMs: Int, val decodeRate: Float?)
+
+/** Zero selects the automatic thread policy. The browser may expose fewer cores than the host. */
+data class CpuSettings(val available: Int, val sharedMemory: Boolean, val requested: Int) {
+    val automatic: Int get() = ((available + 1) / 2).coerceIn(1, 4)
+    val threads: Int get() = if (sharedMemory) requested.takeIf { it > 0 } ?: automatic else 1
+
+    fun supports(count: Int): Boolean =
+        count == 0 || count == 1 || (sharedMemory && count in listOf(2, 4) && count <= available)
+}
+
 /**
  * Everything the user can choose from, and what is actually running.
  *
@@ -23,6 +34,7 @@ data class LocalModelMenu(
      * Null for a platform-provided model, which the app neither downloads nor can delete.
      */
     val effectiveModelBytes: Long? = null,
+    val cpuSettings: CpuSettings? = null,
 ) {
     /** True when the runtime offers no choice at all. */
     val isEmpty: Boolean get() = choices.isEmpty()

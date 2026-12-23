@@ -85,6 +85,7 @@ class HybridLlmEngine(
             choices = choices,
             effectiveId = routedMenu?.effectiveId,
             effectiveModelBytes = routedMenu?.effectiveModelBytes,
+            cpuSettings = routedMenu?.cpuSettings,
         )
     }
 
@@ -117,6 +118,10 @@ class HybridLlmEngine(
 
     override suspend fun warmUp() {
         resolve()?.warmUp()
+    }
+
+    override fun setCpuThreads(count: Int) {
+        resolved?.setCpuThreads(count)
     }
 
     override fun resetConversation() {

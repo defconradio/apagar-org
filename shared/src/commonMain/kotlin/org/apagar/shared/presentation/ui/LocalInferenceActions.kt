@@ -15,4 +15,5 @@ data class LocalInferenceActions(
     val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
     val onSelectModel: (String) -> Unit,
+    val onCpuThreads: (Int) -> Unit,
 )

@@ -29,12 +29,15 @@ const models = new Map([
 let generator;
 let loadedModel;
 let phase;
+let loadMs;
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-env.backends.onnx.wasm.numThreads = 1;
+// Keep the pthread module at a same-origin URL instead of a cached blob URL.
+env.useWasmCache = false;
 env.backends.onnx.wasm.wasmPaths = {
     wasm: new URL("onnxruntime-web/ort-wasm-simd-threaded.wasm", import.meta.url).href,
+    mjs: new URL("onnxruntime-web/ort-wasm-simd-threaded.mjs", import.meta.url).href,
 };
 
 async function cached(model) {
@@ -59,6 +62,7 @@ async function load(model, download) {
     // BrowserLlmEngine terminates the worker on a switch.
     if (loadedModel === model) return;
     if (generator) throw new Error("Model switch requires a fresh worker");
+    const started = performance.now();
     env.cacheKey = model.cacheName;
     // Transformers.js 4.3 probes tokenizer_config.json and config.json without passing
     // revision. Route those /main/ probes to the same pinned cache keys as the weights.
@@ -82,9 +86,11 @@ async function load(model, download) {
         throw new Error("Missing tokenizer");
     }
     loadedModel = model;
+    loadMs = download ? null : Math.round(performance.now() - started);
 }
 
 async function generate(model, messages) {
+    const started = performance.now();
     phase = "cache";
     if (!generator && !await cached(model)) throw new Error("Incomplete cache");
     phase = "load";
@@ -92,10 +98,19 @@ async function generate(model, messages) {
     phase = "tokenizer";
     let answer = "";
     let output = 0;
+    let first;
+    let lastToken;
+    let firstCount;
     const streamer = new TextStreamer(generator.tokenizer, {
         skip_prompt: true,
         // Text callbacks buffer whole words, so count generated IDs before decoding.
-        token_callback_function: tokens => { output += tokens.length; },
+        token_callback_function: tokens => {
+            if (!tokens.length) return;
+            lastToken = performance.now();
+            first ??= lastToken;
+            firstCount ??= tokens.length;
+            output += tokens.length;
+        },
         callback_function: text => {
             if (!text) return;
             answer += text;
@@ -123,7 +138,11 @@ async function generate(model, messages) {
         phase = "empty";
         throw new Error("No visible output");
     }
-    if (output) self.postMessage({ output });
+    if (output) self.postMessage({
+        output, loadMs, threads: env.backends.onnx.wasm.numThreads,
+        firstMs: Math.round(first - started),
+        decodeRate: lastToken > first ? (output - firstCount) * 1000 / (lastToken - first) : null,
+    });
 }
 
 async function run({ command, modelId, messages }) {
@@ -157,6 +176,10 @@ async function run({ command, modelId, messages }) {
 self.onmessage = async ({ data }) => {
     phase = data.command;
     try {
+        if (!generator) {
+            const shared = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+            env.backends.onnx.wasm.numThreads = shared ? data.threads : 1;
+        }
         self.postMessage({ ...await run(data), done: true });
     } catch (error) {
         // Never forward raw exception text: it can include user input or resource URLs.
@@ -165,6 +188,8 @@ self.onmessage = async ({ data }) => {
         if (/out of memory|allocation failed|cannot enlarge memory/i.test(message)) failure = "memory";
         else if (/chat_template|jinja|conversation roles/i.test(message)) failure = "template";
         else if (/onnxruntime|failed to call ortRun|session\.run/i.test(message)) failure = "inference";
-        self.postMessage({ done: true, failed: true, failure });
+        const retrySingle = !generator && data.threads > 1 && ["load", "warmup", "download"].includes(phase)
+            && failure !== "memory" && /wasm|worker|thread|sharedarraybuffer|backend/i.test(message);
+        self.postMessage({ done: true, failed: true, failure: retrySingle ? "threads" : failure });
     }
 };

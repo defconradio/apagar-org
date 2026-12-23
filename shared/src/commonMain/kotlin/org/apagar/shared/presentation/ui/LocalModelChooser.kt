@@ -81,9 +81,13 @@ internal fun ModelChooser(
                         BackArrowButton("Volver al chat", onDismiss)
                         Text(
                             "Modelos locales",
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
+                        state.modelMenu.cpuSettings?.let {
+                            CpuPerformanceButton(it, state.isBusy, showMetrics, onMetricsChange, actions.onCpuThreads)
+                        }
                     }
                     HorizontalDivider(color = InkMuted.copy(alpha = 0.2f))
                     ModelChoices(state, actions, onDismiss, Modifier.weight(1f, fill = false))

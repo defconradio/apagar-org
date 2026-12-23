@@ -97,6 +97,18 @@ class LocalInferenceViewModel(
         }
     }
 
+    fun setCpuThreads(count: Int) {
+        val state = _uiState.value
+        val settings = state.modelMenu.cpuSettings ?: return
+        if (state.isBusy || !settings.supports(count) || settings.requested == count) return
+        _uiState.update { it.copy(isSwitching = true) }
+        viewModelScope.launch {
+            preparationJob?.cancelAndJoin()
+            prepareLocalInference.setCpuThreads(count)
+            refreshSupport()
+        }
+    }
+
     fun updatePrompt(value: String) {
         _uiState.update { it.copy(prompt = value) }
     }

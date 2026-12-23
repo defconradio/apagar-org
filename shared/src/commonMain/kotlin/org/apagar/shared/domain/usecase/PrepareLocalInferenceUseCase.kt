@@ -45,6 +45,8 @@ class PrepareLocalInferenceUseCase(
     /** Switches to [modelId] when the engine supports it. */
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
+    fun setCpuThreads(count: Int) = engine.setCpuThreads(count)
+
     /**
      * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides
      * whether it has anything to do.

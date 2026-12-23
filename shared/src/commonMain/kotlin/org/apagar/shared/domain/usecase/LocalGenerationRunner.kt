@@ -5,6 +5,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
@@ -35,6 +36,7 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
         var last = ""
         var reportedOutputTokens: Int? = null
         var reportedPromptTokens: Int? = null
+        var cpu: CpuTiming? = null
         var failure: LlmGenerationResult.Failed? = null
 
         engine.generateStreamWithUsage(prompt, tokenBudget).collect { chunk ->
@@ -62,6 +64,7 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
                 }
 
                 is GenerationChunk.Usage -> {
+                    cpu = chunk.cpu
                     reportedOutputTokens = chunk.outputTokens
                     reportedPromptTokens = chunk.promptTokens
                 }
@@ -75,7 +78,7 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
             reportedOutputTokens = reportedOutputTokens,
             reportedPromptTokens = reportedPromptTokens,
         )
-        emit(LocalGenerationEvent.Done(failure ?: outcomeFor(last, metrics)))
+        emit(LocalGenerationEvent.Done(failure ?: outcomeFor(last, metrics.copy(cpu = cpu))))
     }
 
     /**

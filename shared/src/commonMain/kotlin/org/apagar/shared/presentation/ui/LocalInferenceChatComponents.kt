@@ -225,6 +225,9 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
                         if (raw) Text("Texto original", style = MaterialTheme.typography.labelSmall)
                     }
                 }
+                message.metrics?.cpuDetails()?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                }
             }
         }
     }
@@ -235,6 +238,7 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
 private fun MetricsLabel(metrics: InferenceMetrics) {
     Text(
         text = buildString {
+            if (metrics.cpu != null) append("Media: ")
             append(metrics.describe())
             if (!metrics.tokensAreEstimated) metrics.outputTokens?.let { append(" · $it tokens") }
         },

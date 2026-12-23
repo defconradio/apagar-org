@@ -3,6 +3,7 @@ package org.apagar.shared.domain.service
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.InferenceBackend
@@ -25,6 +26,7 @@ sealed interface GenerationChunk {
     data class Usage(
         val outputTokens: Int?,
         val promptTokens: Int?,
+        val cpu: CpuTiming? = null,
     ) : GenerationChunk
 }
 
@@ -79,6 +81,8 @@ interface LlmEngine {
      * Returns false when the engine does not know [modelId] or cannot run it here.
      */
     suspend fun selectModel(modelId: String): Boolean = false
+
+    fun setCpuThreads(count: Int) = Unit
 
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as

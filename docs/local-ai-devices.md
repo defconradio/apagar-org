@@ -85,11 +85,44 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
    reply can include model loading, so compare a second reply as well.
 3. Stop a longer reply, ask another question, then reload. Confirm the selected
    model stays selected, even in Chrome with Gemini Nano available. ONNX Runtime
-   Web uses one CPU thread and limits each response to 256 new tokens.
+   Web limits each CPU response to 256 new tokens.
 4. Reopen the picker and tap the red trash icon beside the selected model.
    Confirm deletion and verify the other models remain cached. Switching
    releases the previous worker, not its files. Qwen's WebGPU
    weights and CPU weights are separate downloads.
+
+### CPU performance
+
+For local multithreading, restart the server on the **same port** (so the browser
+keeps using the same model cache) and hard-refresh the page:
+
+```bash
+python3 scripts/serve_wasm.py --isolated --port 8188
+```
+
+Use HTTPS or localhost. Isolation sets COOP `same-origin` and COEP `require-corp`
+as on Vercel. It can disconnect OAuth popups from their opener. The server
+defaults to `same-origin-allow-popups` for sign-in testing, which means one
+CPU inference thread. In the browser console, `crossOriginIsolated` should be
+true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
+
+1. Select a CPU model, reopen **Modelos locales** and tap the speedometer.
+   **Automático** uses half the logical processors reported by the browser,
+   rounded up and capped at four. Choose 1, 2 or 4 manually when supported.
+   The browser remembers the selection for this origin. Changing it restarts
+   the worker, not the chat or download. Other runtimes are unaffected.
+2. Enable **Estadísticas avanzadas** (the same switch as **Mostrar estadísticas**).
+   The reply reports the ONNX thread count. A missing shared-memory capability
+   or recognized threaded startup failure falls back to one thread.
+3. **Carga** measures the current worker's most recent cached model load, not
+   time spent on every question. It is unavailable after a fresh download.
+   **Primer token** starts when the worker receives the generation request
+   and ends at the first generated token ID. **Total** measures the generation
+   request, excluding prior warm-up. These timings can overlap; do not add them.
+4. **Media** includes first-token latency; **Generación** measures subsequent
+   token IDs per second between first and last token callbacks. A single
+   callback has no measurable sustained rate. Compare warmed runs with the
+   same question in a new chat at each setting. More threads can be slower.
 
 ### Check switching and context
 

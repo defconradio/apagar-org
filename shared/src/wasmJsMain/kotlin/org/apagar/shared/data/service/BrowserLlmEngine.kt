@@ -4,6 +4,7 @@ package org.apagar.shared.data.service
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -48,6 +49,7 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             choices = models.map { it.choice() },
             effectiveId = model.id.takeIf { model.availability != EngineAvailability.UNAVAILABLE },
             effectiveModelBytes = model.weightBytes.takeIf { model.cached },
+            cpuSettings = worker.settings.takeIf { model.cpu && model.availability != EngineAvailability.UNAVAILABLE },
         )
     }
 
@@ -90,6 +92,8 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         if (model.cpu && model.cached) worker.execute("warmup", model)
     }
 
+    override fun setCpuThreads(count: Int) = worker.setThreads(count)
+
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         var failure: String? = null
@@ -98,7 +102,12 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             if (text != null) {
                 emit(GenerationChunk.Text(text, reply.output))
             } else {
-                reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
+                reply.output?.let { count ->
+                    val cpu = reply.threads?.let {
+                        CpuTiming(it, reply.loadMs, reply.firstMs ?: 0, reply.decodeRate?.toFloat())
+                    }
+                    emit(GenerationChunk.Usage(count, reply.input, cpu))
+                }
             }
         }
         if (result == null) {

@@ -140,7 +140,8 @@ you can compare across Android and the browser.
    **Mostrar estadísticas (tok/s)** shows the average output rate below each
    reply, including the wait for the first token. CPU models count generated
    token IDs, excluding the prompt. `≈` marks rates estimated from text when
-   a runtime does not supply token counts.
+   a runtime does not supply token counts. For CPU models the speedometer in
+   **Modelos locales** opens thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
    passes only user input: up to two previous questions that fit in full, then
    the current question. No system prompt or past model output is included,
@@ -229,7 +230,8 @@ Dev server with live reload & source debugging:
 ```bash
 ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
 ```
-Or build the distribution and serve locally with Cross-Origin Isolation headers (`COOP`/`COEP`) via `scripts/serve_wasm.py`:
+Or serve a distribution via `scripts/serve_wasm.py`. Add `--isolated` to enable
+shared memory for CPU inference. Omit it for popup-based sign-in testing.
 ```bash
 # Development bundle
 ./gradlew :composeApp:wasmJsBrowserDevelopmentDistribution

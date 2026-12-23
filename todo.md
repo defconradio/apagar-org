@@ -34,7 +34,7 @@ Paste URL → validate repository → pin revision → inspect manifest
   reply channel and a 180-second idle timeout. Serialize operations; ignore stale
   replies after cancellation. Do not race discovery, warm-up, generation or deletion.
 - [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs): Transformers.js
-  4.3.2, ONNX Runtime Web, single CPU thread, 256 generated tokens. The worker
+  4.3.2, ONNX Runtime Web, 1-4 CPU threads, 256 generated tokens. The worker
   has a hardcoded `Map`; adding only a Kotlin menu row will **not** work.
   Keep the CPU-only alias and same-origin runtime in [webpack](composeApp/webpack.config.d/local-ai.js).
 - [HybridLlmEngine](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/HybridLlmEngine.kt)
