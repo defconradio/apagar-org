@@ -19,8 +19,15 @@ class LiteRtRuntime(private val context: Context) {
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
-    /** The live conversation, or null when the model is not loaded yet. */
-    fun current(): Conversation? = conversation
+    private var loadedPath: String? = null
+
+    @Volatile
+    private var resetRequested = false
+
+    // Reset lazily on the next turn, off the UI thread and after cancellation of the old turn.
+    fun resetConversation() {
+        resetRequested = true
+    }
 
     /**
      * Loads the model at [modelPath] and opens a conversation on it.
@@ -33,6 +40,21 @@ class LiteRtRuntime(private val context: Context) {
      * missing, corrupt or half-downloaded.
      */
     fun open(modelPath: String): Conversation? {
+        if (loadedPath != modelPath) close()
+        if (resetRequested) {
+            resetRequested = false
+            runCatching { conversation?.close() }
+            conversation = null
+        }
+        conversation?.let { return it }
+        engine?.let { loaded ->
+            try {
+                return loaded.createConversation().also { conversation = it }
+            } catch (e: IllegalStateException) {
+                Napier.w("No se pudo reiniciar la conversación local", e)
+                close()
+            }
+        }
         val gpu = create(Backend.GPU(), modelPath)
         return if (gpu != null) {
             Napier.i("El modelo local se ejecuta con el backend GPU")
@@ -49,6 +71,7 @@ class LiteRtRuntime(private val context: Context) {
         runCatching { engine?.close() }
         conversation = null
         engine = null
+        loadedPath = null
     }
 
     private fun create(backend: Backend, modelPath: String): Conversation? = try {
@@ -58,10 +81,12 @@ class LiteRtRuntime(private val context: Context) {
             cacheDir = context.cacheDir.absolutePath,
         )
         val created = Engine(config)
-        created.initialize()
         engine = created
+        created.initialize()
+        loadedPath = modelPath
         created.createConversation().also { conversation = it }
     } catch (e: IllegalStateException) {
+        close()
         // LiteRT-LM signals a missing, corrupt or half-downloaded model by throwing when the engine
         // is created or initialized. Catching it keeps the app alive: the caller sees an empty
         // stream and reports the failure instead of the app crashing.

@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 import org.apagar.shared.domain.model.LocalModelSelection
-import org.apagar.shared.domain.repository.LocalModelSelectionRepository
+import org.apagar.shared.domain.repository.LocalModelSelectionRepository as SelectionRepository
 
 /** DataStore for the user's model choice, scoped to the app's private storage. */
 private val Context.modelSelectionStore: DataStore<Preferences> by preferencesDataStore(
@@ -23,7 +23,7 @@ private val Context.modelSelectionStore: DataStore<Preferences> by preferencesDa
  */
 class LocalModelSelectionRepository(
     private val context: Context,
-) : LocalModelSelectionRepository {
+) : SelectionRepository {
 
     override suspend fun load(): LocalModelSelection? {
         val stored = context.modelSelectionStore.data.first()[MODEL_ID_KEY]

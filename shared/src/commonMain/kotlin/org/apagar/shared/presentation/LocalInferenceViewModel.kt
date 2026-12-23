@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
@@ -59,6 +58,7 @@ class LocalInferenceViewModel(
                     support = support,
                     modelMenu = menu,
                     activeModelName = menu.effectiveName,
+                    isSwitching = false,
                 )
             }
             // Load the model now so the first real request does not pay for it.
@@ -76,9 +76,11 @@ class LocalInferenceViewModel(
      * deleted.
      */
     fun selectModel(modelId: String) {
+        if (_uiState.value.isBusy || modelId == _uiState.value.modelMenu.effectiveId) return
+        _uiState.update { it.copy(isSwitching = true, notice = null) }
         viewModelScope.launch {
             if (!modelChoice.select(modelId)) {
-                _uiState.update { it.copy(notice = MODEL_NOT_AVAILABLE) }
+                _uiState.update { it.copy(isSwitching = false, notice = MODEL_NOT_AVAILABLE) }
                 return@launch
             }
             refreshSupport()
@@ -95,7 +97,8 @@ class LocalInferenceViewModel(
     /** Sends [rawPrompt] as a new turn. */
     fun sendPrompt(rawPrompt: String) {
         val trimmed = rawPrompt.trim()
-        if (trimmed.isEmpty() || _uiState.value.isRunning) return
+        val current = _uiState.value
+        if (trimmed.isEmpty() || current.isRunning || !current.canChat) return
 
         val userMsgId = nextMessageId++
         val assistantMsgId = nextMessageId++
@@ -129,7 +132,6 @@ class LocalInferenceViewModel(
                                 isStreaming = true,
                                 metrics = event.metrics,
                             ),
-                            liveMetrics = event.metrics,
                         )
                     }
                     is LocalGenerationEvent.Done ->
@@ -150,7 +152,6 @@ class LocalInferenceViewModel(
         _uiState.update { state ->
             state.copy(
                 isRunning = false,
-                liveMetrics = null,
                 messages = state.messages.mapNotNull { msg ->
                     when {
                         !msg.isStreaming -> msg
@@ -165,8 +166,9 @@ class LocalInferenceViewModel(
     fun clearConversation() {
         generationJob?.cancel()
         generationJob = null
+        prepareLocalInference.resetConversation()
         _uiState.update {
-            it.copy(messages = emptyList(), isRunning = false, notice = null, liveMetrics = null)
+            it.copy(messages = emptyList(), isRunning = false, notice = null)
         }
     }
 
@@ -181,6 +183,11 @@ class LocalInferenceViewModel(
      * share the busy state that stops a second operation from starting on top of the first.
      */
     fun manageModelFile(action: ModelFileAction) {
+        val state = _uiState.value
+        if (state.isBusy) return
+        if (action == ModelFileAction.DELETE && !state.canDelete) return
+        if (action == ModelFileAction.DOWNLOAD && !state.canDownload) return
+        dismissNotice()
         when (action) {
             ModelFileAction.DOWNLOAD -> modelFiles.download(
                 onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
@@ -223,7 +230,6 @@ private fun applyResult(
             is LlmGenerationResult.Success -> current.copy(
                 isRunning = false,
                 notice = null,
-                liveMetrics = result.metrics,
                 messages = replaceMessage(
                     messages = current.messages,
                     id = assistantMsgId,
@@ -266,7 +272,6 @@ private fun failedTurnState(
     isRunning = false,
     notice = notice,
     prompt = restorePrompt ?: state.prompt,
-    liveMetrics = null,
     messages = state.messages
         .filterNot { it.id == assistantMsgId && it.text.isBlank() }
         .map { if (it.id == assistantMsgId) it.copy(isStreaming = false) else it },

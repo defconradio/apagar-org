@@ -46,6 +46,14 @@ class LocalModelChooserTest {
         private val downloadedBytes: Long? = null,
         private val canDownload: Boolean = false,
     ) : LlmEngine {
+        var deleteCalls = 0
+            private set
+
+        override suspend fun deleteModel(): DownloadOutcome {
+            deleteCalls++
+            return DownloadOutcome.Completed
+        }
+
         override suspend fun support(): DeviceSupport = DeviceSupport(
             availability = if (downloadedBytes != null) {
                 EngineAvailability.AVAILABLE
@@ -189,7 +197,7 @@ class LocalModelChooserTest {
 
     @Test
     fun theBubbleNamesTheModelThatAnswered() = runTest(testDispatcher) {
-        val engine = FakeModelEngine()
+        val engine = FakeModelEngine(downloadedBytes = 2_366_900_000L)
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
         viewModel.selectModel("gemma-4-e2b")
@@ -233,7 +241,7 @@ class LocalModelChooserTest {
     }
 
     @Test
-    fun aModelTheAppDoesNotOwnIsNeverOfferedForDownloadOrDeletion() = runTest(testDispatcher) {
+    fun installedPlatformModelNeedsNoDownloadAndCannotBeDeleted() = runTest(testDispatcher) {
         val engine = FakePlatformEngine(EngineAvailability.AVAILABLE)
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
@@ -246,12 +254,14 @@ class LocalModelChooserTest {
 
     @Test
     fun deletingTheModelFileIsRoutedThroughTheEngine() = runTest(testDispatcher) {
-        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeModelEngine()))
+        val engine = FakeModelEngine(effective = "qwen3-0.6b", downloadedBytes = 613_630_000L)
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
         viewModel.manageModelFile(ModelFileAction.DELETE)
         advanceUntilIdle()
 
+        assertEquals(1, engine.deleteCalls)
         assertFalse(viewModel.uiState.value.isDownloading)
     }
 }

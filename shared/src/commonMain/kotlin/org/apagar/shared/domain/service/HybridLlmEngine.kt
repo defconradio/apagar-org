@@ -9,6 +9,9 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.model.PlatformModel
+import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 
 /**
  * Routes a request to the best on-device runtime available.
@@ -23,6 +26,7 @@ import org.apagar.shared.domain.model.LocalModelMenu
 class HybridLlmEngine(
     private val primary: LlmEngine,
     private val fallback: LlmEngine,
+    private val selection: LocalModelSelectionRepository? = null,
 ) : LlmEngine {
 
     /**
@@ -86,14 +90,17 @@ class HybridLlmEngine(
         // The choice goes to the engine that owns that model, which is not necessarily the one that
         // was routed to: picking a local model on a device that cannot run Nano is the whole point.
         val owner = listOf(primary, fallback).firstOrNull { engine ->
-            engine.modelMenu().choices.any { it.id == modelId }
+            engine.modelMenu().choices.any { it.id == modelId && it.enabled }
+        } ?: return false
+        if (owner === primary && modelId == PlatformModel.ID) {
+            // Nano is the default route, not a file the platform engine must select.
+            selection?.save(LocalModelSelection())
+            if (resolved === fallback) fallback.close()
+        } else if (!owner.selectModel(modelId)) {
+            return false
         }
-        val changed = owner?.selectModel(modelId) == true
-        if (changed) {
-            // The routing decision may change with the model, so it is recomputed.
-            resolved = null
-        }
-        return changed
+        resolved = owner
+        return true
     }
 
 
@@ -117,18 +124,30 @@ class HybridLlmEngine(
         resolve()?.warmUp()
     }
 
+    override fun resetConversation() {
+        primary.resetConversation()
+        fallback.resetConversation()
+    }
+
     override fun close() {
         primary.close()
         fallback.close()
     }
 
     /**
-     * Picks the engine to use. The primary wins whenever it reports itself as available, as
+     * Without an explicit file selection, the primary wins whenever it reports itself as available, as
      * downloadable, or as currently downloading; the fallback is used only when the primary cannot
      * run here at all.
      */
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
+        val pinned = selection?.load()?.resolve()
+        if (pinned != null && fallback.modelMenu().effectiveId == pinned.id &&
+            fallback.support().availability != EngineAvailability.UNAVAILABLE
+        ) {
+            resolved = fallback
+            return fallback
+        }
         val primarySupport = primary.support()
         val engine = when (primarySupport.availability) {
             EngineAvailability.AVAILABLE,

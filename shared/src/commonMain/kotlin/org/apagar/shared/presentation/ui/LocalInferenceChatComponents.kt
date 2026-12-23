@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,7 +37,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,131 +60,89 @@ import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroIceBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
-import org.apagar.shared.presentation.ui.theme.PaperVariant
 import org.apagar.shared.presentation.ui.theme.StampRed
 
-private const val FEED_PADDING_DP = 16
-private const val FOLLOW_THRESHOLD = 1
-private const val FEED_SPACING_DP = 12
-private const val BUBBLE_CORNER_DP = 16
-private const val BUBBLE_TAIL_CORNER_DP = 4
-private const val USER_BUBBLE_MAX_WIDTH_DP = 460
-private const val ASSISTANT_BUBBLE_MAX_WIDTH_DP = 520
-private const val EMBLEM_SIZE_DP = 52
-private const val SPARKLE_SIZE_DP = 24
-private const val STARTER_MAX_WIDTH_DP = 420
 private const val PULSE_DURATION_MS = 650
 private const val PULSE_MIN_ALPHA = 0.25f
-private const val ASSISTANT_BORDER_ALPHA = 0.65f
 private const val NOTICE_BG_ALPHA = 0.10f
-private const val DISABLED_CONTENT_ALPHA = 0.55f
 
 private val STARTER_PROMPTS = listOf(
-    "Explícame qué es la deuda pública en palabras simples",
-    "Dame 3 hábitos prácticos para mejorar mis finanzas",
-    "Resume cómo afecta la inflación al ahorro",
+    "Explícame la deuda pública",
+    "¿Cómo afecta la inflación a mis ahorros?",
+    "Dame tres ideas para ahorrar",
 )
 
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatMessageFeed(
     messages: List<ChatMessage>,
-    isModelReady: Boolean,
+    showMetrics: Boolean,
     onSelectStarter: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (messages.isEmpty()) {
-        EmptyChatState(
-            isModelReady = isModelReady,
-            onSelectStarter = onSelectStarter,
-            modifier = modifier,
-        )
+        EmptyChatState(onSelectStarter, modifier)
         return
     }
-
-    val listState = rememberLazyListState()
-    val lastTextLength = messages.lastOrNull()?.text?.length ?: 0
-
-    // Follow the output while it streams, but stop following as soon as the user scrolls away.
-    // Auto-scrolling on every chunk used to fight the user: scrolling up to re-read something was
-    // immediately undone by the next token, so the feed could not be read while it grew.
-    val lastIndex = messages.lastIndex
-    val isFollowingOutput by remember(lastIndex) {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisible >= lastIndex - FOLLOW_THRESHOLD
+    val list = rememberLazyListState()
+    val viewport by remember(list) { derivedStateOf { list.layoutInfo.viewportSize } }
+    var follow by remember(messages.last().id) { mutableStateOf(true) }
+    // Only scrolling changes the user's intent. Growing text alone also moves the bottom away.
+    LaunchedEffect(list, messages.last().id) {
+        snapshotFlow { list.isScrollInProgress to list.canScrollForward }.collect { (scrolling, more) ->
+            if (scrolling || !more) follow = !more
         }
     }
-    LaunchedEffect(messages.size, lastTextLength, isFollowingOutput) {
-        if (messages.isNotEmpty() && isFollowingOutput) {
-            // scrollToItem, not animateScrollToItem: each new chunk used to cancel the running
-            // animation, so the feed never actually landed on the last item.
-            listState.scrollToItem(messages.lastIndex)
-        }
+    LaunchedEffect(messages.last(), follow, showMetrics, viewport) {
+        // Target the trailing spacer, not the top of a potentially screen-tall response.
+        if (follow && !list.isScrollInProgress) list.scrollToItem(messages.size)
     }
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(FEED_PADDING_DP.dp),
-        verticalArrangement = Arrangement.spacedBy(FEED_SPACING_DP.dp),
-    ) {
-        items(items = messages, key = { it.id }) { message ->
-            ChatBubble(message = message)
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(items = messages, key = { it.id }) { message -> ChatBubble(message, showMetrics) }
+            item { Spacer(Modifier.height(1.dp)) }
+        }
+        if (!follow) {
+            FilledTonalButton(onClick = { follow = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                Text("Ir al final ↓")
+            }
         }
     }
 }
 
 @Suppress("FunctionNaming")
 @Composable
-private fun EmptyChatState(
-    isModelReady: Boolean,
-    onSelectStarter: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        Surface(
-            modifier = Modifier.size(EMBLEM_SIZE_DP.dp),
-            shape = CircleShape,
-            color = HeroIceBlue,
-            border = BorderStroke(1.5.dp, HeroInk),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                SparkleIcon(size = SPARKLE_SIZE_DP.dp, tint = HeroInk)
-            }
-        }
-        Spacer(modifier = Modifier.height(14.dp))
+        SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
         Text(
-            text = "Chat local en el dispositivo",
-            style = MaterialTheme.typography.titleMedium,
+            text = "¿Qué quieres saber hoy?",
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
-            color = HeroInk,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 14.dp),
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "100% en tu dispositivo · sin nube · privacidad total",
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Column(
-            modifier = Modifier.widthIn(max = STARTER_MAX_WIDTH_DP.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            STARTER_PROMPTS.forEach { suggestion ->
-                StarterPromptChip(
-                    text = suggestion,
-                    enabled = isModelReady,
-                    onClick = { onSelectStarter(suggestion) },
-                )
+        STARTER_PROMPTS.forEach { suggestion ->
+            Surface(
+                onClick = { onSelectStarter(suggestion) },
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = HeroIceBlue,
+                contentColor = HeroInk,
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(suggestion, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text("↗", color = HeroDeepBlue)
+                }
             }
         }
     }
@@ -186,126 +150,54 @@ private fun EmptyChatState(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun StarterPromptChip(
-    text: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val contentAlpha = if (enabled) 1f else DISABLED_CONTENT_ALPHA
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .alpha(contentAlpha),
-        shape = RoundedCornerShape(12.dp),
-        color = PaperVariant,
-        border = BorderStroke(1.dp, HeroInk),
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = HeroInk,
-        )
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun ChatBubble(message: ChatMessage) {
+private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
     val isUser = message.role == ChatRole.USER
-    val shape = if (isUser) {
-        RoundedCornerShape(
-            topStart = BUBBLE_CORNER_DP.dp,
-            topEnd = BUBBLE_CORNER_DP.dp,
-            bottomEnd = BUBBLE_TAIL_CORNER_DP.dp,
-            bottomStart = BUBBLE_CORNER_DP.dp,
-        )
-    } else {
-        RoundedCornerShape(
-            topStart = BUBBLE_CORNER_DP.dp,
-            topEnd = BUBBLE_CORNER_DP.dp,
-            bottomEnd = BUBBLE_CORNER_DP.dp,
-            bottomStart = BUBBLE_TAIL_CORNER_DP.dp,
-        )
-    }
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
-        Surface(
-            modifier = Modifier.widthIn(
-                max = if (isUser) USER_BUBBLE_MAX_WIDTH_DP.dp else ASSISTANT_BUBBLE_MAX_WIDTH_DP.dp,
-            ),
-            shape = shape,
-            color = if (isUser) HeroInk else PaperVariant,
-            border = if (isUser) null else BorderStroke(1.dp, HeroInk.copy(alpha = ASSISTANT_BORDER_ALPHA)),
+        Column(
+            modifier = if (isUser) {
+                Modifier.widthIn(max = 460.dp).background(HeroInk, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (!isUser) {
-                    AssistantBubbleHeader(
-                        isStreaming = message.isStreaming,
-                        metrics = message.metrics,
-                        modelName = message.modelName,
+            if (!isUser) {
+                Text(
+                    text = message.modelName ?: "IA local",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = HeroDeepBlue,
+                )
+            }
+            if (message.isStreaming && message.text.isBlank()) {
+                ThinkingIndicator()
+            } else {
+                SelectionContainer {
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (isUser) HeroCream else HeroInk,
                     )
                 }
-                if (message.isStreaming && message.text.isBlank()) {
-                    ThinkingIndicator()
-                } else {
-                    SelectionContainer {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isUser) HeroCream else HeroInk,
-                        )
-                    }
-                }
             }
+            if (showMetrics) message.metrics?.let { MetricsLabel(it) }
         }
     }
 }
 
 @Suppress("FunctionNaming")
 @Composable
-private fun AssistantBubbleHeader(
-    isStreaming: Boolean,
-    metrics: InferenceMetrics?,
-    modelName: String?,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = modelName?.uppercase() ?: "IA LOCAL",
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = InkMuted,
-        )
-        if (isStreaming) {
-            Text(
-                text = "· escribiendo…",
-                style = MaterialTheme.typography.labelSmall,
-                color = HeroDeepBlue,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        metrics?.let { measured ->
-            Text(
-                text = "· ${measured.describe()}",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = InkMuted,
-            )
-        }
-    }
+private fun MetricsLabel(metrics: InferenceMetrics) {
+    Text(
+        text = metrics.describe(),
+        style = MaterialTheme.typography.labelSmall,
+        fontFamily = FontFamily.Monospace,
+        color = InkMuted,
+    )
 }
 
 @Suppress("FunctionNaming")

@@ -56,6 +56,7 @@ actual val platformModule: Module = module {
         HybridLlmEngine(
             primary = get(geminiNanoEngine),
             fallback = get(gemmaEngine),
+            selection = get<SelectionRepository>(),
         )
     }
 }

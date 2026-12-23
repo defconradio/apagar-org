@@ -111,6 +111,9 @@ interface LlmEngine {
      */
     suspend fun warmUp() = Unit
 
+    /** Discard chat history without shutting down the model itself. */
+    fun resetConversation() = Unit
+
     /**
      * Releases platform resources held for inference (AICore client, pre-warmed browser session).
      * Default is a no-op for engines that hold none.
