@@ -62,7 +62,10 @@ class DebtQuizViewModelTest {
         runCurrent()
         advanceTimeBy(600)
         runCurrent()
-        assertIs<QuizScreenStep.Result>(viewModel.uiState.value.step)
+        val generated = assertIs<QuizScreenStep.Result>(viewModel.uiState.value.step)
+        assertEquals(false, generated.fromHistory)
+        viewModel.openSavedInvoice(generated.invoice)
+        assertEquals(generated.copy(fromHistory = true), viewModel.uiState.value.step)
 
         // Reset back to Intro
         viewModel.resetQuiz()
@@ -71,4 +74,3 @@ class DebtQuizViewModelTest {
         viewModel.stopTicker()
     }
 }
-

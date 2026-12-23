@@ -12,7 +12,7 @@ sealed interface QuizScreenStep {
     data object Intro : QuizScreenStep
     data class QuestionStep(val stepIndex: Int) : QuizScreenStep // 0..4
     data class Calculating(val statusMessageEs: String) : QuizScreenStep
-    data class Result(val invoice: DebtInvoice) : QuizScreenStep
+    data class Result(val invoice: DebtInvoice, val fromHistory: Boolean = false) : QuizScreenStep
 }
 
 data class DebtQuizUiState(

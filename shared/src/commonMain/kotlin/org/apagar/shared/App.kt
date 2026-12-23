@@ -58,6 +58,7 @@ import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
+import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
@@ -347,23 +348,8 @@ private fun AppContent(
                                         is QuizScreenStep.Calculating -> CalculatingScreen(
                                             statusMessageEs = step.statusMessageEs
                                         )
-                                        is QuizScreenStep.Result -> InvoiceReceiptScreen(
-                                            invoice = step.invoice,
-                                            accessToken = authViewModel.activeAccessToken(),
-                                            saveState = invoiceSaveState,
-                                            onSaveInvoice = invoiceViewModel::saveForAuthenticatedUser,
-                                            onReset = {
-                                                invoiceViewModel.clearLatestInvoice()
-                                                savedInvoiceCardDismissed = false
-                                                viewModel.resetQuiz()
-                                                viewModel.startQuiz()
-                                                navController.navigate(AppDestination.Quiz) {
-                                                    popUpTo<AppDestination.Invoice> { inclusive = true }
-                                                    launchSingleTop = true
-                                                }
-                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
-                                            }
-                                        )
+                                        // The navigation effect above opens the single receipt destination.
+                                        is QuizScreenStep.Result,
                                         is QuizScreenStep.Intro -> Unit
                                     }
                                 }
@@ -396,14 +382,20 @@ private fun AppContent(
                                     )
                                 }
                                 composable<AppDestination.Invoice> {
-                                    val invoice = (uiState.step as? QuizScreenStep.Result)?.invoice
-                                        ?: latestInvoice
+                                    val result = uiState.step as? QuizScreenStep.Result
+                                    val invoice = result?.invoice ?: latestInvoice
                                     if (invoice != null) {
+                                        val fromHistory = result == null || result.fromHistory
+                                        if (!fromHistory && authState is AuthUiState.SignedIn) {
+                                            LaunchedEffect(invoice.invoiceId, authState) {
+                                                invoiceViewModel.saveForAuthenticatedUser(
+                                                    invoice, authViewModel.activeAccessToken()
+                                                )
+                                            }
+                                        }
                                         InvoiceReceiptScreen(
                                             invoice = invoice,
-                                            accessToken = authViewModel.activeAccessToken(),
-                                            saveState = invoiceSaveState,
-                                            onSaveInvoice = invoiceViewModel::saveForAuthenticatedUser,
+                                            saveState = if (fromHistory) InvoiceSaveState.Saved else invoiceSaveState,
                                             onReset = {
                                                 invoiceViewModel.clearLatestInvoice()
                                                 savedInvoiceCardDismissed = false

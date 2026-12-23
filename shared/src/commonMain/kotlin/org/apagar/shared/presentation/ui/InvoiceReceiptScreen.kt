@@ -24,11 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,21 +55,14 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
-    accessToken: String?,
     saveState: InvoiceSaveState,
-    onSaveInvoice: (DebtInvoice, String?) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
-    var copied by remember(invoice.invoiceNumber) { mutableStateOf(false) }
-    var paymentRequested by remember(invoice.invoiceNumber) { mutableStateOf(false) }
-    val currentOnSaveInvoice by rememberUpdatedState(onSaveInvoice)
-
-    LaunchedEffect(invoice.invoiceNumber, accessToken) {
-        currentOnSaveInvoice(invoice, accessToken)
-    }
+    var copied by remember(invoice.invoiceId) { mutableStateOf(false) }
+    var paymentRequested by remember(invoice.invoiceId) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -327,4 +318,3 @@ private fun buildShareSummary(invoice: DebtInvoice): String = buildString {
     appendLine("480 cuotas mensuales de ${formatUsd(invoice.monthlyInstallment40YearsUsd)} USD")
     append("Calcula la tuya en apagar.org")
 }
-

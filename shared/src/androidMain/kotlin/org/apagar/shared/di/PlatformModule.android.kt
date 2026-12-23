@@ -22,7 +22,8 @@ private val gemmaEngine = named("gemma")
 actual val platformModule: Module = module {
     // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore). Only runs on devices whose
     // hardware is on Google's supported matrix and which carry the AICore system service.
-    single<LlmEngine>(geminiNanoEngine) { MlKitLlmEngine() }
+    // A chat ViewModel closes its engine on disposal. Never reuse its closed clients.
+    factory<LlmEngine>(geminiNanoEngine) { MlKitLlmEngine() }
 
     // The user's choice of on-device model. It has to outlive the process, because re-downloading
     // a multi-gigabyte model after a preference was lost would waste the user's data allowance.
@@ -38,7 +39,7 @@ actual val platformModule: Module = module {
     // On-device Gemma via LiteRT-LM, used when AICore is absent. The model is downloaded on demand.
     // The Android Context comes from the Koin Android host; it is absent in JVM unit tests, where
     // the engine reports itself as unavailable instead of failing the whole graph.
-    single<LlmEngine>(gemmaEngine) {
+    factory<LlmEngine>(gemmaEngine) {
         val context: android.content.Context? = getOrNull()
         if (context == null) {
             StubLlmEngine()
@@ -52,7 +53,7 @@ actual val platformModule: Module = module {
     }
 
     // Prefer Gemini Nano, fall back to Gemma when the device cannot run Nano at all.
-    single<LlmEngine> {
+    factory<LlmEngine> {
         HybridLlmEngine(
             primary = get(geminiNanoEngine),
             fallback = get(gemmaEngine),

@@ -2,6 +2,8 @@ package org.apagar.shared.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +24,9 @@ class InvoiceReceiptViewModel(
 ) : ViewModel() {
     private val _saveState = MutableStateFlow<InvoiceSaveState>(InvoiceSaveState.Idle)
     val saveState: StateFlow<InvoiceSaveState> = _saveState.asStateFlow()
-    private var savedInvoiceNumber: String? = null
+    private var pendingInvoiceId: String? = null
+    private var saveJob: Job? = null
+    private var loadJob: Job? = null
     private val _latestInvoice = MutableStateFlow<DebtInvoice?>(null)
     val latestInvoice: StateFlow<DebtInvoice?> = _latestInvoice.asStateFlow()
     private val _isLoadingLatestInvoice = MutableStateFlow(false)
@@ -34,22 +38,28 @@ class InvoiceReceiptViewModel(
             _saveState.update { InvoiceSaveState.Idle }
             return
         }
-        if (savedInvoiceNumber == invoice.invoiceNumber) return
+        if (pendingInvoiceId == invoice.invoiceId) return
         if (_latestInvoice.value?.invoiceId == invoice.invoiceId) {
             _saveState.update { InvoiceSaveState.Saved }
             return
         }
 
-        savedInvoiceNumber = invoice.invoiceNumber
-        viewModelScope.launch {
-            _saveState.update { InvoiceSaveState.Saving }
-            repository.saveInvoice(invoice, token)
+        // A late "latest" response must not replace the newly generated receipt.
+        loadJob?.cancel()
+        _isLoadingLatestInvoice.value = false
+        saveJob?.cancel()
+        pendingInvoiceId = invoice.invoiceId
+        _saveState.value = InvoiceSaveState.Saving
+        saveJob = viewModelScope.launch {
+            val result = repository.saveInvoice(invoice, token)
+            ensureActive()
+            pendingInvoiceId = null
+            result
                 .onSuccess {
                     _saveState.update { InvoiceSaveState.Saved }
                     _latestInvoice.value = invoice
                 }
                 .onFailure { error ->
-                    savedInvoiceNumber = null
                     _saveState.update {
                         InvoiceSaveState.Error(error.message ?: "No se pudo guardar la factura")
                     }
@@ -58,28 +68,22 @@ class InvoiceReceiptViewModel(
     }
 
     fun loadLatestInvoice(accessToken: String?) {
+        clearLatestInvoice()
         val token = accessToken?.trim().orEmpty()
-        if (token.isEmpty()) {
-            _isLoadingLatestInvoice.update { false }
-            _latestInvoice.update { null }
-            return
-        }
+        if (token.isEmpty()) return
         _isLoadingLatestInvoice.update { true }
-        viewModelScope.launch {
-            repository.getLatestInvoice(token)
-                .onSuccess { invoice ->
-                    _latestInvoice.update { invoice }
-                    _isLoadingLatestInvoice.update { false }
-                }
-                .onFailure {
-                    _latestInvoice.update { null }
-                    _isLoadingLatestInvoice.update { false }
-                }
+        loadJob = viewModelScope.launch {
+            val result = repository.getLatestInvoice(token)
+            ensureActive()
+            _latestInvoice.value = result.getOrNull()
+            _isLoadingLatestInvoice.value = false
         }
     }
 
     fun clearLatestInvoice() {
-        savedInvoiceNumber = null
+        loadJob?.cancel()
+        saveJob?.cancel()
+        pendingInvoiceId = null
         _saveState.update { InvoiceSaveState.Idle }
         _isLoadingLatestInvoice.update { false }
         _latestInvoice.update { null }

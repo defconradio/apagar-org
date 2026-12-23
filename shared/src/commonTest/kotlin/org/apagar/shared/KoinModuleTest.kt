@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import org.apagar.shared.di.initKoin
 import org.apagar.shared.domain.repository.DebtDataRepository
+import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.usecase.CalculateDebtInvoiceUseCase
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
@@ -19,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,6 +37,16 @@ class KoinModuleTest {
     fun tearDown() {
         stopKoin()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun reopeningChatDoesNotReuseTheClosedEngine() {
+        val koin = initKoin {}.koin
+        val first = koin.get<LlmEngine>()
+        first.close()
+        val second = koin.get<LlmEngine>()
+        assertNotSame(first, second)
+        second.close()
     }
 
     @Test
@@ -62,5 +74,4 @@ class KoinModuleTest {
         httpClient.close()
     }
 }
-
 

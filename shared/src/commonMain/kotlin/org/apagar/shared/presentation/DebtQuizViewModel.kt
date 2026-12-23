@@ -144,7 +144,7 @@ class DebtQuizViewModel(
 
     fun openSavedInvoice(invoice: DebtInvoice) {
         calculationJob?.cancel()
-        _uiState.update { it.copy(step = QuizScreenStep.Result(invoice)) }
+        _uiState.update { it.copy(step = QuizScreenStep.Result(invoice, fromHistory = true)) }
     }
 
     fun resetQuiz() {
