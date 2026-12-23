@@ -178,6 +178,8 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
 @Composable
 private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
     val isUser = message.role == ChatRole.USER
+    var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
+    val plain = isUser || (showMetrics && raw)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -204,15 +206,26 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
             } else {
                 SelectionContainer {
                     Text(
-                        text = remember(isUser, message.text) {
-                            if (isUser) AnnotatedString(message.text) else formatAssistantReply(message.text)
+                        text = remember(plain, message.text) {
+                            if (plain) AnnotatedString(message.text) else formatAssistantReply(message.text)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (isUser) HeroCream else HeroInk,
                     )
                 }
             }
-            if (showMetrics) message.metrics?.let { MetricsLabel(it) }
+            if (showMetrics && !isUser) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    message.metrics?.let { MetricsLabel(it) }
+                    if (!message.isStreaming && message.text.isNotBlank()) {
+                        ChatIconButton(
+                            glyph = if (raw) ChatGlyph.FORMATTED else ChatGlyph.SOURCE,
+                            label = if (raw) "Ver con formato" else "Ver texto original",
+                        ) { raw = !raw }
+                        if (raw) Text("Texto original", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }
@@ -221,7 +234,10 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
 @Composable
 private fun MetricsLabel(metrics: InferenceMetrics) {
     Text(
-        text = metrics.describe(),
+        text = buildString {
+            append(metrics.describe())
+            if (!metrics.tokensAreEstimated) metrics.outputTokens?.let { append(" · $it tokens") }
+        },
         style = MaterialTheme.typography.labelSmall,
         fontFamily = FontFamily.Monospace,
         color = InkMuted,

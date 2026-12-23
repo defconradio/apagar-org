@@ -109,10 +109,14 @@ async function generate(model, messages) {
         max_new_tokens: 256,
         return_full_text: false,
     });
-    // The pipeline returns the full chat. Only the new assistant turn is safe to display.
-    const last = result?.generated_text?.at(-1);
-    if (!answer.trim() && last?.role === "assistant" && last.content?.trim()) {
-        answer = last.content;
+    // The streamer can stop at a word boundary. Only accept a continuation from
+    // the newly appended assistant turn, never an earlier reply or the prompt.
+    const chat = result?.generated_text;
+    const last = Array.isArray(chat) && chat.length > messages.length ? chat.at(-1) : null;
+    const final = last?.role === "assistant" && typeof last.content === "string" ? last.content : "";
+    const prefix = answer.trim();
+    if (final.trim().length > prefix.length && final.trimStart().startsWith(prefix)) {
+        answer = final;
         self.postMessage({ text: answer, output: output || null });
     }
     if (!answer.trim()) {
