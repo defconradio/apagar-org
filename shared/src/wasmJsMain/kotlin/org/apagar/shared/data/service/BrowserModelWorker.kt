@@ -50,7 +50,7 @@ private fun request(
     """(() => {
         worker.onmessage = ({data}) => reply(data);
         worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
-        const messages = command === "generate" ? JSON.parse(prompt) : [];
+        const messages = command === "generate" ? [{role: "user", content: prompt}] : [];
         worker.postMessage({command, modelId, messages});
     })()""",
 )

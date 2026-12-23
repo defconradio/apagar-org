@@ -18,6 +18,8 @@ async function load(model) {
 async function generate(model, messages) {
     if (!engine && !(await hasModelInCache(model))) throw new Error("Model evicted");
     await load(model);
+    // Discard the previous answer's KV cache but keep the model weights loaded.
+    await engine.resetChat();
     const stream = await engine.chat.completions.create({
         messages,
         stream: true,

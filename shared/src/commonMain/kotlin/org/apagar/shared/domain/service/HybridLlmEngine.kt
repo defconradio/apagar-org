@@ -1,6 +1,7 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -36,7 +37,6 @@ class HybridLlmEngine(
      */
     private var resolved: LlmEngine? = null
     private val context = ConversationContext()
-    private var nativeConversationStarted = false
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -104,27 +104,15 @@ class HybridLlmEngine(
         if (accepted) {
             if (resolved !== owner) resolved?.close()
             resolved = owner
-            nativeConversationStarted = false
         }
         return accepted
     }
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        // LiteRT retains its own conversation. Seed it once after a switch, not on every turn.
-        val native = engine.backend == InferenceBackend.GEMMA_LITERT
-        val messages = context.messages(prompt, tokenBudget, !native || !nativeConversationStarted)
-        var answer = ""
-        var failed = false
-        engine.generateTurn(messages, tokenBudget).collect { chunk ->
-            if (chunk is GenerationChunk.Text) answer = chunk.text
-            if (chunk is GenerationChunk.Failure) failed = true
-            emit(chunk)
-        }
-        if (!failed && answer.isNotBlank()) {
-            context.remember(prompt, answer)
-            nativeConversationStarted = native
-        }
+        val input = context.promptFor(prompt, tokenBudget)
+        context.remember(prompt)
+        emitAll(engine.generateStreamWithUsage(input, tokenBudget))
     }
 
     override suspend fun warmUp() {
@@ -133,7 +121,6 @@ class HybridLlmEngine(
 
     override fun resetConversation() {
         context.clear()
-        nativeConversationStarted = false
         primary.resetConversation()
         fallback.resetConversation()
     }

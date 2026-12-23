@@ -1,53 +1,38 @@
 package org.apagar.shared.domain.service
 
-import kotlinx.serialization.Serializable
 import org.apagar.shared.domain.model.TokenHeuristic
 
-@Serializable
-data class PromptMessage(val role: String, val content: String)
-
-/** Per-chat state, independent of the lifetime of any loaded model. */
+/** Keep user input only. Model replies belong to the visible transcript, never the next prompt. */
 internal class ConversationContext {
-    private val turns = ArrayDeque<Pair<String, String>>()
+    private val questions = ArrayDeque<String>()
 
-    fun remember(question: String, answer: String) {
-        if (turns.size == MAX_TURNS) turns.removeFirst()
-        turns.addLast(question to answer)
+    fun remember(question: String) {
+        if (questions.lastOrNull() == question) return
+        if (questions.size == MAX_QUESTIONS) questions.removeFirst()
+        questions.addLast(question)
     }
 
-    fun clear() = turns.clear()
+    fun clear() = questions.clear()
 
-    fun messages(prompt: String, tokenBudget: Int, includeContext: Boolean): List<PromptMessage> {
-        val messages = mutableListOf(PromptMessage("user", prompt))
-        if (!includeContext) return messages
-        // Never truncate the current question to accommodate history.
-        val remaining = tokenBudget - TokenHeuristic.estimate(prompt) - MESSAGE_OVERHEAD
+    fun promptFor(question: String, tokenBudget: Int): String {
+        // Gemma requires alternating roles. Send one user message rather than fabricating replies.
+        val parts = mutableListOf(question)
+        val remaining = tokenBudget - TokenHeuristic.estimate(question) - MESSAGE_OVERHEAD
         var room = minOf(remaining, MAX_HISTORY_TOKENS)
-        for ((question, answer) in turns.asReversed()) {
-            val cost = TokenHeuristic.estimate(question) + TokenHeuristic.estimate(answer) + 2 * MESSAGE_OVERHEAD
+        for (previous in questions.asReversed()) {
+            if (previous == question) continue
+            val cost = TokenHeuristic.estimate(previous + SEPARATOR)
             if (cost > room) break
-            messages.add(0, PromptMessage("assistant", answer))
-            messages.add(0, PromptMessage("user", question))
+            parts.add(0, previous)
             room -= cost
         }
-        return messages
+        return parts.joinToString(SEPARATOR)
     }
 
     private companion object {
-        const val MAX_TURNS = 2
+        const val MAX_QUESTIONS = 2
+        const val SEPARATOR = "\n\n"
         const val MAX_HISTORY_TOKENS = 512
         const val MESSAGE_OVERHEAD = 12
-    }
-}
-
-/** Text-only APIs receive the same history without requiring a chat-template implementation. */
-internal fun List<PromptMessage>.asPrompt(): String {
-    if (size == 1) return single().content
-    return joinToString("\n") {
-        when (it.role) {
-            "user" -> "Usuario: ${it.content}"
-            "assistant" -> "Asistente: ${it.content}"
-            else -> it.content
-        }
     }
 }

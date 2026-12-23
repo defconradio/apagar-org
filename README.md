@@ -142,13 +142,11 @@ you can compare across Android and the browser.
    token IDs, excluding the prompt. `≈` marks rates estimated from text when
    a runtime does not supply token counts.
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   keeps up to two completed turns in memory. The app does not prepend a system
-   prompt or read previously saved instructions. The latest question always
-   comes last, and older turns are included only if they fit in full.
-   Switching models releases the previous runtime without clearing that context.
-   Browser workers receive structured messages. Text-only engines receive a
-   formatted prompt, and LiteRT is seeded only when its conversation starts.
-   **Nuevo chat** clears the turns without deleting downloaded files.
+   passes only user input: up to two previous questions that fit in full, then
+   the current question. No system prompt or past model output is included,
+   even when switching models. Replies remain visible and copyable. If you want
+   a model to revise an answer, paste the relevant passage into your question.
+   **Nuevo chat** clears the transcript and questions without deleting model files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.

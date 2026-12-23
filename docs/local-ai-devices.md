@@ -97,11 +97,11 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 2. Switch to Gemma 3. **Preparando modelo…** means the cached model is loading.
    You can type immediately; the first request waits for the same load.
 3. Ask “¿Cómo se llama mi mascota?” Look for the model-change separator.
-   The app adds no system instructions. It passes up to two complete recent
-   turns within a shared history allowance of 512 estimated tokens or less
-   if the current question needs more room. It never sends a cut-off turn.
-   Incomplete responses are not added to this shared history. Recall depends
-   on the model; the visible transcript can be longer than the supplied context.
+   Only your questions carry over. The app includes up to two previous user
+   messages within 512 estimated tokens, then your current message. Browser
+   workers receive a single user message with blank lines between questions.
+   No assistant replies or system instructions are replayed. WebLLM and LiteRT
+   reset their internal chat before generation without reloading the weights.
 4. Tap the pencil to clear the chat. To compare speed fairly, wait for preparation
    to finish, then use the same prompt in a new chat for each model. The browser
    may take time to reclaim memory after worker termination.
