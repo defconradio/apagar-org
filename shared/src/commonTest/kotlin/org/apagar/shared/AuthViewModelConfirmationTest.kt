@@ -222,6 +222,30 @@ class AuthViewModelConfirmationTest {
     }
 
     @Test
+    fun confirmationInAnotherBrowserRequiresSuccessfulSignInNotAnotherEmail() = runTest {
+        val email = "pending@example.com"
+        val repository = FakeAuthRepository(
+            signUpResult = AuthResult.ConfirmationRequired(email),
+            signInResult = AuthResult.ConfirmationRequired(email),
+        )
+        val viewModel = AuthViewModel(repository, testPkce)
+        viewModel.signUp(email, "password123")
+        advanceUntilIdle()
+        viewModel.signIn(email, "password123")
+        advanceUntilIdle()
+        val pending = assertIs<AuthUiState.AwaitingEmailConfirmation>(viewModel.uiState.value)
+        assertTrue(!pending.resendMessage.isNullOrBlank())
+
+        repository.signInResult = AuthResult.Success(AuthSession("test-session", "", null))
+        viewModel.signIn(email, "password123")
+        advanceUntilIdle()
+        assertIs<AuthUiState.SignedIn>(viewModel.uiState.value)
+        assertEquals(0, repository.resendCalls)
+        viewModel.dismissEmailConfirmation(signOut = true)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun dismissEmailConfirmationReturnsToSignedOut() = runTest {
         val repository = FakeAuthRepository()
         val viewModel = AuthViewModel(repository, testPkce)
