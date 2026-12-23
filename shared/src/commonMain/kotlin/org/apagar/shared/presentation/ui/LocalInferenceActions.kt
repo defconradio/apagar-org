@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 /** Callbacks for [LocalInferenceScreen]. */
 @Immutable
 data class LocalInferenceActions(
+    val onBack: () -> Unit,
     val onPromptChange: (String) -> Unit,
     val onRun: () -> Unit,
     val onSelectStarter: (String) -> Unit,

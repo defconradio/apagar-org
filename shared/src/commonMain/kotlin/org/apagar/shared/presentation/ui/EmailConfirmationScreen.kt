@@ -25,32 +25,35 @@ import org.apagar.shared.presentation.ui.theme.InkMuted
 internal fun EmailConfirmationScreen(
     state: AuthUiState.AwaitingEmailConfirmation,
     onResend: () -> Unit,
+    onContinue: () -> Unit,
     onReturn: (registering: Boolean) -> Unit,
 ) {
     Text("Revisa tu correo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
     Text(state.email, fontWeight = FontWeight.Bold, color = HeroDeepBlue, textAlign = TextAlign.Center)
     Text(
-        "Abre el enlace en este dispositivo para activar tu cuenta. " +
-            "Si no encuentras el correo, revisa la carpeta de spam.",
+        "Abre el enlace del correo para activar tu cuenta. " +
+            "Si lo abres en tu teléfono u otro navegador, vuelve aquí y pulsa «Ya confirmé mi correo».",
         textAlign = TextAlign.Center,
     )
     Text(
-        state.resendMessage ?: "Si ya usas Google o GitHub, vuelve y elige ese mismo método.",
+        state.resendMessage ?: "Si no encuentras el correo, revisa la carpeta de spam.",
         style = MaterialTheme.typography.bodySmall,
         color = InkMuted,
         textAlign = TextAlign.Center,
     )
     Button(
-        onClick = onResend,
+        onClick = onContinue,
         enabled = !state.isResending,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
-    ) { Text(if (state.isResending) "Solicitando envío…" else "Reenviar correo") }
+    ) { Text("Ya confirmé mi correo") }
     OutlinedButton(
-        onClick = { onReturn(false) },
+        onClick = onResend,
+        enabled = !state.isResending,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) { Text("Usar otro método", color = HeroInk) }
+    ) { Text(if (state.isResending) "Solicitando envío…" else "Reenviar correo", color = HeroInk) }
+    TextButton(onClick = { onReturn(false) }) { Text("Usar otro método", color = HeroDeepBlue) }
     TextButton(onClick = { onReturn(true) }) { Text("Corregir el correo", color = HeroDeepBlue) }
 }

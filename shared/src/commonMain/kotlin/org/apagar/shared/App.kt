@@ -142,7 +142,7 @@ private fun AppContent(
     LaunchedEffect(latestInvoice?.invoiceId) {
         savedInvoiceCardDismissed = false
     }
-    LaunchedEffect(uiState.step) {
+    LaunchedEffect(uiState.step, backStackEntry) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
             navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true
@@ -215,7 +215,6 @@ private fun AppContent(
                                 },
                                 onOpenAiTest = {
                                     scope.launch { drawerState.close() }
-                                    viewModel.resetQuiz()
                                     navController.navigate(AppDestination.AiTest) {
                                         launchSingleTop = true
                                     }
@@ -361,6 +360,7 @@ private fun AppContent(
                                     LocalInferenceScreen(
                                         uiState = aiState,
                                         actions = LocalInferenceActions(
+                                            onBack = { navController.popBackStack() },
                                             onPromptChange = localInferenceViewModel::updatePrompt,
                                             onRun = localInferenceViewModel::run,
                                             onSelectStarter = localInferenceViewModel::sendPrompt,

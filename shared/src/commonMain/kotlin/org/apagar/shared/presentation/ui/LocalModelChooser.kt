@@ -54,7 +54,10 @@ internal fun ModelChooser(
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Modelos locales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BackArrowButton("Volver al chat", onDismiss)
+                Text("Modelos locales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
             Column(Modifier.selectableGroup()) {
                 menu.choices.forEach { choice ->
                     ModelRow(choice, selected = choice.id == menu.effectiveId, busy = state.isBusy) {

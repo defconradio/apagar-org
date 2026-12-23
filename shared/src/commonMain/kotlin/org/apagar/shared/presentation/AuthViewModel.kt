@@ -192,12 +192,18 @@ class AuthViewModel(
     }
 
     fun signIn(email: String, password: String) {
+        val previous = _uiState.value
+        if (previous is AuthUiState.Loading || previous is AuthUiState.SignedIn) return
+        val confirming = previous is AuthUiState.AwaitingEmailConfirmation
+        _uiState.value = AuthUiState.Loading
         viewModelScope.launch {
-            _uiState.update { AuthUiState.Loading }
             when (val result = repository.signInWithEmail(email, password)) {
                 is AuthResult.Success -> persistSignedInSession(result.session)
                 is AuthResult.ConfirmationRequired -> _uiState.update {
-                    AuthUiState.AwaitingEmailConfirmation(email = email)
+                    AuthUiState.AwaitingEmailConfirmation(
+                        email = email,
+                        resendMessage = if (confirming) "Aún no se ha confirmado tu correo. Abre el enlace." else null,
+                    )
                 }
                 is AuthResult.Failure -> _uiState.update { AuthUiState.Error(result.message) }
             }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.presentation.LocalInferenceUiState
@@ -45,17 +47,26 @@ internal fun ModelHeader(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        BackArrowButton("Volver desde el chat", actions.onBack)
         Column(
             modifier = Modifier.weight(1f)
                 .clickable(enabled = !state.modelMenu.isEmpty, onClickLabel = "Ver modelos") { open = true }
                 .padding(12.dp),
         ) {
-            val title = state.activeModelName ?: "Modelos locales"
-            Text(
-                text = if (state.modelMenu.isEmpty) title else "$title  ▾",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = state.activeModelName ?: "Modelos locales",
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!state.modelMenu.isEmpty) DropdownChevronIcon(Modifier.size(18.dp))
+            }
             if (state.canChat) {
                 Text("En tu dispositivo", style = MaterialTheme.typography.labelMedium, color = HeroDeepBlue)
             }

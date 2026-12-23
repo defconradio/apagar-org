@@ -26,6 +26,8 @@ private const val OUTPUT_LANGUAGE = "es"
 @OptIn(ExperimentalWasmJsInterop::class)
 internal fun jsStringToKotlin(value: JsString): String = js("value")
 
+internal fun isSecureContext(): Boolean = js("globalThis.isSecureContext === true")
+
 /** True when the Prompt API global exists (Chrome 148+ desktop only). */
 internal fun hasLanguageModel(): Boolean = js("typeof LanguageModel !== 'undefined'")
 

@@ -15,4 +15,16 @@ internal class EmailFormState {
         registering = signUp
         password = ""
     }
+
+    fun finishConfirmation(address: String, actions: AuthActions) {
+        // A link opened in another browser cannot sign this tab in. Use the normal password grant.
+        if (password.isNotEmpty() && email.trim().equals(address, ignoreCase = true)) {
+            registering = false
+            actions.onSignIn(address, password)
+        } else {
+            email = address
+            selectMode(false)
+            actions.onReturn()
+        }
+    }
 }

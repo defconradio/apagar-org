@@ -70,6 +70,7 @@ fun AuthScreen(
                     is AuthUiState.AwaitingEmailConfirmation -> EmailConfirmationScreen(
                         state = authState,
                         onResend = actions.onResend,
+                        onContinue = { form.finishConfirmation(authState.email, actions) },
                         onReturn = { signUp ->
                             form.email = authState.email
                             form.selectMode(signUp)
