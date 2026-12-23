@@ -30,6 +30,7 @@ const system = { role: "system", content: "Responde en español, de forma clara 
 let generator;
 let loadedModel;
 let history = [];
+let phase;
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -79,7 +80,11 @@ async function load(model, download) {
 }
 
 async function generate(model, prompt) {
+    phase = "cache";
+    if (!generator && !await cached(model)) throw new Error("Incomplete cache");
+    phase = "load";
     await load(model, false);
+    phase = "generate";
     const user = { role: "user", content: prompt };
     let answer = "";
     let output = 0;
@@ -93,14 +98,24 @@ async function generate(model, prompt) {
             self.postMessage({ text: answer, output });
         },
     });
-    await generator([system, ...history, user], {
+    const [result] = await generator([system, ...history, user], {
         streamer,
         tokenizer_encode_kwargs: model.templateOptions ?? {},
         max_new_tokens: 256,
         return_full_text: false,
     });
-    self.postMessage({ output });
-    if (answer) history = [...history, user, { role: "assistant", content: answer }].slice(-4);
+    // The pipeline returns the full chat. Only the new assistant turn is safe to display.
+    const last = result?.generated_text?.at(-1);
+    if (!answer.trim() && last?.role === "assistant" && last.content?.trim()) {
+        answer = last.content;
+        self.postMessage({ text: answer, output: output || null });
+    }
+    if (!answer.trim()) {
+        phase = "empty";
+        throw new Error("No visible output");
+    }
+    if (output) self.postMessage({ output });
+    history = [...history, user, { role: "assistant", content: answer }].slice(-4);
 }
 
 async function run({ command, modelId, prompt }) {
@@ -130,9 +145,13 @@ async function run({ command, modelId, prompt }) {
 }
 
 self.onmessage = async ({ data }) => {
+    phase = data.command;
     try {
         self.postMessage({ ...await run(data), done: true });
-    } catch {
-        self.postMessage({ done: true, failed: true });
+    } catch (error) {
+        // Never forward raw exception text: it can include user input or resource URLs.
+        const failure = /out of memory|allocation failed|cannot enlarge memory/i.test(error?.message)
+            ? "memory" : phase;
+        self.postMessage({ done: true, failed: true, failure });
     }
 };

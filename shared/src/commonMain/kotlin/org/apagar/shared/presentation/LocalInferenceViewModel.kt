@@ -134,13 +134,15 @@ class LocalInferenceViewModel(
                             ),
                         )
                     }
-                    is LocalGenerationEvent.Done ->
+                    is LocalGenerationEvent.Done -> {
                         applyResult(
                             state = _uiState,
                             result = event.result,
                             assistantMsgId = assistantMsgId,
                             submittedPrompt = trimmed,
                         )
+                        if (event.result is LlmGenerationResult.Failed) refreshSupport()
+                    }
                 }
             }
         }
@@ -253,13 +255,14 @@ private fun applyResult(
                 notice = "El texto es demasiado largo para el modelo local " +
                     "(${result.estimatedTokens} tokens estimados, máximo ${result.budget}). " +
                     "Reduce tu problema y vuelve a intentar.",
-                restorePrompt = submittedPrompt,
+                restorePrompt = submittedPrompt.takeIf { current.prompt.isBlank() },
             )
 
             is LlmGenerationResult.Failed -> failedTurnState(
                 state = current,
                 assistantMsgId = assistantMsgId,
                 notice = result.message,
+                restorePrompt = submittedPrompt.takeIf { current.prompt.isBlank() },
             )
         }
     }

@@ -35,9 +35,11 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
         var last = ""
         var reportedOutputTokens: Int? = null
         var reportedPromptTokens: Int? = null
+        var failure: LlmGenerationResult.Failed? = null
 
         engine.generateStreamWithUsage(prompt, tokenBudget).collect { chunk ->
             when (chunk) {
+                is GenerationChunk.Failure -> failure = LlmGenerationResult.Failed(chunk.message)
                 is GenerationChunk.Text -> {
                     if (chunk.text.isEmpty()) return@collect
                     last = chunk.text
@@ -73,7 +75,7 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
             reportedOutputTokens = reportedOutputTokens,
             reportedPromptTokens = reportedPromptTokens,
         )
-        emit(LocalGenerationEvent.Done(outcomeFor(last, metrics)))
+        emit(LocalGenerationEvent.Done(failure ?: outcomeFor(last, metrics)))
     }
 
     /**

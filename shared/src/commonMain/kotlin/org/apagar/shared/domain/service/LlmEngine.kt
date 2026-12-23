@@ -9,13 +9,14 @@ import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelMenu
 
 /**
- * One emission of a generation: either the text produced so far, or the platform's final token
- * accounting for the whole generation.
+ * A generation emits cumulative text, final token accounting or a user-safe failure.
  */
 sealed interface GenerationChunk {
 
     /** Cumulative text and, when available, the generated token count excluding the prompt. */
     data class Text(val text: String, val outputTokens: Int? = null) : GenerationChunk
+
+    data class Failure(val message: String) : GenerationChunk
 
     /**
      * The platform's token accounting for the completed generation. [outputTokens] and

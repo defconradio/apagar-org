@@ -11,6 +11,7 @@ import kotlin.js.js
 internal external interface WorkerReply : JsAny {
     val done: Boolean
     val failed: Boolean
+    val failure: String?
     val cached: Boolean
     val unsupported: Boolean
     val bufferMiB: Int?
@@ -48,7 +49,7 @@ private fun request(
 ): Unit = js(
     """(() => {
         worker.onmessage = ({data}) => reply(data);
-        worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true});
+        worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
         worker.postMessage({command, modelId, prompt});
     })()""",
 )
@@ -63,6 +64,7 @@ internal class BrowserModelWorker {
         command: String,
         model: BrowserModel,
         prompt: String = "",
+        onFailure: (String?) -> Unit = {},
         onUpdate: suspend (WorkerReply) -> Unit = {},
     ): WorkerReply? {
         if (backend != model.backend) close()
@@ -79,6 +81,9 @@ internal class BrowserModelWorker {
                 reply = channel.nextReply()
             }
             result = reply?.takeUnless { it.failed }
+            if (result == null && replies === channel) {
+                onFailure(if (reply == null) "timeout" else reply.failure)
+            }
         } finally {
             channel.close()
             if (replies === channel) {

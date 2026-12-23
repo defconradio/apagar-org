@@ -88,7 +88,8 @@ internal class BrowserLlmEngine : UsageReportingEngine {
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
-        val result = worker.execute("generate", model, prompt) { reply ->
+        var failure: String? = null
+        val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
             val text = reply.text
             if (text != null) {
                 emit(GenerationChunk.Text(text, reply.output))
@@ -96,7 +97,23 @@ internal class BrowserLlmEngine : UsageReportingEngine {
                 reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
             }
         }
-        if (result == null) model.probe(worker)
+        if (result == null) {
+            emit(GenerationChunk.Failure(failureMessage(failure)))
+            model.probe(worker)
+        }
+    }
+
+    private fun failureMessage(code: String?): String {
+        val detail = when (code) {
+            "cache" -> "Faltan archivos en el navegador. Vuelve a descargar el modelo."
+            "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
+            "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
+            "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
+            "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
+            "worker" -> "Se interrumpió el proceso del navegador. Recarga la página."
+            else -> "Falló la generación local. Prueba con un chat nuevo."
+        }
+        return "${model.name}: $detail"
     }
 
     override fun resetConversation() = worker.close()
