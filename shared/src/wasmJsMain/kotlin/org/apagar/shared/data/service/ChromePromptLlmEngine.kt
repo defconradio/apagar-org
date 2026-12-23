@@ -16,8 +16,10 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -120,17 +122,30 @@ class ChromePromptLlmEngine : LlmEngine {
     private var warmedSession: LanguageModelSession? = null
 
     override suspend fun support(): DeviceSupport = when {
+        !isSecureContext() -> DeviceSupport(
+            availability = EngineAvailability.UNAVAILABLE,
+            summary = "Gemini Nano requiere una conexión segura. Abre https://apagar.org en Chrome de escritorio " +
+                "o usa localhost para probarlo en este equipo.",
+            reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
+        )
         !hasLanguageModel() -> unsupportedBrowser()
         chromeMajorVersion() in 1 until MIN_CHROME_VERSION -> outdatedChrome()
         else -> availabilitySupport()
     }
 
-    /**
-     * Gemini Nano is the only model available here, and Chrome owns it — there is no file for the
-     * app to download or swap. It is reported anyway, so a browser that cannot run it shows the
-     * reason instead of an empty chooser.
-     */
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
+    override suspend fun modelMenu(): LocalModelMenu {
+        val platform = LocalModelChooser.platformMenu(support())
+        val androidOnly = LocalModelCatalogue.all.map { model ->
+            ModelChoice(
+                id = model.id,
+                displayName = model.displayName,
+                subtitle = model.sizeGigabytes,
+                enabled = false,
+                blockedReason = "Disponible solo en la app para Android",
+            )
+        }
+        return platform.copy(choices = platform.choices + androidOnly)
+    }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {
