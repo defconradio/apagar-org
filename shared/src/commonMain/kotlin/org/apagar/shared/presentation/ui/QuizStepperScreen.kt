@@ -101,7 +101,7 @@ fun QuizStepperScreen(
 
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(key(stepIndex) { rememberScrollState() })
                     .padding(horizontal = if (isMobileQuiz) 16.dp else 32.dp)

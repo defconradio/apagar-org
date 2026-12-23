@@ -45,6 +45,7 @@ internal fun ModelHeader(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        BackArrowButton("Volver desde el chat", actions.onBack)
         Column(
             modifier = Modifier.weight(1f)
                 .clickable(enabled = !state.modelMenu.isEmpty, onClickLabel = "Ver modelos") { open = true }

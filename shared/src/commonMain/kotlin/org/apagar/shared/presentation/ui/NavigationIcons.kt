@@ -2,13 +2,17 @@ package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.ui.theme.HeroInk
@@ -29,6 +33,18 @@ private const val SHOULDER_WIDTH_RATIO = 0.64f
 private const val SHOULDER_HEIGHT_RATIO = 0.44f
 private const val ARC_START_DEG = 180f
 private const val ARC_SWEEP_DEG = 180f
+private const val BACK_TURN_DEG = 90f
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun BackArrowButton(label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+    ) {
+        DropdownChevronIcon(Modifier.size(DEFAULT_ICON_SIZE_DP.dp).rotate(BACK_TURN_DEG))
+    }
+}
 
 @Suppress("FunctionNaming")
 @Composable
