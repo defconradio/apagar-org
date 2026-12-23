@@ -1,0 +1,73 @@
+package org.apagar.shared.domain.model
+
+/**
+ * Turns the catalogue and the platform's own model into the rows the chooser shows.
+ *
+ * Pure Kotlin, so the rules about what is offered and what is refused can be unit tested without a
+ * device. The two refusals are deliberately different: the platform model is refused because the
+ * *system* lacks the runtime, while a catalogue option is refused because the *device* lacks the
+ * memory.
+ */
+object LocalModelChooser {
+
+    /** Shown for a catalogue option the device does not have the memory to host. */
+    const val NOT_ENOUGH_RAM = "No cabe en este dispositivo: falta memoria."
+
+    /** Where the platform model comes from, as the first row of the chooser. */
+    fun platformChoice(support: DeviceSupport): ModelChoice {
+        val canRun = canServe(support.availability)
+        return ModelChoice(
+            id = PlatformModel.ID,
+            displayName = PlatformModel.DISPLAY_NAME,
+            subtitle = PlatformModel.SUBTITLE,
+            enabled = canRun,
+            // The platform's own explanation names the missing piece — AICore, the browser version,
+            // the OS release — which is more use to the user than a generic "unavailable".
+            blockedReason = if (canRun) null else support.summary,
+        )
+    }
+
+    /** The platform model as a whole menu, for engines whose only model is the platform's. */
+    fun platformMenu(support: DeviceSupport): LocalModelMenu {
+        val choice = platformChoice(support)
+        return LocalModelMenu(
+            choices = listOf(choice),
+            effectiveId = choice.id.takeIf { choice.enabled },
+        )
+    }
+
+    /** The catalogue options this device has the memory to run, best first. */
+    fun choices(deviceMemoryBytes: Long): List<ModelChoice> =
+        LocalModelCatalogue.all.map { option -> choiceFor(option, deviceMemoryBytes) }
+
+    /**
+     * True when the device can host [option].
+     *
+     * A device that reports no memory at all is not gated: the value is unknown rather than zero, and
+     * refusing every model on an unknown reading would make the chooser useless.
+     */
+    fun fits(option: LocalModelOption, deviceMemoryBytes: Long): Boolean =
+        deviceMemoryBytes <= 0L || deviceMemoryBytes >= option.minTotalMemoryBytes
+
+    private fun choiceFor(option: LocalModelOption, deviceMemoryBytes: Long): ModelChoice {
+        val fits = fits(option, deviceMemoryBytes)
+        return ModelChoice(
+            id = option.id,
+            displayName = option.displayName,
+            subtitle = "${option.sizeGigabytes} · necesita ${option.requiredMemoryGigabytes} GB de RAM",
+            enabled = fits,
+            blockedReason = if (fits) null else NOT_ENOUGH_RAM,
+            isAppOwned = true,
+        )
+    }
+
+    /** An availability that means the model can be used, now or after a download. */
+    private fun canServe(availability: EngineAvailability): Boolean = when (availability) {
+        EngineAvailability.AVAILABLE,
+        EngineAvailability.DOWNLOADABLE,
+        EngineAvailability.DOWNLOADING,
+        -> true
+
+        EngineAvailability.UNAVAILABLE -> false
+    }
+}

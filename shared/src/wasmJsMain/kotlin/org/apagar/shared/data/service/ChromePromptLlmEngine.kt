@@ -16,6 +16,8 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelChooser
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -122,6 +124,13 @@ class ChromePromptLlmEngine : LlmEngine {
         chromeMajorVersion() in 1 until MIN_CHROME_VERSION -> outdatedChrome()
         else -> availabilitySupport()
     }
+
+    /**
+     * Gemini Nano is the only model available here, and Chrome owns it — there is no file for the
+     * app to download or swap. It is reported anyway, so a browser that cannot run it shows the
+     * reason instead of an empty chooser.
+     */
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {

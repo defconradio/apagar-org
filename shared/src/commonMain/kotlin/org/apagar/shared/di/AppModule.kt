@@ -7,6 +7,7 @@ import org.apagar.shared.data.repository.LocalDebtDataRepositoryImpl
 import org.apagar.shared.data.repository.SupabaseAuthRepository
 import org.apagar.shared.data.repository.SupabaseInvoiceRepository
 import org.apagar.shared.domain.model.AuthConfig
+import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.repository.DebtDataRepository
 import org.apagar.shared.domain.repository.EvaluationRecordRepository
@@ -61,6 +62,16 @@ val appModule = module {
                     "sb_publishable_RPYfXeLEcMqG9cxA6sLkJw_uc-Hxt5I"
                 )
             )
+        )
+    }
+
+    // Local fallback model selection. Blank means "pick the best option this device can run";
+    // GEMMA_MODEL_ID pins a specific catalogue entry and GEMMA_MODEL_URL overrides the download
+    // source outright, for deployments that mirror the file themselves.
+    single<GemmaModelConfig> {
+        GemmaModelConfig(
+            modelId = getProperty("GEMMA_MODEL_ID", ""),
+            modelUrl = getProperty("GEMMA_MODEL_URL", ""),
         )
     }
 

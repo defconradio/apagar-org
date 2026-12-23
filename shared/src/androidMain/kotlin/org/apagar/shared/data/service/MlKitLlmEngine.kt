@@ -17,6 +17,8 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableExplainer
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
+import org.apagar.shared.domain.model.LocalModelChooser
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 
@@ -56,6 +58,13 @@ class MlKitLlmEngine : LlmEngine {
             canDownload = availability == EngineAvailability.DOWNLOADABLE,
         )
     }
+
+    /**
+     * Gemini Nano is the only model this engine serves, and the app cannot swap it: the model lives
+     * in the AICore system service, not in a file the app owns. It is still reported so the chooser
+     * can show it — disabled, with the platform's own explanation, on hardware without AICore.
+     */
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (support().availability != EngineAvailability.DOWNLOADABLE) {

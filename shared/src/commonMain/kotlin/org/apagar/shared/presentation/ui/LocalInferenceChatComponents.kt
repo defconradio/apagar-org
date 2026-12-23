@@ -32,7 +32,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,6 +58,7 @@ import org.apagar.shared.presentation.ui.theme.PaperVariant
 import org.apagar.shared.presentation.ui.theme.StampRed
 
 private const val FEED_PADDING_DP = 16
+private const val FOLLOW_THRESHOLD = 1
 private const val FEED_SPACING_DP = 12
 private const val BUBBLE_CORNER_DP = 16
 private const val BUBBLE_TAIL_CORNER_DP = 4
@@ -95,9 +98,22 @@ internal fun ChatMessageFeed(
 
     val listState = rememberLazyListState()
     val lastTextLength = messages.lastOrNull()?.text?.length ?: 0
-    LaunchedEffect(messages.size, lastTextLength) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+
+    // Follow the output while it streams, but stop following as soon as the user scrolls away.
+    // Auto-scrolling on every chunk used to fight the user: scrolling up to re-read something was
+    // immediately undone by the next token, so the feed could not be read while it grew.
+    val lastIndex = messages.lastIndex
+    val isFollowingOutput by remember(lastIndex) {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= lastIndex - FOLLOW_THRESHOLD
+        }
+    }
+    LaunchedEffect(messages.size, lastTextLength, isFollowingOutput) {
+        if (messages.isNotEmpty() && isFollowingOutput) {
+            // scrollToItem, not animateScrollToItem: each new chunk used to cancel the running
+            // animation, so the feed never actually landed on the last item.
+            listState.scrollToItem(messages.lastIndex)
         }
     }
 
@@ -139,7 +155,7 @@ private fun EmptyChatState(
         }
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "Chat local con Gemini Nano",
+            text = "Chat local en el dispositivo",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
             color = HeroInk,
@@ -236,6 +252,7 @@ private fun ChatBubble(message: ChatMessage) {
                     AssistantBubbleHeader(
                         isStreaming = message.isStreaming,
                         metrics = message.metrics,
+                        modelName = message.modelName,
                     )
                 }
                 if (message.isStreaming && message.text.isBlank()) {
@@ -259,13 +276,14 @@ private fun ChatBubble(message: ChatMessage) {
 private fun AssistantBubbleHeader(
     isStreaming: Boolean,
     metrics: InferenceMetrics?,
+    modelName: String?,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "GEMINI NANO",
+            text = modelName?.uppercase() ?: "IA LOCAL",
             style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,

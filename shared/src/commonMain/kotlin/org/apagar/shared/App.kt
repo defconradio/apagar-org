@@ -59,6 +59,7 @@ import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.LocalInferenceViewModel
+import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
 import org.apagar.shared.presentation.ui.AccountAvatarButton
@@ -379,8 +380,18 @@ private fun AppContent(
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,
                                             onClear = localInferenceViewModel::clearConversation,
-                                            onDownloadModel = localInferenceViewModel::downloadModel,
+                                            onDownloadModel = {
+                                                localInferenceViewModel.manageModelFile(
+                                                    ModelFileAction.DOWNLOAD,
+                                                )
+                                            },
+                                            onDeleteModel = {
+                                                localInferenceViewModel.manageModelFile(
+                                                    ModelFileAction.DELETE,
+                                                )
+                                            },
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
+                                            onSelectModel = localInferenceViewModel::selectModel,
                                         ),
                                     )
                                 }

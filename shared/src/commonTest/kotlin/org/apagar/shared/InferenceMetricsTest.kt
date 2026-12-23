@@ -34,10 +34,10 @@ class InferenceMetricsTest {
     }
 
     @Test
-    fun describesThroughputAndTokenCount() {
+    fun describesOnlyTheThroughput() {
         val metrics = InferenceMetrics(outputTokens = 124, duration = 6_700.milliseconds)
 
-        assertEquals("18.5 tok/s · 124 tokens", metrics.describe())
+        assertEquals("18.5 tok/s", metrics.describe())
     }
 
     @Test
@@ -66,7 +66,7 @@ class InferenceMetricsTest {
         val metrics = InferenceMetrics(outputTokens = 0, duration = 1_000.milliseconds)
 
         assertNull(metrics.tokensPerSecond)
-        assertEquals("1000 ms", metrics.describe())
+        assertEquals("—", metrics.describe())
     }
 
     @Test

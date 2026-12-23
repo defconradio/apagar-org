@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.LocalModelMenu
 
 /**
  * One emission of a generation: either the text produced so far, or the platform's final token
@@ -32,6 +34,13 @@ sealed interface GenerationChunk {
  */
 interface LlmEngine {
 
+    /**
+     * The runtime this engine serves. [InferenceBackend.NONE] means the engine cannot run at all
+     * here, which is the default for engines that have not opted in.
+     */
+    val backend: InferenceBackend
+        get() = InferenceBackend.NONE
+
     /** Reports whether the on-device model can run here, with a user-facing explanation. */
     suspend fun support(): DeviceSupport
 
@@ -40,6 +49,34 @@ interface LlmEngine {
      * platform reports bytes, or null to signal an indeterminate download.
      */
     suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome
+
+    /**
+     * Removes the downloaded model from storage, reclaiming the space it occupies.
+     *
+     * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
+     * on-device inference needs a way to give that space back. Default is a no-op for engines that
+     * download nothing.
+     */
+    suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
+
+    /**
+     * The models this engine can offer the user, together with the one that will answer.
+     *
+     * Engines that serve a single platform-provided model still return one entry, so the chooser can
+     * show it — and, when the platform cannot run it, explain why rather than leaving the user
+     * wondering whether the app is broken.
+     */
+    suspend fun modelMenu(): LocalModelMenu = LocalModelMenu()
+
+    /**
+     * Switches to [modelId], which must be one of [modelMenu]'s choices.
+     *
+     * Switching does not download anything: the newly chosen model becomes the one that
+     * [downloadModel] fetches, and the previously chosen one stays on disk until it is deleted.
+     *
+     * Returns false when the engine does not know [modelId] or cannot run it here.
+     */
+    suspend fun selectModel(modelId: String): Boolean = false
 
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as

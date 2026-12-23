@@ -3,6 +3,7 @@ package org.apagar.shared.presentation
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /** Sender role for a message in the on-device chat feed. */
@@ -19,6 +20,11 @@ data class ChatMessage(
     val isStreaming: Boolean = false,
     /** Measured cost of the generation that produced this message, when known. */
     val metrics: InferenceMetrics? = null,
+    /**
+     * Name of the model that produced this message, so the bubble says which runtime answered
+     * instead of naming one fixed model.
+     */
+    val modelName: String? = null,
 )
 
 /**
@@ -44,6 +50,10 @@ data class LocalInferenceUiState(
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
     /** Throughput of the in-flight generation, or null when nothing is running. */
     val liveMetrics: InferenceMetrics? = null,
+    /** Name of the model that is answering, shown in the chat bubbles. */
+    val activeModelName: String? = null,
+    /** The models the user can choose from, and the one that is pinned. */
+    val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
     val estimatedTokens: Int
         get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())

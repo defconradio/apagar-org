@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.DiscountGreen
@@ -55,7 +55,6 @@ private const val HEADER_BADGE_SIZE_DP = 36
 private const val HEADER_ICON_SIZE_DP = 18
 private const val STATUS_DOT_SIZE_DP = 8
 private const val DIVIDER_ALPHA = 0.16f
-private const val PERCENT_SCALE = 100
 private const val METRICS_STRIP_ALPHA = 0.55f
 
 /** Callbacks for [LocalInferenceScreen]. */
@@ -67,7 +66,9 @@ data class LocalInferenceActions(
     val onStop: () -> Unit,
     val onClear: () -> Unit,
     val onDownloadModel: () -> Unit,
+    val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
+    val onSelectModel: (String) -> Unit,
 )
 
 /**
@@ -83,7 +84,6 @@ fun LocalInferenceScreen(
     modifier: Modifier = Modifier,
 ) {
     val isModelReady = uiState.support.availability == EngineAvailability.AVAILABLE
-    val showStatusBanner = !isModelReady || uiState.isDownloading
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -109,27 +109,13 @@ fun LocalInferenceScreen(
                     onClear = actions.onClear,
                 )
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-                if (showStatusBanner) {
-                    ModelStatusBanner(
-                        support = uiState.support,
-                        isDownloading = uiState.isDownloading,
-                        downloadProgress = uiState.downloadProgress,
-                        onDownloadModel = actions.onDownloadModel,
-                    )
-                    HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
-                }
-                ChatMessageFeed(
-                    messages = uiState.messages,
+                ModelSection(uiState = uiState, actions = actions)
+                ConversationBody(
+                    uiState = uiState,
                     isModelReady = isModelReady,
-                    onSelectStarter = actions.onSelectStarter,
+                    actions = actions,
                     modifier = Modifier.weight(1f),
                 )
-                uiState.notice?.let { message ->
-                    NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
-                }
-                uiState.liveMetrics?.let { metrics ->
-                    LiveMetricsStrip(metrics = metrics, isRunning = uiState.isRunning)
-                }
                 HorizontalDivider(color = HeroInk.copy(alpha = DIVIDER_ALPHA))
                 ChatComposer(
                     uiState = uiState,
@@ -139,6 +125,35 @@ fun LocalInferenceScreen(
                     onStop = actions.onStop,
                 )
             }
+        }
+    }
+}
+
+/**
+ * The scrolling conversation, with the notice and the live metrics strip underneath it.
+ *
+ * It is a separate composable so the screen function stays within the length the linter allows.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationBody(
+    uiState: LocalInferenceUiState,
+    isModelReady: Boolean,
+    actions: LocalInferenceActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        ChatMessageFeed(
+            messages = uiState.messages,
+            isModelReady = isModelReady,
+            onSelectStarter = actions.onSelectStarter,
+            modifier = Modifier.weight(1f),
+        )
+        uiState.notice?.let { message ->
+            NoticeBanner(message = message, onDismiss = actions.onDismissNotice)
+        }
+        uiState.liveMetrics?.let { metrics ->
+            LiveMetricsStrip(metrics = metrics, isRunning = uiState.isRunning)
         }
     }
 }
@@ -171,14 +186,6 @@ private fun LiveMetricsStrip(
                 fontFamily = FontFamily.Monospace,
                 color = HeroInk,
             )
-            metrics.timeToFirstTokenMs?.let { ttft ->
-                Text(
-                    text = "· ${ttft} ms hasta el primer token",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = InkMuted,
-                )
-            }
         }
     }
 }
@@ -209,8 +216,10 @@ private fun ChatHeader(
             }
         }
         Column(modifier = Modifier.weight(1f)) {
+            // The feature's name, not the model's: which model answers is the chooser's job, and
+            // naming it in two places meant the two could disagree.
             Text(
-                text = "Gemini Nano",
+                text = "IA en el dispositivo",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = HeroInk,
@@ -259,83 +268,6 @@ private fun ClearChatButton(onClick: () -> Unit) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ModelStatusBanner(
-    support: DeviceSupport,
-    isDownloading: Boolean,
-    downloadProgress: Float?,
-    onDownloadModel: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = PaperVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = support.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = HeroInk,
-                )
-            }
-            if (isDownloading) {
-                DownloadProgressRow(progress = downloadProgress)
-            } else if (support.canDownload) {
-                Button(
-                    onClick = onDownloadModel,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = HeroInk,
-                        contentColor = HeroCream,
-                    ),
-                ) {
-                    Text(
-                        text = "Descargar modelo local",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun DownloadProgressRow(progress: Float?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (progress != null) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = HeroInk,
-                trackColor = HeroIceBlue,
-            )
-            Text(
-                text = "Descargando… ${(progress * PERCENT_SCALE).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = InkMuted,
-            )
-        } else {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = HeroInk,
-                trackColor = HeroIceBlue,
-            )
-            Text(
-                text = "Descargando modelo local…",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = InkMuted,
-            )
-        }
-    }
-}
-
 private fun statusVisuals(availability: EngineAvailability): Pair<Color, String> = when (availability) {
     EngineAvailability.AVAILABLE -> DiscountGreen to "Listo · 100% en el dispositivo"
     EngineAvailability.DOWNLOADABLE -> HeroDeepBlue to "Descarga disponible"
