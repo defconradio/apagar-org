@@ -3,6 +3,7 @@
 package org.apagar.shared.data.service
 
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.await
 import kotlinx.coroutines.coroutineScope
@@ -161,7 +162,9 @@ class ChromePromptLlmEngine : LlmEngine {
         if (warmedSession != null) return
         if (support().availability != EngineAvailability.AVAILABLE) return
         warmedSession = try {
-            createSession().await()
+            createSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Throwable) {
             Napier.w("No se pudo precalentar la sesión local", e)
             null
@@ -175,6 +178,8 @@ class ChromePromptLlmEngine : LlmEngine {
         }
         val session = try {
             takeSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Throwable) {
             Napier.w("LanguageModel.create() falló", e)
             emit("")
@@ -197,7 +202,7 @@ class ChromePromptLlmEngine : LlmEngine {
     private suspend fun takeSession(): LanguageModelSession {
         val warmed = warmedSession
         warmedSession = null
-        return warmed ?: createSession().await()
+        return warmed ?: createSession()
     }
 
     /** Emits cumulative snapshots until the stream closes, so partial text renders immediately. */

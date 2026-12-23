@@ -129,7 +129,7 @@ private fun ModelChoices(
                         if (!selected) actions.onSelectModel(choice.id)
                         onDismiss()
                     }
-                    if (selected && state.canDelete && !state.isBusy) {
+                    if (selected && state.canDelete && !state.isBusy && !state.isPreparing) {
                         DeleteModelAction(choice.displayName) {
                             onDismiss()
                             actions.onDeleteModel()

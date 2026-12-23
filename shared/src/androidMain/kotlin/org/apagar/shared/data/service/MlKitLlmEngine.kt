@@ -33,8 +33,8 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  */
 class MlKitLlmEngine : UsageReportingEngine {
 
-    private val modelRef = lazy { Generation.getClient() }
-    private val model: GenerativeModel get() = modelRef.value
+    private var client: GenerativeModel? = null
+    private val model: GenerativeModel get() = client ?: Generation.getClient().also { client = it }
 
     override suspend fun support(): DeviceSupport {
         val availability = try {
@@ -149,9 +149,10 @@ class MlKitLlmEngine : UsageReportingEngine {
             emit(GenerationChunk.Usage(outputTokens = outputTokens, promptTokens = promptTokens))
         }
 
-    /** Releases the AICore client; call when the owning ViewModel is destroyed. */
+    /** Switching back to Nano must acquire a fresh client, not reuse a closed one. */
     override fun close() {
-        if (modelRef.isInitialized()) model.close()
+        client?.close()
+        client = null
     }
 
     private fun availabilityOf(status: Int): EngineAvailability = when (status) {

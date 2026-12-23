@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -114,7 +114,19 @@ internal fun ChatMessageFeed(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(items = messages, key = { it.id }) { message -> ChatBubble(message, showMetrics) }
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                val previous = messages.getOrNull(index - 1)?.modelName
+                if (message.role == ChatRole.USER && previous != null && message.modelName != previous) {
+                    Text(
+                        "Modelo cambiado a ${message.modelName}",
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        textAlign = TextAlign.Center,
+                        color = InkMuted,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                ChatBubble(message, showMetrics)
+            }
             item { Spacer(Modifier.height(1.dp)) }
         }
         if (!follow) {

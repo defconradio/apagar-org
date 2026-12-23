@@ -137,8 +137,13 @@ you can compare across Android and the browser.
    **Mostrar estadísticas (tok/s)** shows the average output rate below each
    reply, including the wait for the first token. CPU models count generated
    token IDs, excluding the prompt. `≈` marks rates estimated from text when
-   a runtime does not supply token counts. The worker keeps up to two previous turns
-   in memory. Stopping generation or switching worker models releases that context.
+   a runtime does not supply token counts.
+4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
+   holds the shared instruction and up to two short, completed turns in memory.
+   Switching models releases the previous runtime without clearing that context.
+   Browser workers receive structured messages. Text-only engines receive a
+   formatted prompt, and LiteRT is seeded only when its conversation starts.
+   **Nuevo chat** clears the turns, not the shared instruction or downloaded files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.

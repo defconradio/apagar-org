@@ -1,6 +1,7 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -34,6 +35,8 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
+    private val context = ConversationContext()
+    private var nativeConversationStarted = false
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -94,23 +97,33 @@ class HybridLlmEngine(
         val accepted = if (owner === primary && modelId == PlatformModel.ID) {
             // Nano is the default route, not a file the platform engine must select.
             selection?.save(LocalModelSelection())
-            if (resolved === fallback) fallback.close()
             true
         } else {
             owner.selectModel(modelId)
         }
-        if (accepted) resolved = owner
+        if (accepted) {
+            if (resolved !== owner) resolved?.close()
+            resolved = owner
+            nativeConversationStarted = false
+        }
         return accepted
     }
 
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> {
-        val engine = resolved
-        return if (engine == null) {
-            // The caller is expected to consult [support] first; if it did not, use the primary
-            // rather than dropping the request.
-            primary.generateStreamWithUsage(prompt, tokenBudget)
-        } else {
-            engine.generateStreamWithUsage(prompt, tokenBudget)
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+        val engine = resolved ?: primary
+        // LiteRT retains its own conversation. Seed it once after a switch, not on every turn.
+        val native = engine.backend == InferenceBackend.GEMMA_LITERT
+        val messages = context.messages(prompt, tokenBudget, !native || !nativeConversationStarted)
+        var answer = ""
+        var failed = false
+        engine.generateTurn(messages, tokenBudget).collect { chunk ->
+            if (chunk is GenerationChunk.Text) answer = chunk.text
+            if (chunk is GenerationChunk.Failure) failed = true
+            emit(chunk)
+        }
+        if (!failed && answer.isNotBlank()) {
+            context.remember(prompt, answer)
+            nativeConversationStarted = native
         }
     }
 
@@ -119,11 +132,14 @@ class HybridLlmEngine(
     }
 
     override fun resetConversation() {
+        context.clear()
+        nativeConversationStarted = false
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
+        context.clear()
         primary.close()
         fallback.close()
     }

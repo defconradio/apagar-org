@@ -3,6 +3,7 @@
 
 package org.apagar.shared.data.service
 
+import kotlinx.coroutines.await
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 import kotlin.js.JsString
@@ -41,9 +42,32 @@ internal fun chromeMajorVersion(): Int = js(
  * Creates a session, declaring the output language. Chrome warns (and may reduce output quality)
  * when a request omits it: "No output language was specified in a LanguageModel API request."
  */
-internal fun createSession(): Promise<LanguageModelSession> = js(
-    "LanguageModel.create({ outputLanguage: '$OUTPUT_LANGUAGE' })"
+private external interface PendingSession : JsAny {
+    val result: Promise<LanguageModelSession>
+    fun abort()
+}
+
+private fun startSession(): PendingSession = js(
+    """(() => {
+        const controller = new AbortController();
+        const result = LanguageModel.create({ outputLanguage: '$OUTPUT_LANGUAGE', signal: controller.signal });
+        return { result, abort() {
+            controller.abort();
+            result.then(session => session.destroy(), () => {});
+        }};
+    })()"""
 )
+
+internal suspend fun createSession(): LanguageModelSession {
+    val pending = startSession()
+    var acquired = false
+    try {
+        return pending.result.await().also { acquired = true }
+    } finally {
+        // A cancelled Kotlin await does not itself cancel Chrome's session creation.
+        if (!acquired) pending.abort()
+    }
+}
 
 /**
  * Starts `LanguageModel.create()` with a download-progress monitor that writes the fraction to

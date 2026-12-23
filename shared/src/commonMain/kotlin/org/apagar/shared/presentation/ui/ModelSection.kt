@@ -67,7 +67,11 @@ internal fun ModelHeader(
                 if (!state.modelMenu.isEmpty) DropdownChevronIcon(Modifier.size(18.dp))
             }
             if (state.canChat) {
-                Text("En tu dispositivo", style = MaterialTheme.typography.labelMedium, color = HeroDeepBlue)
+                Text(
+                    if (state.isPreparing) "Preparando modelo…" else "En tu dispositivo",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HeroDeepBlue,
+                )
             }
         }
         if (state.messages.isNotEmpty()) {

@@ -3,6 +3,7 @@ package org.apagar.shared.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,7 @@ class LocalInferenceViewModel(
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
+    private var preparationJob: Job? = null
     private var nextMessageId: Long = 1L
 
     /** The catalogue of on-device models and the one the user picked. */
@@ -50,7 +52,9 @@ class LocalInferenceViewModel(
     }
 
     fun refreshSupport() {
-        viewModelScope.launch {
+        val previous = preparationJob
+        preparationJob = viewModelScope.launch {
+            previous?.cancelAndJoin()
             val support = prepareLocalInference.support()
             val menu = modelChoice.menu()
             _uiState.update {
@@ -63,7 +67,12 @@ class LocalInferenceViewModel(
             }
             // Load the model now so the first real request does not pay for it.
             if (support.availability == EngineAvailability.AVAILABLE) {
-                prepareLocalInference.warmUp()
+                _uiState.update { it.copy(isPreparing = true) }
+                try {
+                    prepareLocalInference.warmUp()
+                } finally {
+                    _uiState.update { it.copy(isPreparing = false) }
+                }
             }
         }
     }
@@ -79,6 +88,7 @@ class LocalInferenceViewModel(
         if (_uiState.value.isBusy || modelId == _uiState.value.modelMenu.effectiveId) return
         _uiState.update { it.copy(isSwitching = true, notice = null) }
         viewModelScope.launch {
+            preparationJob?.cancelAndJoin()
             if (!modelChoice.select(modelId)) {
                 _uiState.update { it.copy(isSwitching = false, notice = MODEL_NOT_AVAILABLE) }
                 return@launch
@@ -110,7 +120,12 @@ class LocalInferenceViewModel(
                     isRunning = true,
                     notice = null,
                     messages = state.messages + listOf(
-                        ChatMessage(id = userMsgId, role = ChatRole.USER, text = trimmed),
+                        ChatMessage(
+                            id = userMsgId,
+                            role = ChatRole.USER,
+                            text = trimmed,
+                            modelName = state.activeModelName,
+                        ),
                         ChatMessage(
                             id = assistantMsgId,
                             role = ChatRole.ASSISTANT,
@@ -121,6 +136,8 @@ class LocalInferenceViewModel(
                     ),
                 )
             }
+            // Reuse an in-flight warm-up rather than loading the weights for a second time.
+            preparationJob?.join()
             prepareLocalInference(trimmed).collect { event ->
                 when (event) {
                     is LocalGenerationEvent.Partial -> _uiState.update { state ->
@@ -187,7 +204,7 @@ class LocalInferenceViewModel(
     fun manageModelFile(action: ModelFileAction) {
         val state = _uiState.value
         val allowed = when (action) {
-            ModelFileAction.DELETE -> state.canDelete && !state.isBusy
+            ModelFileAction.DELETE -> state.canDelete && !state.isBusy && !state.isPreparing
             ModelFileAction.DOWNLOAD -> state.canDownload
         }
         if (!allowed) return

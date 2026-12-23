@@ -4,6 +4,8 @@ package org.apagar.shared.data.service
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -11,6 +13,7 @@ import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.PromptMessage
 import org.apagar.shared.domain.service.UsageReportingEngine
 
 internal class BrowserLlmEngine : UsageReportingEngine {
@@ -86,10 +89,18 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         }
     }
 
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+    override suspend fun warmUp() {
+        if (model.cpu && model.cached) worker.execute("warmup", model)
+    }
+
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
+        generateTurn(listOf(PromptMessage("user", prompt)), tokenBudget)
+
+    override fun generateTurn(messages: List<PromptMessage>, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         var failure: String? = null
-        val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
+        val payload = Json.encodeToString(messages)
+        val result = worker.execute("generate", model, payload, onFailure = { failure = it }) { reply ->
             val text = reply.text
             if (text != null) {
                 emit(GenerationChunk.Text(text, reply.output))
@@ -119,7 +130,10 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         return "${model.name}: $detail"
     }
 
-    override fun resetConversation() = worker.close()
+    override fun resetConversation() {
+        // CPU generation is stateless between calls; WebLLM may keep a GPU KV cache.
+        if (!model.cpu) worker.close()
+    }
 
     override fun close() = worker.close()
 }

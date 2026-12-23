@@ -46,6 +46,7 @@ data class LocalInferenceUiState(
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
     val isSwitching: Boolean = false,
+    val isPreparing: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
     /** The models the user can choose from, and the one that is pinned. */

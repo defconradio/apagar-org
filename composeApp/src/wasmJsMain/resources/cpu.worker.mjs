@@ -26,10 +26,8 @@ const models = new Map([
         external: true,
     }],
 ]);
-const system = { role: "system", content: "Responde en español, de forma clara y breve." };
 let generator;
 let loadedModel;
-let history = [];
 let phase;
 
 env.allowLocalModels = false;
@@ -58,7 +56,7 @@ function hasSimd() {
 }
 
 async function load(model, download) {
-    // BrowserLlmEngine terminates the worker on a switch. Never reuse another model's history.
+    // BrowserLlmEngine terminates the worker on a switch.
     if (loadedModel === model) return;
     if (generator) throw new Error("Model switch requires a fresh worker");
     env.cacheKey = model.cacheName;
@@ -86,13 +84,12 @@ async function load(model, download) {
     loadedModel = model;
 }
 
-async function generate(model, prompt) {
+async function generate(model, messages) {
     phase = "cache";
     if (!generator && !await cached(model)) throw new Error("Incomplete cache");
     phase = "load";
     await load(model, false);
     phase = "tokenizer";
-    const user = { role: "user", content: prompt };
     let answer = "";
     let output = 0;
     const streamer = new TextStreamer(generator.tokenizer, {
@@ -106,7 +103,7 @@ async function generate(model, prompt) {
         },
     });
     phase = "generate";
-    const [result] = await generator([system, ...history, user], {
+    const [result] = await generator(messages, {
         streamer,
         tokenizer_encode_kwargs: model.templateOptions ?? {},
         max_new_tokens: 256,
@@ -123,10 +120,9 @@ async function generate(model, prompt) {
         throw new Error("No visible output");
     }
     if (output) self.postMessage({ output });
-    history = [...history, user, { role: "assistant", content: answer }].slice(-4);
 }
 
-async function run({ command, modelId, prompt }) {
+async function run({ command, modelId, messages }) {
     const model = models.get(modelId);
     if (!model) throw new Error("Unsupported CPU model");
     switch (command) {
@@ -137,14 +133,16 @@ async function run({ command, modelId, prompt }) {
             await load(model, true);
             if (!await cached(model)) throw new Error("Model cache incomplete");
             return { cached: true };
+        case "warmup":
+            if (!generator && await cached(model)) await load(model, false);
+            return {};
         case "generate":
-            await generate(model, prompt);
+            await generate(model, messages);
             return {};
         case "delete":
             await generator?.dispose();
             generator = undefined;
             loadedModel = undefined;
-            history = [];
             await caches.delete(model.cacheName);
             return { cached: false };
         default:

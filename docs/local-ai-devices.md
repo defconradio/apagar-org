@@ -88,8 +88,22 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
    Web uses one CPU thread and limits each response to 256 new tokens.
 4. Reopen the picker and tap the red trash icon beside the selected model.
    Confirm deletion and verify the other models remain cached. Switching
-   releases the previous worker and its history, not its files. Qwen's WebGPU
+   releases the previous worker, not its files. Qwen's WebGPU
    weights and CPU weights are separate downloads.
+
+### Check switching and context
+
+1. Start a new chat. Tell Qwen “Mi mascota se llama Nube.” Wait for a complete reply.
+2. Switch to Gemma 3. **Preparando modelo…** means the cached model is loading.
+   You can type immediately; the first request waits for the same load.
+3. Ask “¿Cómo se llama mi mascota?” Look for the model-change separator.
+   The app passes the start of up to two completed turns (160 characters per
+   question and 240 per answer), subject to the estimated prompt budget.
+   Incomplete responses are not added to this shared history. Recall depends
+   on the model; the visible transcript can be longer than the supplied context.
+4. Tap the pencil to clear the chat. To compare speed fairly, wait for preparation
+   to finish, then use the same prompt in a new chat for each model. The browser
+   may take time to reclaim memory after worker termination.
 
 ## Follow the WebGPU path
 
