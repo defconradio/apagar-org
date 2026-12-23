@@ -18,14 +18,19 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +119,10 @@ private fun ModelChoices(
         )
         Column(Modifier.selectableGroup()) {
             menu.choices.forEach { choice ->
+                if (!choice.enabled) {
+                    UnavailableModelRow(choice)
+                    return@forEach
+                }
                 val selected = choice.id == menu.effectiveId
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ModelRow(choice, selected, state.isBusy, Modifier.weight(1f)) {
@@ -129,6 +138,57 @@ private fun ModelChoices(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun UnavailableModelRow(choice: ModelChoice) {
+    var open by remember(choice.id) { mutableStateOf(false) }
+    val reason = choice.blockedReason ?: "Este dispositivo no admite el modelo."
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        state = rememberTooltipState(),
+        tooltip = {
+            PlainTooltip {
+                Text("${choice.requirements.firstOrNull() ?: reason}\nPulsa para ver todos los requisitos.")
+            }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "Ver requisitos de ${choice.displayName}") { open = true }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChatIcon(ChatGlyph.INFO, "Requisitos", HeroDeepBlue)
+            Column(Modifier.weight(1f)) {
+                Text(choice.displayName, color = InkMuted, fontWeight = FontWeight.Bold)
+                Text("No disponible: $reason", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+        }
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(choice.displayName) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("En este dispositivo", fontWeight = FontWeight.Bold)
+                    Text(reason)
+                    if (choice.requirements.isNotEmpty()) {
+                        Text("Requisitos", fontWeight = FontWeight.Bold)
+                        choice.requirements.forEach { Text("• $it") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Entendido") } },
+        )
     }
 }
 

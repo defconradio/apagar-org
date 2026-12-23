@@ -62,7 +62,15 @@ class MlKitLlmEngine : UsageReportingEngine {
      * in the AICore system service, not in a file the app owns. It is still reported so the chooser
      * can show it — disabled, with the platform's own explanation, on hardware without AICore.
      */
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(
+        support(),
+        listOf(
+            "Android 8.0+ y un dispositivo compatible con la API de Gemini Nano de ML Kit.",
+            "Ejemplos: Google Pixel 9, Pixel 9 Pro, Pixel 10 y Xiaomi 15. La lista no es exhaustiva.",
+            "Actualiza Android y AICore. El gestor de arranque debe estar bloqueado.",
+            "La versión de Android y la RAM no bastan: AICore confirma si el modelo está disponible.",
+        ),
+    )
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (support().availability != EngineAvailability.DOWNLOADABLE) {

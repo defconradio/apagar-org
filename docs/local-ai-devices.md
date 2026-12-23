@@ -4,6 +4,13 @@ Open **AI local** and tap the model name. A selected model may still need a
 download. Disabled rows explain the missing requirement. Prompts stay local; downloading
 the runtime, tokenizer, and weights needs network access.
 
+Hover over an unavailable model for a short tooltip. Click or tap the row for
+the reported reason and the platform requirements. This never selects or
+downloads the model. Gemini Nano eligibility comes from the
+[Chrome Prompt API](https://developer.chrome.com/docs/ai/prompt-api) or
+[ML Kit device support](https://developers.google.com/ml-kit/genai#device_support)
+in the Android app, not an app-maintained device allowlist.
+
 | Test environment | What to check |
 | --- | --- |
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
@@ -33,7 +40,14 @@ app after downloading it and check that it stays selected without another downlo
 
 ## Serve the Wasm build
 
-From the repository root on the build machine:
+For quick local iterations, build the development bundle from the repository root:
+
+```bash
+./gradlew :composeApp:wasmJsBrowserDevelopmentDistribution --max-workers=1
+python3 scripts/serve_wasm.py --port 8188
+```
+
+For a deployment-like build, stop the development server and use `--prod` instead:
 
 ```bash
 # Skip this build if the production bundle is already up to date.
@@ -42,7 +56,8 @@ python3 scripts/serve_wasm.py --prod --port 8188
 ```
 
 Leave the server running. On another computer, run
-`ssh -N -L 8188:127.0.0.1:8188 blackbox` (replace `blackbox` with the SSH host).
+`ssh -N -L 8188:127.0.0.1:8188 blackbox` (replace `blackbox` with the SSH host
+and add `-p PORT` before the hostname for a nonstandard SSH port).
 Open `http://localhost:8188` in Firefox or Chrome. The browser uses the CPU or GPU
 of the computer displaying the page, not the server. No LAN firewall
 change is needed. To use the same tunnel from a USB-connected Android phone,

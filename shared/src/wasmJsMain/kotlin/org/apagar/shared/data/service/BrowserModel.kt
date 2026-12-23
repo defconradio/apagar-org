@@ -84,6 +84,19 @@ internal class BrowserModel private constructor(
         enabled = blockedReason == null,
         blockedReason = blockedReason,
         isAppOwned = true,
+        requirements = buildList {
+            add("HTTPS o localhost, procesos web en segundo plano y almacenamiento local habilitado.")
+            gpuWeights?.let {
+                add("WebGPU con aceleración por hardware. ${it.description} (memoria estimada).")
+                if (id == LocalModelCatalogue.GEMMA_4_E2B.id) {
+                    add("La GPU debe admitir búferes de almacenamiento de al menos 192 MiB.")
+                }
+            }
+            cpuWeights?.let {
+                add("CPU: WebAssembly SIMD y Cache Storage. ${it.description}.")
+                add("La descarga no indica la RAM necesaria. La memoria disponible depende del navegador.")
+            }
+        },
     )
 
     companion object {

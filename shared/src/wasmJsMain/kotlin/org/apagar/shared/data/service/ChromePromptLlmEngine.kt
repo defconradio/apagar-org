@@ -63,7 +63,7 @@ private suspend fun availabilitySupport(): DeviceSupport =
         DeviceSupport(
             availability = EngineAvailability.UNAVAILABLE,
             summary = "La Prompt API respondió con un error. Comprueba que usas Chrome " +
-                "$MIN_CHROME_VERSION+ de escritorio con 16 GB de RAM.",
+                "$MIN_CHROME_VERSION+ de escritorio en un equipo compatible.",
             reason = InferenceUnavailableReason.TEMPORARY_ERROR,
         )
     }
@@ -130,7 +130,16 @@ class ChromePromptLlmEngine : LlmEngine {
         else -> availabilitySupport()
     }
 
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(
+        support(),
+        listOf(
+            "Chrome $MIN_CHROME_VERSION+ de escritorio con la API de Gemini Nano. Usa HTTPS o localhost.",
+            "Windows 10 u 11, macOS 13+, Linux o Chromebook Plus (ChromeOS 16389.0.0+).",
+            "CPU: 4 núcleos y 16 GB de RAM como mínimo, o GPU con más de 4 GB de memoria gráfica.",
+            "22 GB libres en el disco del perfil de Chrome. Descarga inicial con conexión sin límite de datos.",
+            "No necesita WebGPU. En Android usa la app nativa con AICore, no Chrome móvil.",
+        ),
+    )
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {
