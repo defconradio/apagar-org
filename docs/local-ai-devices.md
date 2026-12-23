@@ -13,11 +13,44 @@ the runtime, tokenizer, and weights needs network access.
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
 | iOS native / desktop JVM | The stub lists the missing runtimes. Safari in a browser is the Wasm target, not the native iOS target. |
 
+## Install the Android debug app
+
+Use a computer with JDK 21, Android SDK Platform 36 and Platform Tools installed.
+Connect an Android 8.0+ phone over USB, enable USB debugging and approve the
+computer on the phone. From the repository root, with one authorized device:
+
+```bash
+adb devices
+./gradlew :androidApp:installDebug --max-workers=1
+adb shell am start -n org.apagar.androidApp/.MainActivity
+```
+
+Alternatively, open the project in Android Studio, select the `androidApp`
+configuration and your phone, then choose **Run**. Try Qwen first. Reopen the
+app after downloading it and check that it stays selected without another download.
+
+## Serve the Wasm build
+
+From the repository root on the build machine:
+
+```bash
+# Skip this build if the production bundle is already up to date.
+./gradlew :composeApp:wasmJsBrowserDistribution --max-workers=1
+python3 scripts/serve_wasm.py --prod --port 8188
+```
+
+Leave the server running. On another computer, run
+`ssh -N -L 8188:127.0.0.1:8188 blackbox` (replace `blackbox` with the SSH host).
+Open `http://localhost:8188` in Firefox or Chrome. The browser uses the GPU of
+the computer displaying the page, not the GPU of the server. No LAN firewall
+change is needed. To use the same tunnel from a USB-connected Android phone,
+run `adb reverse tcp:8188 tcp:8188` on the computer and open the same URL on
+the phone. This checks the mobile browser, not the installed Android app.
+
 ## Follow the WebGPU path
 
-1. Run `./gradlew :composeApp:wasmJsBrowserDistribution` then `python3 scripts/serve_wasm.py --prod`.
-   Open `http://localhost:8080`. From another computer, forward the port with
-   `ssh -L 8080:127.0.0.1:8080 blackbox` and use localhost on that computer.
+1. Open **AI local** and compare the disabled rows and download sizes in Firefox
+   and Chrome. Each browser keeps a separate cache, even at the same URL.
 2. The Wasm Koin module wires `ChromePromptLlmEngine` and `WebGpuLlmEngine` into
    `HybridLlmEngine`. The GPU probe asks the dedicated worker for an adapter and cache
    status. It does not infer support from the user agent or download model weights.

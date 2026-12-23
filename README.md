@@ -51,18 +51,35 @@ runtime files and weights, but never falls back to a cloud inference service.
 
 ### Which model can I use?
 
-| Model | Android app | Browser (Kotlin/Wasm) |
-|---|---|---|
-| Gemini Nano | ML Kit on devices with compatible AICore | Chrome 148+ desktop with the built-in Prompt API |
-| Qwen3 0.6B | LiteRT-LM: ~585 MiB download, 4 GB RAM | WebGPU: ~350 MB download, ~2 GB graphics memory |
-| Gemma 4 E2B | LiteRT-LM: ~2.4 GB download, 10 GB RAM | WebGPU: ~2.8 GB download, ~4 GB graphics memory, 192 MiB storage buffer |
+| Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
+|---|---|---|---|---|---|
+| Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
+| Qwen3 0.6B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
+| Gemma 4 E2B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
-**Firefox and other WebGPU browsers** do not need Chrome's Prompt API for Qwen or
-Gemma. They do need HTTPS or localhost and a usable GPU adapter in a worker. A
-plain HTTP LAN address can load the calculator while both AI APIs are unavailable.
-The browser checks adapter limits, not free graphics memory. Estimates are not
-guarantees; try Qwen first on smaller devices. Native iOS and desktop JVM use a
-stub that explains the missing runtime. Safari uses the browser path, not the iOS stub.
+Each cell names the runtime the app can use, **not a guarantee that a particular
+device can run the model**. **No** means this scaffold has no implementation for
+that combination. Opening the website in Safari on an iPhone uses the browser
+column. The native iOS and desktop JVM builds show the picker but cannot run inference.
+
+**Which one should I try first?** Use Gemini Nano if your device already offers it.
+Otherwise, start with Qwen3. It has the smallest download and lower memory requirements.
+
+| Downloadable model | Android download | Android total RAM | Web download | Estimated GPU memory |
+|---|---:|---:|---:|---:|
+| Qwen3 0.6B | ~585 MiB | 4 GB | ~350 MB | ~2 GB |
+| Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
+
+### Why is a model unavailable?
+
+- **Gemini Nano** is managed by Android's AICore or Chrome's built-in Prompt API.
+  Installing Chrome or updating Android alone does not guarantee access.
+- **Qwen and Gemma in a browser** need HTTPS or `localhost` and a WebGPU adapter
+  accessible to a worker. An HTTP LAN address can load the calculator while AI is
+  unavailable. Firefox and Safari do not need Chrome's Prompt API for these models.
+- **Gemma on WebGPU** also requires a storage buffer of at least 192 MiB. The
+  browser can check buffer limits but not free graphics memory. If Gemma fails to
+  load, try Qwen even when both appear selectable.
 
 ### How the scaffold works
 
@@ -70,8 +87,10 @@ stub that explains the missing runtime. Safari uses the browser path, not the iO
    `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
    Nano and then the device fallback. The browser defaults to Qwen before Gemma.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
-   `ChromePromptLlmEngine` and `WebGpuLlmEngine`. A dedicated [WebLLM worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs)
-   loads one GPU model at a time. Browser and Android downloads are different formats.
+   `ChromePromptLlmEngine` and `WebGpuLlmEngine`. **WebGPU** gives the browser
+   access to the GPU. **WebLLM** runs the model in a [dedicated worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs).
+   It loads one model at a time. Android's LiteRT-LM files and WebLLM's browser
+   weights are different formats, so downloads are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
    Responses stream to the chat. **Mostrar estadísticas** reveals timing and
    token counts; `≈` marks estimates. The worker keeps up to two previous turns
