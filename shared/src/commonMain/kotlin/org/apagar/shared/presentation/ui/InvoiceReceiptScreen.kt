@@ -52,6 +52,7 @@ import org.apagar.shared.resources.us
 import org.apagar.shared.resources.ve
 import org.jetbrains.compose.resources.painterResource
 
+@Suppress("FunctionNaming")
 @Composable
 fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
@@ -59,11 +60,6 @@ fun InvoiceReceiptScreen(
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    @Suppress("DEPRECATION")
-    val clipboardManager = LocalClipboardManager.current
-    var copied by remember(invoice.invoiceId) { mutableStateOf(false) }
-    var paymentRequested by remember(invoice.invoiceId) { mutableStateOf(false) }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -79,234 +75,268 @@ fun InvoiceReceiptScreen(
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "FACTURA OFICIAL DE DEUDA SOBERANA",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        painter = when (invoice.country.code) {
-                            "VE" -> painterResource(Res.drawable.ve)
-                            "AR" -> painterResource(Res.drawable.ar)
-                            "US" -> painterResource(Res.drawable.us)
-                            "ES" -> painterResource(Res.drawable.es)
-                            else -> painterResource(Res.drawable.ve)
-                        },
-                        contentDescription = "${invoice.country.code} flag",
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(24.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "N.º ${invoice.invoiceNumber} • ${invoice.country.code} • ${invoice.country.nameEs}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = InkMuted,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Base quota row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        text = "Cuota base per cápita",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = formatUsd(invoice.basePerCapitaUsd),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Itemized modifiers
-                invoice.lineItems.forEach { item ->
-                    val isSurcharge = item.amountUsd >= 0
-                    val accentColor = if (isSurcharge) StampRed else DiscountGreen
-                    val pctLabel = if (item.percentageChange >= 0) {
-                        "+${item.percentageChange}%"
-                    } else {
-                        "${item.percentageChange}%"
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        ) {
-                            Text(
-                                text = item.descriptionEs,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                text = pctLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor
-                            )
-                        }
-                        Text(
-                            text = formatUsd(item.amountUsd, showSign = true),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "TOTAL A PAGAR",
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Left
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${formatUsd(invoice.totalPayableUsd)} USD",
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = StampRed,
-                            textAlign = TextAlign.Right,
-                            softWrap = false
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Plan de financiamiento a 40 años (480 cuotas): ${formatUsd(invoice.monthlyInstallment40YearsUsd)} USD / mes",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = InkMuted
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                when (saveState) {
-                    InvoiceSaveState.Saving -> Text("Guardando factura en tu cuenta…", style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center)
-                    InvoiceSaveState.Saved -> Text("Factura guardada en tu cuenta", style = MaterialTheme.typography.bodySmall, color = DiscountGreen, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    is InvoiceSaveState.Error -> Text((saveState as InvoiceSaveState.Error).message, style = MaterialTheme.typography.bodySmall, color = StampRed, textAlign = TextAlign.Center)
-                    InvoiceSaveState.Idle -> Unit
-                }
+                ReceiptHeader(invoice)
+                ReceiptBase(invoice)
+                ReceiptItems(invoice)
+                ReceiptTotal(invoice)
+                ReceiptSaveStatus(saveState)
             }
         }
-
         Spacer(modifier = Modifier.height(20.dp))
-
-        Button(
-            onClick = { paymentRequested = true },
-            modifier = Modifier
-                .widthIn(max = 540.dp)
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = HeroInk,
-                contentColor = HeroCream
-            )
-        ) {
-            Text("Pagar deuda", fontWeight = FontWeight.Bold)
-        }
-
-        if (paymentRequested) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Pagos en línea disponibles próximamente.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
+        ReceiptPayment(invoice.invoiceId)
         Spacer(modifier = Modifier.height(10.dp))
+        ReceiptActions(invoice, onReset)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptHeader(invoice: DebtInvoice) {
+    Text(
+        text = "FACTURA OFICIAL DE DEUDA SOBERANA",
+        style = MaterialTheme.typography.titleMedium,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = when (invoice.country.code) {
+                "VE" -> painterResource(Res.drawable.ve)
+                "AR" -> painterResource(Res.drawable.ar)
+                "US" -> painterResource(Res.drawable.us)
+                "ES" -> painterResource(Res.drawable.es)
+                else -> painterResource(Res.drawable.ve)
+            },
+            contentDescription = "Bandera de ${invoice.country.nameEs}",
+            modifier = Modifier
+                .width(36.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(3.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "N.º ${invoice.invoiceNumber} • ${invoice.country.code} • ${invoice.country.nameEs}",
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = InkMuted,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptBase(invoice: DebtInvoice) {
+    Spacer(modifier = Modifier.height(16.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    Spacer(modifier = Modifier.height(12.dp))
+
+    // Base quota row
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = "Cuota base per cápita",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = formatUsd(invoice.basePerCapitaUsd),
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    Spacer(modifier = Modifier.height(12.dp))
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptItems(invoice: DebtInvoice) {
+    invoice.lineItems.forEach { item ->
+        val isSurcharge = item.amountUsd >= 0
+        val accentColor = if (isSurcharge) StampRed else DiscountGreen
+        val pctLabel = if (item.percentageChange >= 0) {
+            "+${item.percentageChange}%"
+        } else {
+            "${item.percentageChange}%"
+        }
 
         Row(
-            modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            OutlinedButton(
-                onClick = {
-                    clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
-                    copied = true
-                },
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                border = BorderStroke(1.dp, HeroInk)
+                    .padding(end = 12.dp)
             ) {
                 Text(
-                    text = if (copied) "Copiado" else "Compartir",
+                    text = item.descriptionEs,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = pctLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    color = accentColor
                 )
             }
+            Text(
+                text = formatUsd(item.amountUsd, showSign = true),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+    }
+}
 
-            OutlinedButton(
-                onClick = onReset,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-                border = BorderStroke(1.dp, HeroInk)
-            ) {
-                Text(
-                    text = "Disputar",
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-            }
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptTotal(invoice: DebtInvoice) {
+    Spacer(modifier = Modifier.height(12.dp))
+    HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
+    Spacer(modifier = Modifier.height(14.dp))
+    Text(
+        text = "TOTAL A PAGAR",
+        modifier = Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.titleMedium,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Left
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "${formatUsd(invoice.totalPayableUsd)} USD",
+        modifier = Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.headlineSmall,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.ExtraBold,
+        color = StampRed,
+        textAlign = TextAlign.End
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = "Plan de financiamiento a 40 años (480 cuotas): " +
+            "${formatUsd(invoice.monthlyInstallment40YearsUsd)} USD / mes",
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = InkMuted
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptSaveStatus(saveState: InvoiceSaveState) {
+    val (label, tint) = when (saveState) {
+        InvoiceSaveState.Saving -> "Guardando factura en tu cuenta…" to InkMuted
+        InvoiceSaveState.Saved -> "Factura guardada en tu cuenta" to DiscountGreen
+        is InvoiceSaveState.Error -> saveState.message to StampRed
+        InvoiceSaveState.Idle -> return
+    }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodySmall,
+        color = tint,
+        fontWeight = if (saveState == InvoiceSaveState.Saved) FontWeight.Bold else FontWeight.Normal,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptPayment(invoiceId: String) {
+    var paymentRequested by remember(invoiceId) { mutableStateOf(false) }
+    Button(
+        onClick = { paymentRequested = true },
+        modifier = Modifier
+            .widthIn(max = 540.dp)
+            .fillMaxWidth()
+            .height(48.dp),
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = HeroInk,
+            contentColor = HeroCream
+        )
+    ) {
+        Text("Pagar deuda", fontWeight = FontWeight.Bold)
+    }
+
+    if (paymentRequested) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Pagos en línea disponibles próximamente.",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptActions(invoice: DebtInvoice, onReset: () -> Unit) {
+    @Suppress("DEPRECATION")
+    val clipboardManager = LocalClipboardManager.current
+    var copied by remember(invoice.invoiceId) { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedButton(
+            onClick = {
+                clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
+                copied = true
+            },
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
+            border = BorderStroke(1.dp, HeroInk)
+        ) {
+            Text(
+                text = if (copied) "Copiado" else "Compartir",
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        OutlinedButton(
+            onClick = onReset,
+            modifier = Modifier.weight(1f).height(48.dp),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
+            border = BorderStroke(1.dp, HeroInk)
+        ) {
+            Text(
+                text = "Disputar",
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
