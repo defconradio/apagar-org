@@ -89,8 +89,12 @@ internal class BrowserLlmEngine : UsageReportingEngine {
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         val result = worker.execute("generate", model, prompt) { reply ->
-            reply.text?.let { emit(GenerationChunk.Text(it)) }
-            reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
+            val text = reply.text
+            if (text != null) {
+                emit(GenerationChunk.Text(text, reply.output))
+            } else {
+                reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
+            }
         }
         if (result == null) model.probe(worker)
     }

@@ -82,11 +82,15 @@ async function generate(model, prompt) {
     await load(model, false);
     const user = { role: "user", content: prompt };
     let answer = "";
+    let output = 0;
     const streamer = new TextStreamer(generator.tokenizer, {
         skip_prompt: true,
+        // Text callbacks buffer whole words, so count generated IDs before decoding.
+        token_callback_function: tokens => { output += tokens.length; },
         callback_function: text => {
+            if (!text) return;
             answer += text;
-            self.postMessage({ text: answer });
+            self.postMessage({ text: answer, output });
         },
     });
     await generator([system, ...history, user], {
@@ -95,6 +99,7 @@ async function generate(model, prompt) {
         max_new_tokens: 256,
         return_full_text: false,
     });
+    self.postMessage({ output });
     if (answer) history = [...history, user, { role: "assistant", content: answer }].slice(-4);
 }
 

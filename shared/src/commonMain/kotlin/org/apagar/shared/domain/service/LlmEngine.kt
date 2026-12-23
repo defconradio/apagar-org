@@ -14,8 +14,8 @@ import org.apagar.shared.domain.model.LocalModelMenu
  */
 sealed interface GenerationChunk {
 
-    /** Cumulative text snapshot, identical in meaning to the `String` emitted by `generateStream`. */
-    data class Text(val text: String) : GenerationChunk
+    /** Cumulative text and, when available, the generated token count excluding the prompt. */
+    data class Text(val text: String, val outputTokens: Int? = null) : GenerationChunk
 
     /**
      * The platform's token accounting for the completed generation. [outputTokens] and

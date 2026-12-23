@@ -75,7 +75,7 @@ internal fun ModelChooser(
                 Modifier.fillMaxWidth().toggleable(showMetrics, role = Role.Switch, onValueChange = onMetricsChange),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Mostrar estadísticas", modifier = Modifier.weight(1f))
+                Text("Mostrar estadísticas (tok/s)", modifier = Modifier.weight(1f))
                 Switch(checked = showMetrics, onCheckedChange = null)
             }
             if (state.canDelete && !state.isBusy) {

@@ -128,8 +128,10 @@ you can compare across Android and the browser.
    device capabilities. Android, WebGPU and CPU weights use different formats
    and are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
-   Responses stream to the chat. **Mostrar estadísticas** reveals timing and
-   token counts; `≈` marks estimates. The worker keeps up to two previous turns
+   **Mostrar estadísticas (tok/s)** shows the average output rate below each
+   reply, including the wait for the first token. CPU models count generated
+   token IDs, excluding the prompt. `≈` marks rates estimated from text when
+   a runtime does not supply token counts. The worker keeps up to two previous turns
    in memory. Stopping generation or switching worker models releases that context.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility

@@ -63,10 +63,11 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 
 1. Choose Gemma 3 270M and **Descargar modelo**. Each Gemma export includes a
    small ONNX graph and a separate `.onnx_data` file. Both must be cached.
-2. Enable **Mostrar estadísticas**. Ask each model the same short question,
+2. Enable **Mostrar estadísticas (tok/s)**. Ask each model the same short question,
    such as “¿Qué es la deuda pública? Explícalo en dos frases.” Start a new
-   chat between models. Compare response quality, time to first token and
-   estimated tokens per second. The first reply can include model loading.
+   chat between models. Compare response quality and the rate below each
+   reply. CPU rates use generated token IDs, not character estimates. The first
+   reply can include model loading, so compare a second reply as well.
 3. Stop a longer reply, ask another question, then reload. Confirm the selected
    model stays selected, even in Chrome with Gemini Nano available. ONNX Runtime
    Web uses one CPU thread and limits each response to 256 new tokens.

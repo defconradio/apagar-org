@@ -44,16 +44,16 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
                     if (firstTokenAt == null) {
                         firstTokenAt = startedAt.elapsedNow()
                     }
-                    // During streaming the platform has not reported token counts yet, so the live
-                    // figure uses the character heuristic and is marked as an estimate.
+                    reportedOutputTokens = chunk.outputTokens
                     emit(
                         LocalGenerationEvent.Partial(
                             text = chunk.text,
-                            metrics = InferenceMetrics(
-                                outputTokens = TokenHeuristic.estimate(chunk.text),
+                            metrics = buildMetrics(
+                                text = chunk.text,
                                 duration = startedAt.elapsedNow(),
                                 timeToFirstToken = firstTokenAt,
-                                tokensAreEstimated = true,
+                                reportedOutputTokens = chunk.outputTokens,
+                                reportedPromptTokens = reportedPromptTokens,
                             ),
                         ),
                     )
