@@ -55,6 +55,24 @@ Assistant replies render common Markdown formatting such as headings, lists,
 emphasis and code. Your own messages stay plain text. The chat does not fetch
 remote images or run HTML from model output.
 
+### Give every model the same instructions
+
+Open **AI local → sliders icon → Instrucciones globales**. For example:
+
+> Explica los términos económicos en español sencillo. Usa un ejemplo con
+> euros y termina con una pregunta para comprobar si lo he entendido.
+
+Choose **Guardar** to apply the instructions to the next question and future
+chats, including after a model switch. **Nuevo chat** clears the conversation
+but keeps the instructions. To restore the original prompt, choose
+**Restablecer instrucciones → Guardar**. Cancel discards the draft.
+
+Instructions have a 2,000-character limit and count toward the prompt budget.
+The browser stores them per origin and browser profile; Android stores them in
+app preferences. They are not synced to an account. Anyone sharing the same
+profile can read them, so do not include secrets. Instructions guide the model;
+they do not train it, grant file access or guarantee a particular answer.
+
 ### Local AI runtime map
 
 ```text

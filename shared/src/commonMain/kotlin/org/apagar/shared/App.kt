@@ -362,6 +362,7 @@ private fun AppContent(
                                         actions = LocalInferenceActions(
                                             onBack = { navController.popBackStack() },
                                             onPromptChange = localInferenceViewModel::updatePrompt,
+                                            onSaveInstructions = localInferenceViewModel::saveInstructions,
                                             onRun = localInferenceViewModel::run,
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,

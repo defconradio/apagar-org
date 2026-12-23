@@ -4,6 +4,7 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.SystemPrompt
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /** Sender role for a message in the on-device chat feed. */
@@ -44,7 +45,7 @@ data class LocalInferenceUiState(
     val isDownloading: Boolean = false,
     val downloadProgress: Float? = null,
     val notice: String? = null,
-    val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
+    val systemPrompt: String? = null,
     val isSwitching: Boolean = false,
     val isPreparing: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
@@ -52,6 +53,9 @@ data class LocalInferenceUiState(
     /** The models the user can choose from, and the one that is pinned. */
     val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
+    val tokenBudget: Int
+        get() = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET - SystemPrompt.reservedTokens(systemPrompt)
+
     val isBusy: Boolean get() = isSwitching || isDownloading || isRunning
     val canChat: Boolean
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE

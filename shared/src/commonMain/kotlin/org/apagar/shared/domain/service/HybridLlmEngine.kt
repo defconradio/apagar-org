@@ -10,6 +10,7 @@ import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.PlatformModel
+import org.apagar.shared.domain.model.SystemPrompt
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 
 /**
@@ -27,6 +28,8 @@ class HybridLlmEngine(
     private val fallback: LlmEngine,
     private val selection: LocalModelSelectionRepository? = null,
     private val unavailableSummary: String = NO_ENGINE_SUMMARY,
+    initialInstructions: String? = null,
+    private val persistInstructions: (String?) -> Boolean = { false },
 ) : UsageReportingEngine {
 
     /**
@@ -37,6 +40,19 @@ class HybridLlmEngine(
     private var resolved: LlmEngine? = null
     private val context = ConversationContext()
     private var nativeConversationStarted = false
+    override var systemPrompt: String = initialInstructions?.takeIf(SystemPrompt::valid) ?: SystemPrompt.DEFAULT
+        private set
+
+    override fun updateSystemPrompt(text: String): Boolean {
+        if (!SystemPrompt.valid(text)) return false
+        // LiteRT keeps its original instructions inside the native conversation.
+        if (nativeConversationStarted && systemPrompt != text) {
+            fallback.resetConversation()
+            nativeConversationStarted = false
+        }
+        systemPrompt = text
+        return persistInstructions(text.takeUnless { it == SystemPrompt.DEFAULT })
+    }
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -113,7 +129,8 @@ class HybridLlmEngine(
         val engine = resolved ?: primary
         // LiteRT retains its own conversation. Seed it once after a switch, not on every turn.
         val native = engine.backend == InferenceBackend.GEMMA_LITERT
-        val messages = context.messages(prompt, tokenBudget, !native || !nativeConversationStarted)
+        val instructions = systemPrompt.takeUnless { native && nativeConversationStarted }
+        val messages = context.messages(prompt, tokenBudget, instructions)
         var answer = ""
         var failed = false
         engine.generateTurn(messages, tokenBudget).collect { chunk ->

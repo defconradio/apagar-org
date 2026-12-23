@@ -13,6 +13,7 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
+import org.apagar.shared.domain.model.SystemPrompt
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /**
@@ -26,7 +27,7 @@ class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LocalInferenceUiState())
+    private val _uiState = MutableStateFlow(LocalInferenceUiState(systemPrompt = prepareLocalInference.systemPrompt))
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
@@ -99,6 +100,18 @@ class LocalInferenceViewModel(
 
     fun updatePrompt(value: String) {
         _uiState.update { it.copy(prompt = value) }
+    }
+
+    fun saveInstructions(value: String) {
+        val text = value.trim()
+        if (_uiState.value.isBusy || !SystemPrompt.valid(text)) return
+        val saved = prepareLocalInference.updateSystemPrompt(text)
+        _uiState.update {
+            it.copy(
+                systemPrompt = prepareLocalInference.systemPrompt,
+                notice = if (saved) null else "No se pudo guardar. Las instrucciones solo se usarán en esta sesión.",
+            )
+        }
     }
 
     /** Sends the prompt currently in the composer. */

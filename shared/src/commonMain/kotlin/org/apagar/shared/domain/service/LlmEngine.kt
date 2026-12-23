@@ -35,6 +35,11 @@ sealed interface GenerationChunk {
  * model.
  */
 interface LlmEngine {
+    /** Null on targets that have no configurable local runtime. */
+    val systemPrompt: String? get() = null
+
+    fun updateSystemPrompt(text: String): Boolean = false
+
 
     /**
      * The runtime this engine serves. [InferenceBackend.NONE] means the engine cannot run at all

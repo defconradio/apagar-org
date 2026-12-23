@@ -6,6 +6,13 @@ import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 
 internal object WebModelSelection : LocalModelSelectionRepository {
     private const val KEY = "apagar.web.model"
+    private const val INSTRUCTIONS = "apagar.web.instructions"
+
+    fun instructions(): String? = runCatching { localStorage.getItem(INSTRUCTIONS) }.getOrNull()
+
+    fun saveInstructions(value: String?): Boolean = runCatching {
+        if (value == null) localStorage.removeItem(INSTRUCTIONS) else localStorage.setItem(INSTRUCTIONS, value)
+    }.isSuccess
 
     override suspend fun load(): LocalModelSelection? =
         runCatching { localStorage.getItem(KEY)?.let { LocalModelSelection(it) } }.getOrNull()
