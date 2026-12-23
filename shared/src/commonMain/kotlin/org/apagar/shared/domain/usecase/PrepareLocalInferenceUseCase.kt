@@ -51,6 +51,8 @@ class PrepareLocalInferenceUseCase(
      */
     suspend fun warmUp() = engine.warmUp()
 
+    fun resetConversation() = engine.resetConversation()
+
     /** Releases platform resources held for inference. */
     fun close() = engine.close()
 
@@ -90,4 +92,3 @@ class PrepareLocalInferenceUseCase(
         fun estimateTokens(text: String): Int = TokenHeuristic.estimate(text)
     }
 }
-

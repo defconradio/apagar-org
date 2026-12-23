@@ -3,12 +3,14 @@ package org.apagar.shared
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
+import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.service.GenerationChunk
@@ -322,6 +324,30 @@ class HybridLlmEngineTest {
         // The choice has to reach the fallback even though the primary is what routing consulted.
         assertEquals("qwen3-0.6b", fallback.selected)
         assertNull(primary.selected)
+    }
+
+    @Test
+    fun explicitChoiceOverridesAvailableNanoAndCanBeCleared() = runTest {
+        val nano = ModelChoice(PlatformModel.ID, PlatformModel.DISPLAY_NAME, "", enabled = true)
+        val file = ModelChoice("qwen3-0.6b", "Qwen3", "", enabled = true, isAppOwned = true)
+        val primary = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO, menu = listOf(nano))
+        val fallback = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMMA_LITERT, menu = listOf(file))
+        val selection = InMemoryLocalModelSelectionRepository()
+        val hybrid = HybridLlmEngine(primary, fallback, selection)
+        assertEquals(nano.id, hybrid.modelMenu().effectiveId)
+        assertTrue(hybrid.selectModel(file.id))
+        assertEquals(file.id, hybrid.modelMenu().effectiveId)
+        hybrid.downloadModel {}
+        assertTrue(fallback.downloadCalled)
+        assertFalse(primary.downloadCalled)
+
+        // LiteRT persists its selected file; recreate the router as on process restart.
+        selection.save(LocalModelSelection(file.id))
+        val restored = HybridLlmEngine(primary, fallback, selection)
+        assertEquals(file.id, restored.modelMenu().effectiveId)
+        assertTrue(restored.selectModel(nano.id))
+        assertEquals(nano.id, restored.modelMenu().effectiveId)
+        assertNull(selection.load()?.modelId)
     }
 
     @Test

@@ -5,10 +5,10 @@ import com.google.ai.edge.litertlm.Conversation
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -23,6 +23,7 @@ import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.UsageReportingEngine
 
 /**
  * Android on-device engine backed by LiteRT-LM running an open-weights model in-process.
@@ -46,12 +47,13 @@ class LiteRtLlmEngine(
     private val config: GemmaModelConfig = GemmaModelConfig(),
     private val selectionRepository: LocalModelSelectionRepository? = null,
     private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
-) : LlmEngine {
+) : UsageReportingEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
 
     /** Owns the loaded runtime, its backend and its conversation. */
     private val runtime = LiteRtRuntime(context)
+    private val loadMutex = Mutex()
 
     /** Works out which model to run and where it lives. */
     private val resolver = LocalModelResolver(
@@ -86,8 +88,7 @@ class LiteRtLlmEngine(
             )
             else -> DeviceSupport(
                 availability = EngineAvailability.DOWNLOADABLE,
-                summary = "Este dispositivo no tiene Gemini Nano, pero puede ejecutar " +
-                    "${option.displayName}. La descarga del modelo es de unos " +
+                summary = "La descarga de ${option.displayName} es de unos " +
                     "${option.sizeMegabytes} MB.",
                 canDownload = true,
                 backend = backend,
@@ -113,8 +114,7 @@ class LiteRtLlmEngine(
      * user unable to tell a missing model from a broken app.
      */
     override suspend fun modelMenu(): LocalModelMenu {
-        val selected = selectionRepository?.load()?.modelId
-        val effective = selected ?: resolver.option()?.id
+        val effective = resolver.option()?.id
         val storage = resolver.store()
         return LocalModelMenu(
             choices = LocalModelChooser.choices(deviceCapabilities.totalMemoryBytes),
@@ -154,11 +154,6 @@ class LiteRtLlmEngine(
         }
     }
 
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
-        generateStreamWithUsage(prompt, tokenBudget)
-            .filterIsInstance<GenerationChunk.Text>()
-            .map { it.text }
-
     override fun generateStreamWithUsage(
         prompt: String,
         tokenBudget: Int,
@@ -188,22 +183,18 @@ class LiteRtLlmEngine(
         }
     }
 
+    override fun resetConversation() = runtime.resetConversation()
+
     override fun close() {
         runtime.close()
     }
 
     /** Loads the model on first use and keeps it alive for the rest of the session. */
-    private suspend fun ensureConversation(): Conversation? {
-        val existing = runtime.current()
-        val storage = resolver.store()
-        val modelPath = storage?.file?.absolutePath
-        val canRun = support().availability == EngineAvailability.AVAILABLE
-        return if (existing != null) {
-            existing
-        } else if (modelPath != null && canRun) {
-            withContext(Dispatchers.IO) { runtime.open(modelPath) }
-        } else {
-            null
+    private suspend fun ensureConversation(): Conversation? = loadMutex.withLock {
+        // Warm-up and the first prompt may arrive together. Only load the weights once.
+        withContext(Dispatchers.IO) {
+            val storage = resolver.store()?.takeIf { it.isDownloaded() } ?: return@withContext null
+            runtime.open(storage.file.absolutePath)
         }
     }
 }

@@ -1,6 +1,7 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -111,9 +112,22 @@ interface LlmEngine {
      */
     suspend fun warmUp() = Unit
 
+    /** Discard chat history without shutting down the model itself. */
+    fun resetConversation() = Unit
+
     /**
      * Releases platform resources held for inference (AICore client, pre-warmed browser session).
      * Default is a no-op for engines that hold none.
      */
     fun close() = Unit
+}
+
+/** Engines with structured output derive the plain text stream from the same source. */
+interface UsageReportingEngine : LlmEngine {
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk>
+
+    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
+        generateStreamWithUsage(prompt, tokenBudget)
+            .filterIsInstance<GenerationChunk.Text>()
+            .map { it.text }
 }

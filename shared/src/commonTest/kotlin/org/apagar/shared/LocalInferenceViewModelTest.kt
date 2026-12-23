@@ -38,6 +38,13 @@ class LocalInferenceViewModelTest {
         private val chunks: List<String> = listOf("Hola", "Hola mundo"),
         private val delayMs: Long = 0L,
     ) : LlmEngine {
+        var resetCalls = 0
+            private set
+
+        override fun resetConversation() {
+            resetCalls++
+        }
+
         override suspend fun support(): DeviceSupport = support
 
         override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
@@ -122,7 +129,8 @@ class LocalInferenceViewModelTest {
 
     @Test
     fun clearConversationResetsMessagesAndNotice() = runTest(testDispatcher) {
-        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine()))
+        val engine = FakeLlmEngine()
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
         viewModel.sendPrompt("Hola")
@@ -130,6 +138,7 @@ class LocalInferenceViewModelTest {
         assertEquals(2, viewModel.uiState.value.messages.size)
 
         viewModel.clearConversation()
+        assertEquals(1, engine.resetCalls)
 
         val state = viewModel.uiState.value
         assertTrue(state.messages.isEmpty())

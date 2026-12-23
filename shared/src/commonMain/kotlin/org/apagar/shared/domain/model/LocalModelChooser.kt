@@ -19,7 +19,11 @@ object LocalModelChooser {
         return ModelChoice(
             id = PlatformModel.ID,
             displayName = PlatformModel.DISPLAY_NAME,
-            subtitle = PlatformModel.SUBTITLE,
+            subtitle = when (support.availability) {
+                EngineAvailability.DOWNLOADABLE -> "Requiere descarga"
+                EngineAvailability.DOWNLOADING -> "Descargando…"
+                else -> PlatformModel.SUBTITLE
+            },
             enabled = canRun,
             // The platform's own explanation names the missing piece — AICore, the browser version,
             // the OS release — which is more use to the user than a generic "unavailable".

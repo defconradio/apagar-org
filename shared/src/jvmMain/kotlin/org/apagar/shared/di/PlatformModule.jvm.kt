@@ -7,5 +7,5 @@ import org.koin.dsl.module
 
 actual val platformModule: Module = module {
     // No on-device model on Desktop JVM; the stub reports it as unavailable.
-    single<LlmEngine> { StubLlmEngine() }
+    factory<LlmEngine> { StubLlmEngine() }
 }

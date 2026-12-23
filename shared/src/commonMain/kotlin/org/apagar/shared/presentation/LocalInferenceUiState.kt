@@ -32,9 +32,6 @@ data class ChatMessage(
  * summary and whether a download can be triggered; [messages] holds the conversation history;
  * [notice] carries an actionable message for non-success outcomes (model unavailable, prompt over
  * budget, failure).
- *
- * [liveMetrics] holds the throughput of the generation in flight, so the UI can show tokens per
- * second while the model is still writing.
  */
 data class LocalInferenceUiState(
     val support: DeviceSupport = DeviceSupport(
@@ -48,13 +45,20 @@ data class LocalInferenceUiState(
     val downloadProgress: Float? = null,
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
-    /** Throughput of the in-flight generation, or null when nothing is running. */
-    val liveMetrics: InferenceMetrics? = null,
+    val isSwitching: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
     /** The models the user can choose from, and the one that is pinned. */
     val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
+    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning
+    val canChat: Boolean
+        get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
+    val canDownload: Boolean
+        get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
+    val canDelete: Boolean
+        get() = modelMenu.effective?.isAppOwned == true && (modelMenu.effectiveModelBytes ?: 0L) > 0L
+
     val estimatedTokens: Int
         get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())
 

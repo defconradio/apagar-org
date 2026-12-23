@@ -7,5 +7,5 @@ import org.koin.dsl.module
 
 actual val platformModule: Module = module {
     // iOS on-device model is out of scope; the stub keeps Android/iOS DI parity.
-    single<LlmEngine> { StubLlmEngine() }
+    factory<LlmEngine> { StubLlmEngine() }
 }

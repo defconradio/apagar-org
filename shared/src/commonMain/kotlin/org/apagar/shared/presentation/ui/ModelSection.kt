@@ -1,185 +1,116 @@
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.presentation.LocalInferenceUiState
-import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.ui.theme.HeroCream
-import org.apagar.shared.presentation.ui.theme.HeroIceBlue
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
-import org.apagar.shared.presentation.ui.theme.PaperVariant
 import kotlin.math.roundToInt
 
-private const val ACTION_CORNER_DP = 10
-private const val PERCENT_SCALE = 100
-
-/**
- * The model chooser, and the actions that apply to the chosen model.
- *
- * The chooser is a single collapsed row showing what will answer; the action row appears only when
- * there is something to do — a model to fetch, one to remove, or a download in progress.
- */
 @Suppress("FunctionNaming")
 @Composable
-internal fun ModelSection(
-    uiState: LocalInferenceUiState,
+internal fun ModelHeader(
+    state: LocalInferenceUiState,
     actions: LocalInferenceActions,
+    showMetrics: Boolean,
+    onMetricsChange: (Boolean) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelChooser(
-            menu = uiState.modelMenu,
-            enabled = !uiState.isRunning && !uiState.isDownloading,
-            onSelectModel = actions.onSelectModel,
-        )
-        ModelActionRow(
-            uiState = uiState,
-            actions = actions,
-        )
+        Column(
+            modifier = Modifier.weight(1f)
+                .clickable(enabled = !state.modelMenu.isEmpty, onClickLabel = "Ver modelos") { open = true }
+                .padding(12.dp),
+        ) {
+            val title = state.activeModelName ?: "Modelos locales"
+            Text(
+                text = if (state.modelMenu.isEmpty) title else "$title  ▾",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (state.canChat) {
+                Text("En tu dispositivo", style = MaterialTheme.typography.labelMedium, color = HeroDeepBlue)
+            }
+        }
+        if (state.messages.isNotEmpty()) {
+            TextButton(onClick = actions.onClear) { Text("Nuevo chat", color = HeroDeepBlue) }
+        }
+    }
+    if (open) {
+        ModelChooser(state, actions, showMetrics, onMetricsChange, onDismiss = { open = false })
     }
 }
 
-/**
- * The action that applies to the chosen model: fetch it, remove it, or wait for a download.
- *
- * The explanation of *why* a model cannot run lives on its chooser row, so this stays a single
- * actionable line instead of repeating the same paragraph.
- */
 @Suppress("FunctionNaming")
 @Composable
-internal fun ModelActionRow(
-    uiState: LocalInferenceUiState,
-    actions: LocalInferenceActions,
+internal fun ModelSetup(
+    state: LocalInferenceUiState,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val action = modelActionFor(uiState) ?: return
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(ACTION_CORNER_DP.dp),
-        color = PaperVariant,
+    val downloading = state.isDownloading || state.support.availability == EngineAvailability.DOWNLOADING
+    Column(
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (action == ModelFileAction.DOWNLOAD && uiState.isDownloading) {
-                DownloadProgressRow(progress = uiState.downloadProgress)
-            } else {
-                ModelActionButton(
-                    text = labelFor(action),
-                    isPrimary = action == ModelFileAction.DOWNLOAD,
-                    onClick = {
-                        when (action) {
-                            ModelFileAction.DOWNLOAD -> actions.onDownloadModel()
-                            ModelFileAction.DELETE -> actions.onDeleteModel()
-                        }
-                    },
-                )
-            }
+        if (state.messages.isEmpty()) SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
+        val label = when {
+            state.isSwitching -> "Cambiando de modelo…"
+            state.isDownloading && state.canDelete -> "Eliminando modelo…"
+            downloading -> "Descargando modelo…"
+            state.support.canDownload -> "Descarga el modelo para empezar"
+            else -> state.support.summary
+        }
+        Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (downloading && !state.canDelete) {
+            DownloadProgress(state.downloadProgress)
+        } else if (state.canDownload) {
+            Text(state.support.summary, color = InkMuted, textAlign = TextAlign.Center)
+            Button(
+                onClick = onDownload,
+                colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
+            ) { Text("Descargar modelo") }
         }
     }
 }
 
-/**
- * What the user can do with the model that is currently effective, or null when there is nothing
- * to offer.
- *
- * Only an app-owned model has a file to fetch or delete: Gemini Nano lives inside the system
- * service, so offering either button for it would do nothing. When the effective model is a file
- * that is not on disk yet, the action is the download; once it is, the action becomes the delete,
- * because it occupies a lot of storage the user may want back.
- */
-private fun modelActionFor(uiState: LocalInferenceUiState): ModelFileAction? {
-    val effective = uiState.modelMenu.effective
-    val appOwned = effective?.isAppOwned == true
-    return if (!appOwned) {
-        null
-    } else if (uiState.modelMenu.effectiveModelBytes != null) {
-        ModelFileAction.DELETE
-    } else {
-        ModelFileAction.DOWNLOAD.takeIf { uiState.support.canDownload }
-    }
-}
-
-private fun labelFor(action: ModelFileAction): String = when (action) {
-    ModelFileAction.DOWNLOAD -> "Descargar modelo local"
-    ModelFileAction.DELETE -> "Eliminar modelo local"
-}
-
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "MagicNumber")
 @Composable
-private fun ModelActionButton(
-    text: String,
-    isPrimary: Boolean,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    val label: @Composable () -> Unit = {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-    if (isPrimary) {
-        Button(
-            onClick = onClick,
-            shape = shape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = HeroInk,
-                contentColor = HeroCream,
-            ),
-            content = { label() },
-        )
+private fun DownloadProgress(progress: Float?) {
+    if (progress == null) {
+        LinearProgressIndicator(color = HeroDeepBlue)
     } else {
-        OutlinedButton(
-            onClick = onClick,
-            shape = shape,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-            content = { label() },
-        )
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun DownloadProgressRow(progress: Float?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LinearProgressIndicator(
-            progress = { progress ?: 0f },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-            color = HeroInk,
-            trackColor = HeroIceBlue,
-        )
-        Text(
-            text = progress?.let { "Descargando… ${(it * PERCENT_SCALE).roundToInt()}%" }
-                ?: "Descargando modelo local…",
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            color = InkMuted,
-        )
+        val fraction = progress.coerceIn(0f, 1f)
+        LinearProgressIndicator(progress = { fraction }, color = HeroDeepBlue)
+        Text("${(fraction * 100).roundToInt()} %", color = InkMuted)
     }
 }

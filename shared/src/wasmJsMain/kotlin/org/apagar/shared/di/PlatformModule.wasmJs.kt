@@ -7,5 +7,5 @@ import org.koin.dsl.module
 
 actual val platformModule: Module = module {
     // On-device Gemini Nano via Chrome's built-in LanguageModel Prompt API.
-    single<LlmEngine> { ChromePromptLlmEngine() }
+    factory<LlmEngine> { ChromePromptLlmEngine() }
 }

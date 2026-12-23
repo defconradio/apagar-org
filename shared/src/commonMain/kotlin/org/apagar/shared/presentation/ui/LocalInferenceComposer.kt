@@ -33,6 +33,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,7 +45,7 @@ import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 
 private const val COMPOSER_CORNER_DP = 14
-private const val SEND_BUTTON_SIZE_DP = 40
+private const val SEND_BUTTON_SIZE_DP = 48
 private const val COMPOSER_MAX_LINES = 5
 private const val COMPOSER_BG_ALPHA = 0.70f
 private const val DISABLED_BG_ALPHA = 0.28f
@@ -53,12 +55,12 @@ private const val DISABLED_CONTENT_ALPHA = 0.55f
 @Composable
 internal fun ChatComposer(
     uiState: LocalInferenceUiState,
-    isModelReady: Boolean,
+    showMetrics: Boolean,
     onPromptChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val canSend = uiState.prompt.isNotBlank() && !uiState.isRunning && isModelReady
+    val canSend = uiState.prompt.isNotBlank() && !uiState.isRunning && !uiState.isOverBudget
     val borderColor = if (uiState.isOverBudget) StampRed else HeroInk
 
     Column(
@@ -82,7 +84,6 @@ internal fun ChatComposer(
             ) {
                 ComposerTextInput(
                     prompt = uiState.prompt,
-                    isModelReady = isModelReady,
                     onPromptChange = onPromptChange,
                     onSubmit = if (canSend) onSend else null,
                     modifier = Modifier.weight(1f),
@@ -95,7 +96,7 @@ internal fun ChatComposer(
                 )
             }
         }
-        if (uiState.prompt.isNotBlank()) {
+        if (uiState.isOverBudget || (showMetrics && uiState.prompt.isNotBlank())) {
             Text(
                 text = "${uiState.estimatedTokens} / ${uiState.tokenBudget} tokens estimados",
                 modifier = Modifier
@@ -114,7 +115,6 @@ internal fun ChatComposer(
 @Composable
 private fun ComposerTextInput(
     prompt: String,
-    isModelReady: Boolean,
     onPromptChange: (String) -> Unit,
     onSubmit: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -122,7 +122,7 @@ private fun ComposerTextInput(
     Box(modifier = modifier.padding(vertical = 8.dp)) {
         if (prompt.isEmpty()) {
             Text(
-                text = if (isModelReady) "Escribe un mensaje…" else "Esperando modelo local…",
+                text = "Escribe un mensaje…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkMuted,
             )
@@ -170,6 +170,7 @@ private fun ComposerActionButton(
     Surface(
         modifier = Modifier
             .size(SEND_BUTTON_SIZE_DP.dp)
+            .semantics { contentDescription = if (isRunning) "Detener respuesta" else "Enviar mensaje" }
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = isRunning || canSend) {
                 if (isRunning) onStop() else onSend()
