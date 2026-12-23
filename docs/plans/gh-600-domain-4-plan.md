@@ -38,7 +38,7 @@ tuning precedence, plus a tool-agnostic CI quality gate that can be dropped into
    recording use cases, repository port/impl, Koin bindings, and `commonTest` unit tests.
 3. **Reusable Quality Gate:** add the tool-agnostic composite action plus the `workflow_call`
    workflow, and wire it into `ci.yml` alongside a test-evidence artifact upload.
-4. **Native Scans:** add `codeql.yml` (Kotlin analyzed via autobuild) and `dependabot.yml`.
+4. **Native Scans:** add `codeql.yml` (explicit Kotlin target and test compilation) and `dependabot.yml`.
 5. **Path-Scoped Instructions:** add `evaluation-tuning.instructions.md` covering the triage/tuning
    rules and the reuse recipe for other repositories.
 6. **Triage Skill:** add `root-cause-triage/SKILL.md`.

@@ -209,7 +209,7 @@ apagar-org/
 ├── .github/
 │   ├── actions/evaluate/action.yml               # Tool-agnostic composite quality gate
 │   ├── workflows/quality-gate.yml                # Reusable (workflow_call) entry point
-│   ├── workflows/codeql.yml                      # Code-scanning signal (Kotlin via autobuild)
+│   ├── workflows/codeql.yml                      # Code-scanning signal (explicit KMP compilation)
 │   ├── dependabot.yml                            # Dependency-review signal
 │   ├── workflows/ci.yml                          # Wires the gate + uploads test evidence
 │   ├── instructions/evaluation-tuning.instructions.md
