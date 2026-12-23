@@ -17,6 +17,9 @@ enum class InferenceBackend {
     /** Gemma, served in-process by LiteRT-LM. */
     GEMMA_LITERT,
 
+    /** Qwen3 in a WebLLM worker on the browser's local GPU. */
+    WEBGPU,
+
     /** No on-device runtime is usable here. */
     NONE,
 }

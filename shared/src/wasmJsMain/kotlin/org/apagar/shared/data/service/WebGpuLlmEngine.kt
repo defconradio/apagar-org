@@ -1,0 +1,100 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package org.apagar.shared.data.service
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.DeviceSupport
+import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.UsageReportingEngine
+
+internal class WebGpuLlmEngine : UsageReportingEngine {
+    override val backend = InferenceBackend.WEBGPU
+    private val models = WebGpuModel.catalogue()
+    private var model = models.first()
+    private val worker = WebGpuWorker()
+    private var initialized = false
+
+    private suspend fun initialize() {
+        if (initialized) return
+        models.forEach { it.probe(worker) }
+        val pinned = WebModelSelection.load()?.modelId
+        val compatible = models.filter { it.availability != EngineAvailability.UNAVAILABLE }
+        model = compatible.firstOrNull { it.id == pinned } ?: compatible.firstOrNull() ?: models.first()
+        initialized = true
+    }
+
+    override suspend fun support(): DeviceSupport {
+        initialize()
+        val status = model.availability
+        val summary = when (status) {
+            EngineAvailability.UNAVAILABLE -> model.choice().blockedReason.orEmpty()
+            EngineAvailability.AVAILABLE -> "${model.name} está listo en este navegador."
+            else -> "${model.name} · ${model.requirements}"
+        }
+        return DeviceSupport(
+            status, summary, canDownload = status == EngineAvailability.DOWNLOADABLE, backend = backend,
+        )
+    }
+
+    override suspend fun modelMenu(): LocalModelMenu {
+        initialize()
+        return LocalModelMenu(
+            choices = models.map { it.choice() },
+            effectiveId = model.id.takeIf { model.availability != EngineAvailability.UNAVAILABLE },
+            effectiveModelBytes = model.weightBytes.takeIf { model.cached },
+        )
+    }
+
+    override suspend fun selectModel(modelId: String): Boolean {
+        initialize()
+        val next = models.firstOrNull {
+            it.id == modelId && it.availability != EngineAvailability.UNAVAILABLE
+        } ?: return false
+        // A worker owns one loaded engine and its conversation, never two GPU allocations.
+        if (next !== model) worker.close()
+        model = next
+        WebModelSelection.save(LocalModelSelection(modelId))
+        return true
+    }
+
+    override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
+        if (!support().canDownload) return DownloadOutcome.NotAvailable
+        val result = worker.execute("download", model.id) { onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f)) }
+        return if (result?.cached == true) {
+            model.cached = true
+            DownloadOutcome.Completed
+        } else {
+            DownloadOutcome.Failed(
+                "No se pudo cargar ${model.name}. Revisa la conexión, el espacio y la memoria gráfica.",
+            )
+        }
+    }
+
+    override suspend fun deleteModel(): DownloadOutcome {
+        return if (worker.execute("delete", model.id) != null) {
+            model.cached = false
+            DownloadOutcome.Completed
+        } else {
+            DownloadOutcome.Failed("No se pudo eliminar ${model.name} del navegador.")
+        }
+    }
+
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+        if (support().availability != EngineAvailability.AVAILABLE) return@flow
+        val result = worker.execute("generate", model.id, prompt) { reply ->
+            reply.text?.let { emit(GenerationChunk.Text(it)) }
+            reply.output?.let { emit(GenerationChunk.Usage(it, reply.input)) }
+        }
+        if (result == null) model.probe(worker)
+    }
+
+    override fun resetConversation() = worker.close()
+
+    override fun close() = worker.close()
+}

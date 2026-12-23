@@ -25,6 +25,7 @@ class HybridLlmEngine(
     private val primary: LlmEngine,
     private val fallback: LlmEngine,
     private val selection: LocalModelSelectionRepository? = null,
+    private val unavailableSummary: String = NO_ENGINE_SUMMARY,
 ) : UsageReportingEngine {
 
     /**
@@ -42,7 +43,7 @@ class HybridLlmEngine(
         return if (engine == null) {
             DeviceSupport(
                 availability = EngineAvailability.UNAVAILABLE,
-                summary = NO_ENGINE_SUMMARY,
+                summary = unavailableSummary,
                 reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
                 backend = InferenceBackend.NONE,
             )

@@ -58,6 +58,11 @@ internal fun ModelChooser(
                 BackArrowButton("Volver al chat", onDismiss)
                 Text("Modelos locales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
+            Text(
+                "Las respuestas se generan en tu dispositivo. Tus preguntas no se envían a un servidor.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkMuted,
+            )
             Column(Modifier.selectableGroup()) {
                 menu.choices.forEach { choice ->
                     ModelRow(choice, selected = choice.id == menu.effectiveId, busy = state.isBusy) {
@@ -102,7 +107,11 @@ private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, onSe
         )
         Column(Modifier.weight(1f)) {
             Text(choice.displayName, color = if (enabled) HeroInk else InkMuted, fontWeight = FontWeight.Bold)
-            Text(choice.blockedReason ?: choice.subtitle, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(
+                choice.blockedReason?.let { "No disponible: $it" } ?: choice.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+            )
         }
     }
 }

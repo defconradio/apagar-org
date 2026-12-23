@@ -41,42 +41,44 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its 
 *   **Navigation:** [JetBrains Compose Navigation](https://www.jetbrains.com/help/kotlin-multiplatform-dev/compose-navigation.html)
 *   **Targets:** Android, iOS, JVM (Desktop), Wasm (Web)
 
-## Local On-Device Inference (Gemini Nano)
+## AI local
 
-A **local-only** test scaffold for on-device Gemini Nano behind a single port
-(`domain/service/LlmEngine.kt`), reachable from the drawer under **"IA en el dispositivo"**
-(`#ai-test`):
+Open **AI local** in the drawer and tap the model name to see **Modelos locales**.
+The picker explains in Spanish which models are ready, which need a download, and
+why others are disabled. Selecting a model does not download its weights. Choose
+**Descargar modelo** to start. **Prompts stay on the device**: the app downloads
+runtime files and weights, but never falls back to a cloud inference service.
 
-| Platform | Engine | Where |
+### Which model can I use?
+
+| Model | Android app | Browser (Kotlin/Wasm) |
 |---|---|---|
-| Android | ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt` → AICore) | `androidMain` → `MlKitLlmEngine` |
-| Wasm / Chrome | Built-in Prompt API (`LanguageModel` global) | `wasmJsMain` → `ChromePromptLlmEngine` |
-| Desktop JVM / iOS | Deterministic stub (reports no model) | `commonMain` → `StubLlmEngine` |
+| Gemini Nano | ML Kit on devices with compatible AICore | Chrome 148+ desktop with the built-in Prompt API |
+| Qwen3 0.6B | LiteRT-LM: ~585 MiB download, 4 GB RAM | WebGPU: ~350 MB download, ~2 GB graphics memory |
+| Gemma 4 E2B | LiteRT-LM: ~2.4 GB download, 10 GB RAM | WebGPU: ~2.8 GB download, ~4 GB graphics memory, 192 MiB storage buffer |
 
-*   **Use case:** `PrepareLocalInferenceUseCase` trims, estimates tokens (~4 chars/token) and enforces a **4000-token budget** *before* calling the engine — oversized prompts return a "reduce your problem" notice instead of running.
-*   **Download UX:** a model download button appears only when the state is `DOWNLOADABLE`; it must be clicked (Chrome requires a user gesture) and shows a progress bar.
-*   **Diagnostics:** the status card explains *why* support is missing — Chrome older than 148, no `LanguageModel` global, unsupported hardware — in plain Spanish.
-*   **Android failure reasons:** ML Kit failures are mapped to a platform-neutral reason (`InferenceUnavailableReason`) and rendered as a specific message. `AICORE_INCOMPATIBLE` (the AICore service is missing or too old) is reported as *"Este dispositivo no tiene el servicio AICore…"* instead of a generic "not detected".
-*   **Metrics:** each generation reports its throughput (tokens/second) and time to first token. On Android the token counts come from ML Kit's `UsageMetadata` and are exact; on the browser the Prompt API reports no counts, so the figure is estimated and marked with `≈`.
-*   **Copy/paste:** status, notices and model output are wrapped in `SelectionContainer`.
-*   **Layout:** matches the quiz screen — content centered in a 520dp column, 16dp/32dp side padding at the 600dp breakpoint.
+**Firefox and other WebGPU browsers** do not need Chrome's Prompt API for Qwen or
+Gemma. They do need HTTPS or localhost and a usable GPU adapter in a worker. A
+plain HTTP LAN address can load the calculator while both AI APIs are unavailable.
+The browser checks adapter limits, not free graphics memory. Estimates are not
+guarantees; try Qwen first on smaller devices. Native iOS and desktop JVM use a
+stub that explains the missing runtime. Safari uses the browser path, not the iOS stub.
 
-### Limitations
+### How the scaffold works
 
-*   **No cloud fallback:** when the model is absent the app says so and stops — it never silently routes to a server (Firebase/Vertex are not wired).
-*   **Hardware-gated on web:** Chrome Prompt API needs Chrome 148+ **desktop** (Windows/macOS/Linux/Chromebook Plus), 16 GB RAM, 4+ cores, 22 GB free disk; mobile browsers and Firefox/Edge/Safari report "no model".
-*   **Hardware-gated on Android:** `minSdk 26` **and** a device shipping AICore with Gemini Nano. Google publishes the Prompt API's supported matrix per Gemini Nano version (Nano 3/4 cover Pixel 9/10/11, Galaxy S25/S26, and recent OnePlus/OPPO/vivo/Xiaomi/Honor/Motorola/realme/Sony/POCO models). AICore is **not** bundled with every phone: on devices outside that matrix it is neither preinstalled nor published to the Play Store, and the app then reports the model as unavailable.
-*   **Token budget:** ~4000 tokens per request (4 chars/token estimate) — longer prompts are rejected up front.
-*   **Desktop JVM / iOS:** no engine; `StubLlmEngine` always reports unavailable (keeps CI and DI parity).
-*   **Single-turn:** no chat history, streaming UI, or structured output yet.
+1. Koin binds the shared `LlmEngine` interface to platform implementations.
+   `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
+   Nano and then the device fallback. The browser defaults to Qwen before Gemma.
+2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
+   `ChromePromptLlmEngine` and `WebGpuLlmEngine`. A dedicated [WebLLM worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs)
+   loads one GPU model at a time. Browser and Android downloads are different formats.
+3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
+   Responses stream to the chat. **Mostrar estadísticas** reveals timing and
+   token counts; `≈` marks estimates. The worker keeps up to two previous turns
+   in memory. Stopping generation or switching GPU models releases that context.
 
-### Out of scope
-
-*   Cloud/Vertex/Firebase fallback (including App Check and quota handling).
-*   Structured-output schemas, function calling, prefix/session caching, and streaming responses.
-*   iOS on-device model (Apple Foundation Models) and Desktop JVM inference.
-*   Model-download resumption, size pre-checks, and download failure retry UI.
-*   Multimodal input (image/audio) and multilingual prompt tooling.
+See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
+checks, and model cache behavior.
 
 ## Project Structure
 

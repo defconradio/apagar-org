@@ -16,10 +16,8 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
-import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
-import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -39,9 +37,8 @@ private const val STREAM_TIMEOUT_MS = 180_000L
 
 private fun unsupportedBrowser(): DeviceSupport = DeviceSupport(
     availability = EngineAvailability.UNAVAILABLE,
-    summary = "Tu navegador no expone la Prompt API (LanguageModel). Usa Chrome " +
-        "$MIN_CHROME_VERSION+ de escritorio (Windows, macOS, Linux o Chromebook Plus) " +
-        "con 16 GB de RAM y 22 GB libres.",
+    summary = "Este navegador no ofrece la API de Gemini Nano. Requiere Chrome " +
+        "$MIN_CHROME_VERSION+ de escritorio en un equipo compatible.",
     reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
 )
 
@@ -133,19 +130,7 @@ class ChromePromptLlmEngine : LlmEngine {
         else -> availabilitySupport()
     }
 
-    override suspend fun modelMenu(): LocalModelMenu {
-        val platform = LocalModelChooser.platformMenu(support())
-        val androidOnly = LocalModelCatalogue.all.map { model ->
-            ModelChoice(
-                id = model.id,
-                displayName = model.displayName,
-                subtitle = model.sizeGigabytes,
-                enabled = false,
-                blockedReason = "Disponible solo en la app para Android",
-            )
-        }
-        return platform.copy(choices = platform.choices + androidOnly)
-    }
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {

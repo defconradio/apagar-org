@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.apagar.shared.data.service.StubLlmEngine
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -140,11 +141,21 @@ class LocalModelChooserTest {
         // user unable to tell a missing model from a broken app — but it must not be selectable.
         val gemma = choices.single { it.id == LocalModelCatalogue.GEMMA_4_E2B.id }
         assertFalse(gemma.enabled)
-        assertNotNull(gemma.blockedReason)
+        assertTrue(assertNotNull(gemma.blockedReason).contains("10 GB"))
 
         val qwen = choices.single { it.id == LocalModelCatalogue.QWEN3_0_6B.id }
         assertTrue(qwen.enabled)
         assertNull(qwen.blockedReason)
+    }
+
+    @Test
+    fun unsupportedNativeTargetsExplainEveryModelWithoutOfferingDownloads() = runTest(testDispatcher) {
+        val engine = StubLlmEngine()
+        val menu = engine.modelMenu()
+        assertNull(menu.effectiveId)
+        assertFalse(engine.support().canDownload)
+        assertEquals(listOf(PlatformModel.ID) + LocalModelCatalogue.all.map { it.id }, menu.choices.map { it.id })
+        assertTrue(menu.choices.all { !it.enabled && !it.blockedReason.isNullOrBlank() })
     }
 
     @Test
