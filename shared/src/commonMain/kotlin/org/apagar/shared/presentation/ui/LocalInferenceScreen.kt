@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,20 +20,6 @@ import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
-
-/** Callbacks for [LocalInferenceScreen]. */
-@Immutable
-data class LocalInferenceActions(
-    val onPromptChange: (String) -> Unit,
-    val onRun: () -> Unit,
-    val onSelectStarter: (String) -> Unit,
-    val onStop: () -> Unit,
-    val onClear: () -> Unit,
-    val onDownloadModel: () -> Unit,
-    val onDeleteModel: () -> Unit,
-    val onDismissNotice: () -> Unit,
-    val onSelectModel: (String) -> Unit,
-)
 
 @Suppress("FunctionNaming")
 @Composable

@@ -184,9 +184,11 @@ class LocalInferenceViewModel(
      */
     fun manageModelFile(action: ModelFileAction) {
         val state = _uiState.value
-        if (state.isBusy) return
-        if (action == ModelFileAction.DELETE && !state.canDelete) return
-        if (action == ModelFileAction.DOWNLOAD && !state.canDownload) return
+        val allowed = when (action) {
+            ModelFileAction.DELETE -> state.canDelete && !state.isBusy
+            ModelFileAction.DOWNLOAD -> state.canDownload
+        }
+        if (!allowed) return
         dismissNotice()
         when (action) {
             ModelFileAction.DOWNLOAD -> modelFiles.download(

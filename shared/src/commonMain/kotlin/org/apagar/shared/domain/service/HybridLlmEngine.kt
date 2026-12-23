@@ -1,8 +1,6 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -27,7 +25,7 @@ class HybridLlmEngine(
     private val primary: LlmEngine,
     private val fallback: LlmEngine,
     private val selection: LocalModelSelectionRepository? = null,
-) : LlmEngine {
+) : UsageReportingEngine {
 
     /**
      * The engine that will serve the next request. It is resolved once, on the first call to
@@ -92,22 +90,17 @@ class HybridLlmEngine(
         val owner = listOf(primary, fallback).firstOrNull { engine ->
             engine.modelMenu().choices.any { it.id == modelId && it.enabled }
         } ?: return false
-        if (owner === primary && modelId == PlatformModel.ID) {
+        val accepted = if (owner === primary && modelId == PlatformModel.ID) {
             // Nano is the default route, not a file the platform engine must select.
             selection?.save(LocalModelSelection())
             if (resolved === fallback) fallback.close()
-        } else if (!owner.selectModel(modelId)) {
-            return false
+            true
+        } else {
+            owner.selectModel(modelId)
         }
-        resolved = owner
-        return true
+        if (accepted) resolved = owner
+        return accepted
     }
-
-
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
-        generateStreamWithUsage(prompt, tokenBudget)
-            .filterIsInstance<GenerationChunk.Text>()
-            .map { it.text }
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> {
         val engine = resolved
@@ -142,29 +135,10 @@ class HybridLlmEngine(
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
         val pinned = selection?.load()?.resolve()
-        if (pinned != null && fallback.modelMenu().effectiveId == pinned.id &&
-            fallback.support().availability != EngineAvailability.UNAVAILABLE
-        ) {
-            resolved = fallback
-            return fallback
-        }
-        val primarySupport = primary.support()
-        val engine = when (primarySupport.availability) {
-            EngineAvailability.AVAILABLE,
-            EngineAvailability.DOWNLOADABLE,
-            EngineAvailability.DOWNLOADING,
-            -> primary
-
-            EngineAvailability.UNAVAILABLE -> {
-                val fallbackSupport = fallback.support()
-                if (fallbackSupport.availability == EngineAvailability.AVAILABLE ||
-                    fallbackSupport.availability == EngineAvailability.DOWNLOADABLE
-                ) {
-                    fallback
-                } else {
-                    null
-                }
-            }
+        val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned.id
+        val candidates = if (preferFile) listOf(fallback, primary) else listOf(primary, fallback)
+        val engine = candidates.firstOrNull {
+            it.support().availability != EngineAvailability.UNAVAILABLE
         }
         resolved = engine
         return engine

@@ -8,9 +8,7 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -20,7 +18,7 @@ import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.GenerationChunk
-import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.UsageReportingEngine
 
 /**
  * Android on-device engine backed by ML Kit's GenAI Prompt API (`com.google.mlkit:genai-prompt`),
@@ -33,7 +31,7 @@ import org.apagar.shared.domain.service.LlmEngine
  *
  * The ML Kit GenAI API Additional Terms of Service apply. Requires `minSdk 26`.
  */
-class MlKitLlmEngine : LlmEngine {
+class MlKitLlmEngine : UsageReportingEngine {
 
     private val modelRef = lazy { Generation.getClient() }
     private val model: GenerativeModel get() = modelRef.value
@@ -110,14 +108,6 @@ class MlKitLlmEngine : LlmEngine {
             Napier.w("warmup de AICore falló", e)
         }
     }
-
-    /**
-     * Streams the response as cumulative snapshots. A partial response is rendered as soon as the
-     * first chunk arrives instead of after the whole generation completes.
-     */
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
-        generateStreamWithUsage(prompt, tokenBudget).filterIsInstance<GenerationChunk.Text>()
-            .map { it.text }
 
     /**
      * Streams the response and additionally reports ML Kit's own token accounting, taken from

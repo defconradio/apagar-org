@@ -5,10 +5,8 @@ import com.google.ai.edge.litertlm.Conversation
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +23,7 @@ import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.UsageReportingEngine
 
 /**
  * Android on-device engine backed by LiteRT-LM running an open-weights model in-process.
@@ -48,7 +47,7 @@ class LiteRtLlmEngine(
     private val config: GemmaModelConfig = GemmaModelConfig(),
     private val selectionRepository: LocalModelSelectionRepository? = null,
     private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
-) : LlmEngine {
+) : UsageReportingEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
 
@@ -154,11 +153,6 @@ class LiteRtLlmEngine(
             }
         }
     }
-
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> =
-        generateStreamWithUsage(prompt, tokenBudget)
-            .filterIsInstance<GenerationChunk.Text>()
-            .map { it.text }
 
     override fun generateStreamWithUsage(
         prompt: String,

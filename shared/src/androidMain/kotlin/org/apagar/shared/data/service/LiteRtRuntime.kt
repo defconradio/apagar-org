@@ -46,15 +46,21 @@ class LiteRtRuntime(private val context: Context) {
             runCatching { conversation?.close() }
             conversation = null
         }
-        conversation?.let { return it }
+        return conversation ?: restartConversation() ?: loadModel(modelPath)
+    }
+
+    private fun restartConversation(): Conversation? =
         engine?.let { loaded ->
             try {
-                return loaded.createConversation().also { conversation = it }
+                loaded.createConversation().also { conversation = it }
             } catch (e: IllegalStateException) {
                 Napier.w("No se pudo reiniciar la conversación local", e)
                 close()
+                null
             }
         }
+
+    private fun loadModel(modelPath: String): Conversation? {
         val gpu = create(Backend.GPU(), modelPath)
         return if (gpu != null) {
             Napier.i("El modelo local se ejecuta con el backend GPU")

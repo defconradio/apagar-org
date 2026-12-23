@@ -85,7 +85,9 @@ internal fun ModelChooser(
 private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, onSelect: () -> Unit) {
     val enabled = choice.enabled && !busy
     Row(
-        Modifier.fillMaxWidth().selectable(selected, enabled, Role.RadioButton, onSelect).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth()
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
