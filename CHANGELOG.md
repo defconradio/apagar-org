@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.0-alpha.3 - 2026-12-24
+
+- **Eliminar mis datos** now asks you to confirm the account email before permanently deleting your app account and saved invoices. This does not delete your Google or GitHub account.
+- Targets Android 16 (API 36). Requires Android 8.0 or later. Android displays `0.1.0-alpha.3` (build `2`).
+
+Downloaded models stay on your device. **Known issue:** Loading large local models can temporarily freeze the interface on some GPUs.
+
+**APK:** `apagar-org-release.apk`
+
+**SHA-256:** `acf0083050ef8b0bcadcd0c1c39a16d9546488ea09ebb31746676d59d57f9002`
+
 ## v0.1.0-alpha.2 - 2026-12-24
 
 - **Continuar con Google** now opens the native Android account picker. If the picker is unavailable, sign-in falls back to the browser. Cancelling returns to the login form.
