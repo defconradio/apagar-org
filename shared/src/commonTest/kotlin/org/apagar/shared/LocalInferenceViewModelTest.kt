@@ -40,12 +40,21 @@ class LocalInferenceViewModelTest {
     ) : LlmEngine {
         var resetCalls = 0
             private set
+        var loads = 0
+            private set
 
         override fun resetConversation() {
             resetCalls++
         }
 
         override suspend fun support(): DeviceSupport = support
+
+        override suspend fun selectModel(modelId: String) = true
+
+        override suspend fun warmUp() {
+            delay(600L)
+            loads++
+        }
 
         override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
             DownloadOutcome.Completed
@@ -104,6 +113,23 @@ class LocalInferenceViewModelTest {
         assertNotNull(state.notice)
         assertEquals(1, state.messages.size)
         assertEquals(ChatRole.USER, state.messages.single().role)
+    }
+
+    @Test
+    fun selectingAnotherModelCancelsPendingPreparation() = runTest(testDispatcher) {
+        val engine = FakeLlmEngine()
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        runCurrent()
+
+        // The warm-up delay acts as a debounce: switching before it expires must cancel the load
+        // instead of paying for a model the user already left.
+        advanceTimeBy(100L)
+        viewModel.selectModel("another")
+        advanceUntilIdle()
+
+        assertEquals(1, engine.loads)
+        assertFalse(viewModel.uiState.value.isSwitching)
+        assertFalse(viewModel.uiState.value.isPreparing)
     }
 
     @Test

@@ -12,7 +12,7 @@ import org.apagar.shared.domain.model.LocalModelOption
  */
 class LocalModelStore(
     context: Context,
-    private val option: LocalModelOption,
+    val option: LocalModelOption,
     private val downloadUrl: String,
 ) {
     private val directory = context.filesDir

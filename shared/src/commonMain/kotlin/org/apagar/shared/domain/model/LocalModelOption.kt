@@ -39,14 +39,18 @@ data class LocalModelOption(
 /**
  * The models this app knows how to run.
  *
- * Two tiers, so the app has something to offer on every device:
+ * Three tiers, so the app has something to offer on every device:
  *
  * * **Gemma 4 E2B** — Google's current open-weights small model. The LiteRT-LM conversion is
  *   published by Google's own AI Edge organisation and is ungated, so it downloads with no token
  *   and no licence click-through. It is large (2.4 GB) and wants a high-RAM device, but it is the
  *   better model.
- * * **Qwen3 0.6B** — Apache-2.0, small (585 MB) and cheap in RAM, so it is what an 8 GB device can
- *   actually run.
+ * * **Qwen3 0.6B** — Apache-2.0, small (328 MiB) and cheap in RAM, so it is what an 8 GB device can
+ *   actually run. The LiteRT-LM conversion changed names between releases, which also means a
+ *   device never mistakes the older INT8 file in its cache for this build.
+ * * **Gemma 3 270M** — the smallest option, for devices short on RAM. Its generic CPU Q8
+ *   LiteRT-LM conversion comes from a third-party Hugging Face mirror, pinned to a fixed commit
+ *   so the file the app downloads cannot silently change under it.
  *
  * The device picks the best option it can run; the choice can be overridden through configuration
  * when a deployment wants to pin a specific model.
@@ -70,15 +74,27 @@ object LocalModelCatalogue {
         id = "qwen3-0.6b",
         displayName = "Qwen3 0.6B",
         downloadUrl =
-            "https://huggingface.co/gbpeck/Qwen3-0.6B-litertlm-jinja/resolve/main/" +
-                "Qwen3-0.6B.litertlm",
-        fileName = "Qwen3-0.6B.litertlm",
-        sizeBytes = 613_630_000L,
+            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/" +
+                "8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
+        fileName = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
+        sizeBytes = 343_490_560L,
         minTotalMemoryBytes = 4L * 1024 * 1024 * 1024,
     )
 
+    /** Gemma 3 270M: tiny CPU-only build, small enough for a 4 GB device. */
+    val GEMMA_3_270M = LocalModelOption(
+        id = "gemma-3-270m",
+        displayName = "Gemma 3 270M",
+        downloadUrl =
+            "https://huggingface.co/apbaxel/gemma-3-270m-it/resolve/" +
+                "317037f744f67e02cd798c8faf881ca5a6e04141/gemma3-270m-it-q8.litertlm",
+        fileName = "gemma3-270m-it-q8.litertlm",
+        sizeBytes = 304_005_120L,
+        minTotalMemoryBytes = 3L * 1024 * 1024 * 1024,
+    )
+
     /** Every known option, best first. */
-    val all: List<LocalModelOption> = listOf(GEMMA_4_E2B, QWEN3_0_6B)
+    val all: List<LocalModelOption> = listOf(GEMMA_4_E2B, QWEN3_0_6B, GEMMA_3_270M)
 
     /** The option with [id], or null when the id is unknown. */
     fun byId(id: String): LocalModelOption? = all.firstOrNull { it.id == id }

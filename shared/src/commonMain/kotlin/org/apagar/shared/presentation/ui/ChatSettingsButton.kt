@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
@@ -41,7 +42,7 @@ internal fun ChatSettingsButton(
     onMetricsChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    ChatIconButton(ChatGlyph.SETTINGS, "Ajustes del chat") { open = true }
+    ChatIconButton(ChatGlyph.SETTINGS, "Ajustes del chat", tint = ChatActionBlue) { open = true }
     if (!open) return
     val settings = state.modelMenu.cpuSettings
     val busy = state.isBusy
@@ -66,16 +67,6 @@ internal fun ChatSettingsButton(
                 }
                 if (settings != null) {
                     CpuOptions(settings, busy, choice) { choice = it }
-                }
-                if (state.messages.isNotEmpty()) {
-                    TextButton(
-                        enabled = draft.trim() == state.globalPrompt && stats == showMetrics &&
-                            choice == (settings?.requested ?: 0),
-                        onClick = {
-                            actions.onClear()
-                            open = false
-                        },
-                    ) { Text("Nuevo chat") }
                 }
             }
         },

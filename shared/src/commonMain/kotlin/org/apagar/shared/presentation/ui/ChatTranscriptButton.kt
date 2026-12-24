@@ -16,13 +16,19 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
 import org.apagar.shared.presentation.ChatMessage
 import org.apagar.shared.presentation.ChatRole
+import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 
 @Suppress("FunctionNaming", "DEPRECATION")
 @Composable
 internal fun ChatTranscriptButton(messages: List<ChatMessage>) {
     var transcript by remember { mutableStateOf<TextFieldValue?>(null) }
-    ChatIconButton(ChatGlyph.COPY, "Seleccionar y copiar chat", enabled = messages.isNotEmpty()) {
+    ChatIconButton(
+        glyph = ChatGlyph.COPY,
+        label = "Seleccionar y copiar chat",
+        tint = ChatActionBlue,
+        enabled = messages.isNotEmpty(),
+    ) {
         // Snapshot on open so streaming cannot move the user's selection.
         val text = messages.filter { it.text.isNotBlank() }.joinToString("\n\n") {
             val speaker = if (it.role == ChatRole.USER) "Tú" else it.modelName ?: "AI local"

@@ -8,6 +8,8 @@ val HeroCream = Color(0xFFF2ECCE)
 val HeroInk = Color(0xFF121417)
 val HeroIceBlue = Color(0xFFCBEAF8)
 val HeroDeepBlue = Color(0xFF1B668D)
+private const val CHAT_ACTION_ARGB = 0xFF0B3558
+val ChatActionBlue = Color(CHAT_ACTION_ARGB)
 
 val PaperBackground = BabyBlue
 val ReceiptSurface = HeroCream

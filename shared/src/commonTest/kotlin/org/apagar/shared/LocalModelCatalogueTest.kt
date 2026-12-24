@@ -1,6 +1,7 @@
 package org.apagar.shared
 
 import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.model.LocalModelChooser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -34,6 +35,31 @@ class LocalModelCatalogueTest {
             light.sizeBytes * 2 < quality.sizeBytes,
             "the light model should be well under half the size of the quality one",
         )
+    }
+
+    @Test
+    fun aThreeGigabyteDeviceGetsOnlyTheGemma3FileOption() {
+        val choices = LocalModelChooser.choices(3L * 1024 * 1024 * 1024)
+
+        // The older models still appear, but disabled and explained — only Gemma 3 270M fits.
+        assertEquals(listOf("gemma-3-270m"), choices.filter { it.enabled }.map { it.id })
+        assertEquals(LocalModelCatalogue.GEMMA_3_270M, LocalModelCatalogue.byId("gemma-3-270m"))
+
+        // Each option needs its own file: two models sharing a name would overwrite each other.
+        val fileNames = LocalModelCatalogue.all.map { it.fileName }
+        assertEquals(fileNames.size, fileNames.distinct().size)
+
+        // The catalogue stays best-first: a device with plenty of RAM still sees Gemma 4 first.
+        val roomy = LocalModelChooser.choices(16L * 1024 * 1024 * 1024)
+        assertEquals("gemma-4-e2b", roomy.first().id)
+    }
+
+    @Test
+    fun qwenUpgradeDoesNotReuseTheOldInt8File() {
+        val model = LocalModelCatalogue.byId("qwen3-0.6b")
+        assertNotNull(model)
+        assertTrue(model.fileName != "Qwen3-0.6B.litertlm")
+        assertTrue(model.downloadUrl.endsWith("/${model.fileName}"))
     }
 
     @Test

@@ -1,10 +1,5 @@
 package org.apagar.shared.presentation.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -65,8 +58,6 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 
-private const val PULSE_DURATION_MS = 650
-private const val PULSE_MIN_ALPHA = 0.25f
 private const val NOTICE_BG_ALPHA = 0.10f
 
 private const val STARTERS_PER_PAGE = 3
@@ -87,6 +78,7 @@ private val STARTER_PAGES = listOf(
 internal fun ChatMessageFeed(
     messages: List<ChatMessage>,
     showMetrics: Boolean,
+    isPreparing: Boolean,
     onSelectStarter: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,7 +87,6 @@ internal fun ChatMessageFeed(
         return
     }
     val list = rememberLazyListState()
-    val viewport by remember(list) { derivedStateOf { list.layoutInfo.viewportSize } }
     var follow by remember(messages.last().id) { mutableStateOf(true) }
     // Only scrolling changes the user's intent. Growing text alone also moves the bottom away.
     LaunchedEffect(list, messages.last().id) {
@@ -103,9 +94,12 @@ internal fun ChatMessageFeed(
             if (scrolling || !more) follow = !more
         }
     }
-    LaunchedEffect(messages.last(), follow, showMetrics, viewport) {
-        // Target the trailing spacer, not the top of a potentially screen-tall response.
-        if (follow && !list.isScrollInProgress) list.scrollToItem(messages.size)
+    LaunchedEffect(list, messages.size, follow) {
+        if (!follow) return@LaunchedEffect
+        // Wait for measured overflow instead of forcing synchronous layout for every token.
+        snapshotFlow { list.canScrollForward && !list.isScrollInProgress }.collect { overflow ->
+            if (overflow && follow && !list.isScrollInProgress) list.requestScrollToItem(messages.size)
+        }
     }
     Box(modifier = modifier.fillMaxWidth()) {
         LazyColumn(
@@ -125,7 +119,7 @@ internal fun ChatMessageFeed(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                ChatBubble(message, showMetrics)
+                ChatBubble(message, showMetrics, isPreparing)
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -147,13 +141,6 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
         SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
-        Text(
-            text = "¿Qué quieres saber hoy?",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 14.dp),
-        )
         STARTER_PAGES[page].forEach { suggestion ->
             Surface(
                 onClick = { onSelectStarter(suggestion) },
@@ -176,7 +163,7 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
+private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: Boolean) {
     val isUser = message.role == ChatRole.USER
     var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
     val plain = isUser || message.isStreaming || (showMetrics && raw)
@@ -202,7 +189,7 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
                 )
             }
             if (message.isStreaming && message.text.isBlank()) {
-                ThinkingIndicator()
+                ThinkingIndicator(isPreparing)
             } else {
                 SelectionContainer {
                     Text(
@@ -255,17 +242,7 @@ private fun MetricsLabel(metrics: InferenceMetrics) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ThinkingIndicator() {
-    val transition = rememberInfiniteTransition(label = "thinking")
-    val pulse by transition.animateFloat(
-        initialValue = PULSE_MIN_ALPHA,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = PULSE_DURATION_MS),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse",
-    )
+private fun ThinkingIndicator(isPreparing: Boolean) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -274,12 +251,11 @@ private fun ThinkingIndicator() {
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .alpha(pulse)
                 .clip(CircleShape)
                 .background(HeroDeepBlue),
         )
         Text(
-            text = "Pensando en el dispositivo…",
+            text = if (isPreparing) "Esperando al modelo…" else "Pensando en el dispositivo…",
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
         )

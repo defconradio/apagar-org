@@ -1,7 +1,12 @@
 package org.apagar.shared
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
 import org.apagar.shared.domain.model.DeviceSupport
@@ -202,6 +207,7 @@ class HybridLlmEngineTest {
         override val backend: InferenceBackend,
         private val chunks: List<String> = emptyList(),
         private val menu: List<ModelChoice> = emptyList(),
+        private val releaseGate: CompletableDeferred<Unit>? = null,
     ) : LlmEngine {
         var generateCalls = 0
             private set
@@ -215,6 +221,7 @@ class HybridLlmEngineTest {
             private set
         var selected: String? = null
             private set
+        val prompts = mutableListOf<String>()
 
         override suspend fun support(): DeviceSupport {
             supportCalls++
@@ -256,11 +263,17 @@ class HybridLlmEngineTest {
             tokenBudget: Int,
         ): Flow<GenerationChunk> = flow {
             generateCalls++
+            prompts += prompt
             chunks.forEach { emit(GenerationChunk.Text(it)) }
         }
 
         override fun close() {
             closed = true
+        }
+
+        override suspend fun releaseForSwitch() {
+            releaseGate?.await()
+            close()
         }
     }
 
@@ -348,6 +361,70 @@ class HybridLlmEngineTest {
         assertTrue(restored.selectModel(nano.id))
         assertEquals(nano.id, restored.modelMenu().effectiveId)
         assertNull(selection.load()?.modelId)
+    }
+
+    @Test
+    fun eachTurnSendsOnlyCurrentQuestionEvenAcrossModels() = runTest {
+        // Past turns stay in the visible transcript; the engine prompt carries only the current
+        // question and the optional global prompt — before and after switching models.
+        val file = ModelChoice("qwen3-0.6b", "Qwen3", "", enabled = true, isAppOwned = true)
+        val primary = FakeEngine(
+            EngineAvailability.AVAILABLE,
+            InferenceBackend.GEMINI_NANO,
+            chunks = listOf("previous answer"),
+        )
+        val fallback = FakeEngine(
+            EngineAvailability.AVAILABLE,
+            InferenceBackend.GEMMA_LITERT,
+            menu = listOf(file),
+        )
+        val hybrid = HybridLlmEngine(primary, fallback)
+        hybrid.support()
+        hybrid.generateStream("first", 4000).toList()
+        hybrid.generateStream("second", 4000).toList()
+        assertEquals(listOf("first", "second"), primary.prompts)
+        hybrid.instructions.save("En español")
+        assertTrue(hybrid.selectModel(file.id))
+        hybrid.generateStream("third", 4000).toList()
+        hybrid.instructions.save("")
+        hybrid.generateStream("fourth", 4000).toList()
+        assertEquals(listOf("En español\n\nthird", "fourth"), fallback.prompts)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun switchingWaitsForThePreviousEngineToRelease() = runTest {
+        // Simulate a slow native teardown without blocking the test dispatcher.
+        val released = CompletableDeferred<Unit>()
+        val nano = ModelChoice(PlatformModel.ID, PlatformModel.DISPLAY_NAME, "", enabled = true)
+        val file = ModelChoice("qwen3-0.6b", "Qwen3", "", enabled = true, isAppOwned = true)
+        val primary = FakeEngine(
+            EngineAvailability.UNAVAILABLE,
+            InferenceBackend.GEMINI_NANO,
+            menu = listOf(nano),
+        )
+        val fallback = FakeEngine(
+            EngineAvailability.AVAILABLE,
+            InferenceBackend.GEMMA_LITERT,
+            menu = listOf(file),
+            releaseGate = released,
+        )
+        val hybrid = HybridLlmEngine(primary, fallback)
+        hybrid.support()
+
+        val switching = async { hybrid.selectModel(PlatformModel.ID) }
+        runCurrent()
+
+        // The selection suspends until the old runtime finished releasing.
+        assertFalse(switching.isCompleted)
+        assertEquals(InferenceBackend.GEMMA_LITERT, hybrid.backend)
+        assertFalse(fallback.closed)
+
+        released.complete(Unit)
+
+        assertTrue(switching.await())
+        assertTrue(fallback.closed)
+        assertEquals(InferenceBackend.GEMINI_NANO, hybrid.backend)
     }
 
     @Test
