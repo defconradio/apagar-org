@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +38,7 @@ import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.PaperVariant
+import org.apagar.shared.presentation.ui.theme.StampRed
 
 private const val DRAWER_WIDTH_DP = 300
 private const val AVATAR_SIZE_DP = 40
@@ -50,6 +53,7 @@ data class AppDrawerActions(
     val onOpenSignIn: () -> Unit,
     val onSwitchAccount: (String) -> Unit,
     val onSignOut: () -> Unit,
+    val onDeleteAccount: () -> Unit,
 )
 
 /** A single drawer navigation entry: a destination plus its (localized) label. */
@@ -104,6 +108,7 @@ private fun AppDrawerContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -120,6 +125,21 @@ private fun AppDrawerContent(
         }
         HorizontalDivider(color = HeroInk.copy(alpha = 0.2f))
         DrawerNavigationItems(selection = selection, actions = actions)
+        if (activeAccount != null) {
+            OutlinedButton(
+                onClick = actions.onDeleteAccount,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, StampRed),
+            ) {
+                Text(
+                    text = "Eliminar mis datos",
+                    color = StampRed,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 

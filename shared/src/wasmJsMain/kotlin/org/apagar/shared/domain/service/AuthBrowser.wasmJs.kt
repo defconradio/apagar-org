@@ -11,6 +11,7 @@ import kotlinx.coroutines.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.model.AccountStoreState
+import org.apagar.shared.domain.model.withoutUser
 import org.apagar.shared.domain.model.SavedAccount
 import org.w3c.dom.StorageEvent
 import org.w3c.dom.events.Event
@@ -252,6 +253,19 @@ actual fun signOutActiveAccount(): AccountStoreState {
     )
     localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
     localStorage.removeItem(ACCESS_TOKEN_KEY)
+    return nextState
+}
+
+actual fun removeSavedAccount(userId: String): AccountStoreState {
+    val current = loadAccountStore()
+    val nextState = current.withoutUser(userId)
+    localStorage.setItem(ACCOUNTS_KEY, Json.encodeToString(nextState))
+    val activeAccount = nextState.accounts.find { it.userId == nextState.activeUserId }
+    if (activeAccount == null) {
+        localStorage.removeItem(ACCESS_TOKEN_KEY)
+    } else {
+        localStorage.setItem(ACCESS_TOKEN_KEY, activeAccount.accessToken)
+    }
     return nextState
 }
 

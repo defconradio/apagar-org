@@ -57,6 +57,7 @@ import org.apagar.shared.domain.service.pushBrowserHistoryState
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
+import org.apagar.shared.presentation.DeletionState
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.LocalGoogleSignIn
@@ -65,6 +66,8 @@ import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
 import org.apagar.shared.presentation.ui.AccountAvatarButton
+import org.apagar.shared.presentation.ui.AccountDeletedDialog
+import org.apagar.shared.presentation.ui.DeleteAccountDialog
 import org.apagar.shared.presentation.ui.AppDrawerActions
 import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
@@ -99,6 +102,10 @@ private fun AppContent(
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val accountStore by authViewModel.accountStore.collectAsStateWithLifecycle()
+    val deletion by authViewModel.deletion.collectAsStateWithLifecycle()
+    val signedInUser = (authState as? AuthUiState.SignedIn)?.session?.user
+    var showDeleteAccount by remember(signedInUser?.id) { mutableStateOf(false) }
+    var showDeletedConfirmation by remember { mutableStateOf(false) }
     val hasPersistedAccount = accountStore.activeUserId != null
     var showAuth by remember { mutableStateOf(!hasPersistedAccount) }
     val navController = rememberNavController()
@@ -235,6 +242,10 @@ private fun AppContent(
                                     navController.popBackStack<AppDestination.Home>(
                                         inclusive = false
                                     )
+                                },
+                                onDeleteAccount = {
+                                    scope.launch { drawerState.close() }
+                                    if (signedInUser != null) showDeleteAccount = true
                                 },
                             ),
                         )
@@ -474,11 +485,46 @@ private fun AppContent(
                         }
                     }
                 }
-                if (showAuth) {
+                if (showAuth && !showDeletedConfirmation &&
+                    deletion != DeletionState.Deleted
+                ) {
                     AuthOverlay(
                         authState = authState,
                         viewModel = authViewModel,
                         onClose = { showAuth = false }
+                    )
+                }
+                if ((showDeleteAccount || deletion == DeletionState.Pending) &&
+                    signedInUser != null
+                ) {
+                    DeleteAccountDialog(
+                        email = signedInUser.email.orEmpty(),
+                        pending = deletion == DeletionState.Pending,
+                        failed = deletion == DeletionState.Failed,
+                        onConfirm = { authViewModel.deleteAccount(signedInUser.id) },
+                        onDismiss = {
+                            showDeleteAccount = false
+                            authViewModel.resetDeletion()
+                        },
+                    )
+                }
+                LaunchedEffect(deletion) {
+                    if (deletion == DeletionState.Deleted) {
+                        showDeleteAccount = false
+                        viewModel.resetQuiz()
+                        invoiceViewModel.clearLatestInvoice()
+                        savedInvoiceCardDismissed = false
+                        navController.popBackStack<AppDestination.Home>(inclusive = false)
+                        showDeletedConfirmation = true
+                        authViewModel.resetDeletion()
+                    }
+                }
+                if (showDeletedConfirmation) {
+                    AccountDeletedDialog(
+                        onDismiss = {
+                            showDeletedConfirmation = false
+                            authViewModel.resetDeletion()
+                        },
                     )
                 }
             }

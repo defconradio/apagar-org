@@ -228,6 +228,20 @@ class SupabaseAuthRepository(
         }
     }
 
+    override suspend fun deleteAccount(userId: String, accessToken: String): Result<Unit> =
+        runCatching {
+            require(userId.isNotBlank() && accessToken.isNotBlank())
+            val response = client.post("${config.supabaseUrl.trimEnd('/')}/rest/v1/rpc/delete_my_account") {
+                header("apikey", config.publishableKey)
+                header("Authorization", "Bearer $accessToken")
+                contentType(ContentType.Application.Json)
+                setBody(mapOf("p_confirm_user_id" to userId))
+            }
+            check(response.status.isSuccess() && response.body<Boolean>())
+        }.onFailure {
+            if (it is CancellationException) throw it
+        }
+
     override suspend fun getUser(accessToken: String): AuthResult {
         if (!isConfigured()) return AuthResult.Failure("Supabase no está configurado")
 

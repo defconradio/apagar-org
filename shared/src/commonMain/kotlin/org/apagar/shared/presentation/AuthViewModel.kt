@@ -33,6 +33,7 @@ import org.apagar.shared.domain.service.saveAuthAccessToken
 import org.apagar.shared.domain.service.loadAccountStore
 import org.apagar.shared.domain.service.saveAccountSession
 import org.apagar.shared.domain.service.switchActiveAccount
+import org.apagar.shared.domain.service.removeSavedAccount
 import org.apagar.shared.domain.service.signOutActiveAccount as removeActiveAccount
 
 sealed interface AuthUiState {
@@ -50,6 +51,14 @@ sealed interface AuthUiState {
     ) : AuthUiState
 }
 
+sealed interface DeletionState {
+    data object Idle : DeletionState
+    data object Pending : DeletionState
+    data object Failed : DeletionState
+    data object Deleted : DeletionState
+}
+
+@Suppress("TooManyFunctions")
 class AuthViewModel(
     private val repository: AuthRepository,
     /**
@@ -66,6 +75,9 @@ class AuthViewModel(
 
     private val _accountStore = MutableStateFlow(loadAccountStore())
     val accountStore: StateFlow<AccountStoreState> = _accountStore.asStateFlow()
+
+    private val _deletion = MutableStateFlow<DeletionState>(DeletionState.Idle)
+    val deletion = _deletion.asStateFlow()
 
     private val removeCallbackListener: () -> Unit
     private val removePkceListener: () -> Unit
@@ -240,6 +252,34 @@ class AuthViewModel(
             }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
             if (!launched && _uiState.value === pending) {
                 _uiState.value = AuthUiState.Error("No se pudo abrir el proveedor. Inténtalo en el navegador.")
+            }
+        }
+    }
+
+    fun resetDeletion() {
+        if (_deletion.value != DeletionState.Pending) _deletion.value = DeletionState.Idle
+    }
+
+    fun deleteAccount(confirmedId: String) {
+        val current = (_uiState.value as? AuthUiState.SignedIn)?.session ?: return
+        val valid = confirmedId.isNotBlank() && confirmedId == current.user?.id &&
+            current.accessToken.isNotBlank()
+        if (!valid || _deletion.value == DeletionState.Pending) return
+        _deletion.value = DeletionState.Pending
+        viewModelScope.launch {
+            val result = repository.deleteAccount(confirmedId, current.accessToken)
+            if (result.isFailure) {
+                _deletion.value = DeletionState.Failed
+                return@launch
+            }
+            val remaining = removeSavedAccount(confirmedId)
+            current.user?.email?.let(::clearEmailConfirmationVerifiers)
+            if ((_uiState.value as? AuthUiState.SignedIn)?.session?.user?.id == confirmedId) {
+                _accountStore.value = remaining
+                _uiState.value = AuthUiState.SignedOut
+                _deletion.value = DeletionState.Deleted
+            } else {
+                _deletion.value = DeletionState.Idle
             }
         }
     }

@@ -7,16 +7,20 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.apagar.shared.domain.model.AccountStoreState
 import org.apagar.shared.domain.model.AuthProvider
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.AuthSession
 import org.apagar.shared.domain.model.AuthUser
+import org.apagar.shared.domain.model.SavedAccount
+import org.apagar.shared.domain.model.withoutUser
 import org.apagar.shared.domain.model.ResendConfirmationResult
 import org.apagar.shared.domain.repository.AuthRepository
 import org.apagar.shared.domain.service.PkceCallback
 import org.apagar.shared.domain.service.PkceChallenge
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
+import org.apagar.shared.presentation.DeletionState
 import org.apagar.shared.presentation.GoogleSignIn
 import org.apagar.shared.presentation.GoogleSignInResult
 import kotlin.test.AfterTest
@@ -68,6 +72,16 @@ class AuthViewModelConfirmationTest {
         override suspend fun signInWithGoogle(idToken: String, nonce: String): AuthResult {
             googleRequest = idToken to nonce
             return signInResult
+        }
+
+        var deleteRequest: Pair<String, String>? = null
+        var deleteCalls = 0
+        var deleteResult: Result<Unit> = Result.success(Unit)
+
+        override suspend fun deleteAccount(userId: String, accessToken: String): Result<Unit> {
+            deleteCalls++
+            deleteRequest = userId to accessToken
+            return deleteResult
         }
 
         override suspend fun exchangePkceCode(authCode: String, codeVerifier: String): AuthResult {
@@ -307,6 +321,87 @@ class AuthViewModelConfirmationTest {
         advanceUntilIdle()
         assertEquals(1, launches)
         assertIs<AuthUiState.Connecting>(viewModel.uiState.value)
+    }
+
+    @Test
+    fun deleteAccountUsesTheConfirmedIdAndSignsOutThatAccount() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository(
+            signInResult = AuthResult.Success(
+                AuthSession("test-token", "", AuthUser("a", "a@example.org")),
+            ),
+        )
+        val viewModel = AuthViewModel(repository, testPkce)
+        viewModel.signIn("a@example.org", "password123")
+        advanceUntilIdle()
+        assertIs<AuthUiState.SignedIn>(viewModel.uiState.value)
+
+        viewModel.deleteAccount("other-user")
+        advanceUntilIdle()
+        assertNull(repository.deleteRequest)
+
+        viewModel.deleteAccount("a")
+        advanceUntilIdle()
+        assertEquals("a" to "test-token", repository.deleteRequest)
+        assertEquals(DeletionState.Deleted, viewModel.deletion.value)
+        assertIs<AuthUiState.SignedOut>(viewModel.uiState.value)
+    }
+
+    @Test
+    fun deleteAccountIgnoresADuplicateConfirmationWhilePending() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository(
+            signInResult = AuthResult.Success(
+                AuthSession("test-token", "", AuthUser("a", "a@example.org")),
+            ),
+        )
+        val viewModel = AuthViewModel(repository, testPkce)
+        viewModel.signIn("a@example.org", "password123")
+        advanceUntilIdle()
+
+        viewModel.deleteAccount("a")
+        viewModel.deleteAccount("a")
+        advanceUntilIdle()
+        assertEquals(1, repository.deleteCalls)
+        assertEquals(DeletionState.Deleted, viewModel.deletion.value)
+    }
+
+    @Test
+    fun deleteAccountFailureKeepsTheSessionAndAllowsRetry() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository(
+            signInResult = AuthResult.Success(
+                AuthSession("test-token", "", AuthUser("a", "a@example.org")),
+            ),
+        )
+        repository.deleteResult = Result.failure(IllegalStateException("HTTP 403"))
+        val viewModel = AuthViewModel(repository, testPkce)
+        viewModel.signIn("a@example.org", "password123")
+        advanceUntilIdle()
+
+        viewModel.deleteAccount("a")
+        advanceUntilIdle()
+        assertEquals(DeletionState.Failed, viewModel.deletion.value)
+        assertIs<AuthUiState.SignedIn>(viewModel.uiState.value)
+
+        repository.deleteResult = Result.success(Unit)
+        viewModel.deleteAccount("a")
+        advanceUntilIdle()
+        assertEquals(2, repository.deleteCalls)
+        assertEquals(DeletionState.Deleted, viewModel.deletion.value)
+        assertIs<AuthUiState.SignedOut>(viewModel.uiState.value)
+    }
+
+    @Test
+    fun withoutUserRemovesOnlyTheRequestedAccount() {
+        val first = SavedAccount("a", "a@example.org", "token-a")
+        val second = SavedAccount("b", "b@example.org", "token-b")
+        val store = AccountStoreState(activeUserId = "b", accounts = listOf(first, second))
+
+        val remaining = store.withoutUser("a")
+        assertEquals("b", remaining.activeUserId)
+        assertEquals(listOf(second), remaining.accounts)
+
+        val cleared = store.withoutUser("b")
+        assertNull(cleared.activeUserId)
+        assertEquals(listOf(first), cleared.accounts)
     }
 
     @Test

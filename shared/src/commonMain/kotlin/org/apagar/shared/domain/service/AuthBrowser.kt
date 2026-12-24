@@ -12,6 +12,7 @@ expect fun loadAccountStore(): AccountStoreState
 expect fun saveAccountSession(account: SavedAccount): AccountStoreState
 expect fun switchActiveAccount(userId: String): AccountStoreState
 expect fun signOutActiveAccount(): AccountStoreState
+expect fun removeSavedAccount(userId: String): AccountStoreState
 expect fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit
 expect fun pushBrowserHistoryState(route: String)
 
