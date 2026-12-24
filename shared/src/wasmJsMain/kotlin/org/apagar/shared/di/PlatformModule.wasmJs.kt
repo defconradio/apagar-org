@@ -15,6 +15,8 @@ actual val platformModule: Module = module {
             primary = ChromePromptLlmEngine(),
             fallback = BrowserLlmEngine(),
             selection = WebModelSelection,
+            initialPrompt = WebModelSelection.globalPrompt(),
+            persistPrompt = WebModelSelection::saveGlobalPrompt,
             unavailableSummary = if (isSecureContext()) {
                 "No hay IA local disponible. Abre «Modelos locales» para ver qué necesita cada modelo."
             } else {

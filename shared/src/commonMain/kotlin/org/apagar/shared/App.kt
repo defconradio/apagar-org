@@ -379,6 +379,7 @@ private fun AppContent(
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
                                             onCpuThreads = localInferenceViewModel::setCpuThreads,
+                                            onGlobalPrompt = localInferenceViewModel::saveGlobalPrompt,
                                         ),
                                     )
                                 }

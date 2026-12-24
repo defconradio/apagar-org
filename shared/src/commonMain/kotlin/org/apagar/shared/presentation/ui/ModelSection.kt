@@ -74,13 +74,11 @@ internal fun ModelHeader(
                 )
             }
         }
-        if (state.messages.isNotEmpty()) {
-            ChatTranscriptButton(state.messages)
-            ChatIconButton(ChatGlyph.NEW_CHAT, "Nuevo chat", onClick = actions.onClear)
-        }
+        ChatSettingsButton(state, actions, showMetrics, onMetricsChange)
+        ChatTranscriptButton(state.messages)
     }
     if (open) {
-        ModelChooser(state, actions, showMetrics, onMetricsChange, onDismiss = { open = false })
+        ModelChooser(state, actions, onDismiss = { open = false })
     }
 }
 

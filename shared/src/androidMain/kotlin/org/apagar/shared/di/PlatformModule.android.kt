@@ -1,5 +1,6 @@
 package org.apagar.shared.di
 
+import android.content.Context
 import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
 import org.apagar.shared.data.repository.LocalModelSelectionRepository
 import org.apagar.shared.data.service.LiteRtLlmEngine
@@ -18,6 +19,7 @@ private val geminiNanoEngine = named("geminiNano")
 
 /** Qualifier for the Gemma fallback engine. */
 private val gemmaEngine = named("gemma")
+private const val GLOBAL_PROMPT = "global_prompt"
 
 actual val platformModule: Module = module {
     // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore). Only runs on devices whose
@@ -54,10 +56,16 @@ actual val platformModule: Module = module {
 
     // Prefer Gemini Nano, fall back to Gemma when the device cannot run Nano at all.
     factory<LlmEngine> {
+        val preferences = getOrNull<Context>()?.getSharedPreferences("local_ai", Context.MODE_PRIVATE)
         HybridLlmEngine(
             primary = get(geminiNanoEngine),
             fallback = get(gemmaEngine),
             selection = get<SelectionRepository>(),
+            initialPrompt = preferences?.getString(GLOBAL_PROMPT, null).orEmpty(),
+            persistPrompt = { value ->
+                preferences?.edit()?.putString(GLOBAL_PROMPT, value.ifEmpty { null })?.apply()
+                preferences != null
+            },
         )
     }
 }

@@ -106,12 +106,12 @@ defaults to `same-origin-allow-popups` for sign-in testing, which means one
 CPU inference thread. In the browser console, `crossOriginIsolated` should be
 true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
 
-1. Select a CPU model, reopen **Modelos locales** and tap the speedometer.
+1. Select a CPU model, tap the gear in the chat header and expand **CPU**.
    **Automático** uses half the logical processors reported by the browser,
    rounded up and capped at four. Choose 1, 2 or 4 manually when supported.
    The browser remembers the selection for this origin. Changing it restarts
    the worker, not the chat or download. Other runtimes are unaffected.
-2. Enable **Estadísticas avanzadas** (the same switch as **Mostrar estadísticas**).
+2. Enable **Mostrar estadísticas (tok/s)** and tap **Guardar**.
    The reply reports the ONNX thread count. A missing shared-memory capability
    or recognized threaded startup failure falls back to one thread.
 3. **Carga** measures the current worker's most recent cached model load, not
@@ -133,9 +133,10 @@ true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
    Only your questions carry over. The app includes up to two previous user
    messages within 512 estimated tokens, then your current message. Browser
    workers receive a single user message with blank lines between questions.
-   No assistant replies or system instructions are replayed. WebLLM and LiteRT
+   No assistant replies are replayed. **Ajustes del chat → Prompt global**
+   optionally prefixes your own instructions. Leave it empty to disable it. WebLLM and LiteRT
    reset their internal chat before generation without reloading the weights.
-4. Tap the pencil to clear the chat. To compare speed fairly, wait for preparation
+4. Choose **Ajustes del chat → Nuevo chat** to clear the chat. To compare speed fairly, wait for preparation
    to finish, then use the same prompt in a new chat for each model. The browser
    may take time to reclaim memory after worker termination.
 
@@ -153,7 +154,7 @@ true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
    An adapter is not a guarantee of sufficient memory. Private browsing, storage quotas
    and site data eviction can prevent reuse.
 4. Send a short prompt. Inspect the network panel: no inference request should leave
-   the browser. Stop a response, start another and tap the pencil icon to reset context.
+   the browser. Stop a response, start another and use **Ajustes del chat → Nuevo chat** to reset context.
    Close the screen to release the worker. Reopen it to check cache reuse.
 5. Switch models, then switch back. Delete the selected model from the picker and
    confirm the download action returns without removing the other model. Browser

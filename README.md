@@ -54,7 +54,14 @@ runtime files and weights, but never falls back to a cloud inference service.
 Assistant replies render common Markdown formatting such as headings, lists,
 emphasis and code. Your own messages stay plain text. The chat does not fetch
 remote images or run HTML from model output.
-The copy icon beside **Nuevo chat** opens a selectable snapshot of the entire
+
+The gear in the chat header opens **Ajustes del chat**. Type your own
+**Prompt global** and choose **Guardar**. It starts empty. Clear the field
+and save to disable it. The prompt is stored locally for this browser profile
+or app installation, not per account. It applies to the next question across
+models and survives **Nuevo chat**. Do not put secrets in it.
+
+The copy icon beside the gear opens a selectable snapshot of the entire
 conversation with model names and original Markdown. Select a passage to copy
 just that text, or choose **Copiar todo** to copy the full transcript.
 
@@ -140,11 +147,11 @@ you can compare across Android and the browser.
    **Mostrar estadísticas (tok/s)** shows the average output rate below each
    reply, including the wait for the first token. CPU models count generated
    token IDs, excluding the prompt. `≈` marks rates estimated from text when
-   a runtime does not supply token counts. For CPU models the speedometer in
-   **Modelos locales** opens thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
+   a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
+   for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   passes only user input: up to two previous questions that fit in full, then
-   the current question. No system prompt or past model output is included,
+   passes only user input: your optional global prompt, up to two previous
+   questions that fit in full, then the current question. No past model output is included,
    even when switching models. Replies remain visible and copyable. If you want
    a model to revise an answer, paste the relevant passage into your question.
    **Nuevo chat** clears the transcript and questions without deleting model files.

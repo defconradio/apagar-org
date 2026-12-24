@@ -14,10 +14,10 @@ internal class ConversationContext {
 
     fun clear() = questions.clear()
 
-    fun promptFor(question: String, tokenBudget: Int): String {
+    fun promptFor(question: String, tokenBudget: Int, globalPrompt: String): String {
         // Gemma requires alternating roles. Send one user message rather than fabricating replies.
         val parts = mutableListOf(question)
-        val remaining = tokenBudget - TokenHeuristic.estimate(question) - MESSAGE_OVERHEAD
+        val remaining = tokenBudget - TokenHeuristic.estimate(question) - MESSAGE_OVERHEAD - reservedTokens(globalPrompt)
         var room = minOf(remaining, MAX_HISTORY_TOKENS)
         for (previous in questions.asReversed()) {
             if (previous == question) continue
@@ -26,13 +26,17 @@ internal class ConversationContext {
             parts.add(0, previous)
             room -= cost
         }
+        if (globalPrompt.isNotBlank()) parts.add(0, globalPrompt)
         return parts.joinToString(SEPARATOR)
     }
 
-    private companion object {
-        const val MAX_QUESTIONS = 2
-        const val SEPARATOR = "\n\n"
-        const val MAX_HISTORY_TOKENS = 512
-        const val MESSAGE_OVERHEAD = 12
+    companion object {
+        private const val MAX_QUESTIONS = 2
+        private const val SEPARATOR = "\n\n"
+        private const val MAX_HISTORY_TOKENS = 512
+        private const val MESSAGE_OVERHEAD = 12
+
+        fun reservedTokens(prompt: String): Int =
+            if (prompt.isBlank()) 0 else TokenHeuristic.estimate(prompt + SEPARATOR)
     }
 }

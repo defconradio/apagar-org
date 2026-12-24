@@ -22,7 +22,7 @@ import org.apagar.shared.presentation.ui.theme.HeroCream
 @Composable
 internal fun ChatTranscriptButton(messages: List<ChatMessage>) {
     var transcript by remember { mutableStateOf<TextFieldValue?>(null) }
-    ChatIconButton(ChatGlyph.COPY, "Seleccionar y copiar chat") {
+    ChatIconButton(ChatGlyph.COPY, "Seleccionar y copiar chat", enabled = messages.isNotEmpty()) {
         // Snapshot on open so streaming cannot move the user's selection.
         val text = messages.filter { it.text.isNotBlank() }.joinToString("\n\n") {
             val speaker = if (it.role == ChatRole.USER) "Tú" else it.modelName ?: "AI local"

@@ -26,7 +26,12 @@ class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LocalInferenceUiState())
+    private val _uiState = MutableStateFlow(
+        LocalInferenceUiState(
+            globalPrompt = prepareLocalInference.globalPrompt,
+            tokenBudget = prepareLocalInference.questionBudget,
+        ),
+    )
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
@@ -106,6 +111,17 @@ class LocalInferenceViewModel(
             preparationJob?.cancelAndJoin()
             prepareLocalInference.setCpuThreads(count)
             refreshSupport()
+        }
+    }
+
+    fun saveGlobalPrompt(value: String) {
+        val saved = prepareLocalInference.saveGlobalPrompt(value)
+        _uiState.update {
+            it.copy(
+                globalPrompt = prepareLocalInference.globalPrompt,
+                tokenBudget = prepareLocalInference.questionBudget,
+                notice = if (saved) it.notice else "No se pudo guardar el prompt fuera de esta sesión.",
+            )
         }
     }
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,7 +24,6 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
@@ -56,8 +54,6 @@ import org.apagar.shared.presentation.ui.theme.StampRed
 internal fun ModelChooser(
     state: LocalInferenceUiState,
     actions: LocalInferenceActions,
-    showMetrics: Boolean,
-    onMetricsChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -85,21 +81,9 @@ internal fun ModelChooser(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
-                        state.modelMenu.cpuSettings?.let {
-                            CpuPerformanceButton(it, state.isBusy, showMetrics, onMetricsChange, actions.onCpuThreads)
-                        }
                     }
                     HorizontalDivider(color = InkMuted.copy(alpha = 0.2f))
                     ModelChoices(state, actions, onDismiss, Modifier.weight(1f, fill = false))
-                    HorizontalDivider(color = InkMuted.copy(alpha = 0.2f))
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .toggleable(showMetrics, role = Role.Switch, onValueChange = onMetricsChange),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Mostrar estadísticas (tok/s)", modifier = Modifier.weight(1f))
-                        Switch(checked = showMetrics, onCheckedChange = null)
-                    }
                 }
             }
         }

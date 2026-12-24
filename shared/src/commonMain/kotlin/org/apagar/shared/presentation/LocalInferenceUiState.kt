@@ -39,6 +39,7 @@ data class LocalInferenceUiState(
         summary = "Comprobando disponibilidad del modelo local…",
     ),
     val prompt: String = "",
+    val globalPrompt: String = "",
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,

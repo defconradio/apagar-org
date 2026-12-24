@@ -84,6 +84,10 @@ interface LlmEngine {
 
     fun setCpuThreads(count: Int) = Unit
 
+    val globalPrompt: String get() = ""
+
+    fun saveGlobalPrompt(value: String): Boolean = false
+
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as
      * they arrive: every emission is the full response produced so far, so a renderer can replace its

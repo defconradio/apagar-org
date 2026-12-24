@@ -16,4 +16,5 @@ data class LocalInferenceActions(
     val onDismissNotice: () -> Unit,
     val onSelectModel: (String) -> Unit,
     val onCpuThreads: (Int) -> Unit,
+    val onGlobalPrompt: (String) -> Unit,
 )

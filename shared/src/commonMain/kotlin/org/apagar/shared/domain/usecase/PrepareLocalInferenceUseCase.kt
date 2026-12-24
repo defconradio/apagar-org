@@ -8,6 +8,7 @@ import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.TokenHeuristic
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.service.LlmEngine
 
 /**
@@ -47,6 +48,11 @@ class PrepareLocalInferenceUseCase(
 
     fun setCpuThreads(count: Int) = engine.setCpuThreads(count)
 
+    val globalPrompt: String get() = engine.globalPrompt
+    val questionBudget: Int get() = DEFAULT_TOKEN_BUDGET - ConversationContext.reservedTokens(globalPrompt)
+
+    fun saveGlobalPrompt(value: String): Boolean = engine.saveGlobalPrompt(value.trim())
+
     /**
      * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides
      * whether it has anything to do.
@@ -69,15 +75,16 @@ class PrepareLocalInferenceUseCase(
         tokenBudget: Int = DEFAULT_TOKEN_BUDGET,
     ): Flow<LocalGenerationEvent> = flow {
         val trimmed = prompt.trim()
+        val available = (tokenBudget - ConversationContext.reservedTokens(globalPrompt)).coerceAtLeast(0)
         when {
             trimmed.isEmpty() ->
                 emit(LocalGenerationEvent.Done(LlmGenerationResult.Failed("Empty prompt")))
 
-            estimateTokens(trimmed) > tokenBudget -> {
+            estimateTokens(trimmed) > available -> {
                 val estimated = estimateTokens(trimmed)
                 emit(
                     LocalGenerationEvent.Done(
-                        LlmGenerationResult.PromptTooLong(estimated, tokenBudget),
+                        LlmGenerationResult.PromptTooLong(estimated, available),
                     ),
                 )
             }

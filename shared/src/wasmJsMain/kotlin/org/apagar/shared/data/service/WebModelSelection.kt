@@ -7,6 +7,13 @@ import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 internal object WebModelSelection : LocalModelSelectionRepository {
     private const val KEY = "apagar.web.model"
     private const val THREADS = "apagar.web.cpuThreads"
+    private const val PROMPT = "apagar.web.globalPrompt"
+
+    fun globalPrompt(): String = runCatching { localStorage.getItem(PROMPT) }.getOrNull().orEmpty()
+
+    fun saveGlobalPrompt(value: String): Boolean = runCatching {
+        if (value.isEmpty()) localStorage.removeItem(PROMPT) else localStorage.setItem(PROMPT, value)
+    }.isSuccess
 
     fun threads(): Int = runCatching { localStorage.getItem(THREADS)?.toIntOrNull() }.getOrNull() ?: 0
 
