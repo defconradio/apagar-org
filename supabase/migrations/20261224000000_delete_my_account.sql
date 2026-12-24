@@ -1,5 +1,3 @@
-begin;
-
 -- The confirmation identifies the account shown in the UI, never the deletion target.
 create or replace function public.delete_my_account(p_confirm_user_id uuid)
 returns boolean
@@ -25,5 +23,3 @@ $$;
 
 revoke all on function public.delete_my_account(uuid) from public, anon, authenticated;
 grant execute on function public.delete_my_account(uuid) to authenticated;
-
-commit;
