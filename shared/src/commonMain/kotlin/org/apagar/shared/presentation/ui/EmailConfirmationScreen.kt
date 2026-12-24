@@ -26,13 +26,11 @@ internal fun EmailConfirmationScreen(
     state: AuthUiState.AwaitingEmailConfirmation,
     onResend: () -> Unit,
     onContinue: () -> Unit,
-    onReturn: (registering: Boolean) -> Unit,
+    onCorrectEmail: () -> Unit,
 ) {
-    Text("Revisa tu correo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
     Text(state.email, fontWeight = FontWeight.Bold, color = HeroDeepBlue, textAlign = TextAlign.Center)
     Text(
-        "Abre el enlace del correo para activar tu cuenta. " +
-            "Si lo abres en tu teléfono u otro navegador, vuelve aquí y pulsa «Ya confirmé mi correo».",
+        "Abre el enlace de confirmación. Si lo haces en otro dispositivo, vuelve aquí.",
         textAlign = TextAlign.Center,
     )
     Text(
@@ -54,6 +52,5 @@ internal fun EmailConfirmationScreen(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) { Text(if (state.isResending) "Solicitando envío…" else "Reenviar correo", color = HeroInk) }
-    TextButton(onClick = { onReturn(false) }) { Text("Usar otro método", color = HeroDeepBlue) }
-    TextButton(onClick = { onReturn(true) }) { Text("Corregir el correo", color = HeroDeepBlue) }
+    TextButton(onClick = onCorrectEmail) { Text("Corregir el correo", color = HeroDeepBlue) }
 }
