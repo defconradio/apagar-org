@@ -82,14 +82,11 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.resources.Res
 import org.apagar.shared.resources.apagar_logo
 import org.jetbrains.compose.resources.painterResource
-import org.koin.compose.KoinContext
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun App(modifier: Modifier = Modifier) {
-    KoinContext {
-        AppContent(modifier = modifier)
-    }
+    AppContent(modifier = modifier)
 }
 
 @Composable
@@ -171,9 +168,7 @@ private fun AppContent(
                             viewModel.resetQuiz()
                             navController.popBackStack()
                         }
-                    } else if (currentStep is QuizScreenStep.Calculating) {
-                        Unit
-                    } else {
+                    } else if (currentStep !is QuizScreenStep.Calculating) {
                         viewModel.resetQuiz()
                         navController.popBackStack()
                     }
