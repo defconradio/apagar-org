@@ -237,8 +237,8 @@ Dev server with live reload & source debugging:
 ```bash
 ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
 ```
-Or serve a distribution via `scripts/serve_wasm.py`. Add `--isolated` to enable
-shared memory for CPU inference. Omit it for popup-based sign-in testing.
+Or serve a distribution via `scripts/serve_wasm.py`. Wasm threads are enabled
+by default. Use `--oauth-popups` only when testing popup-based sign-in.
 ```bash
 # Development bundle
 ./gradlew :composeApp:wasmJsBrowserDevelopmentDistribution

@@ -97,18 +97,18 @@ For local multithreading, restart the server on the **same port** (so the browse
 keeps using the same model cache) and hard-refresh the page:
 
 ```bash
-python3 scripts/serve_wasm.py --isolated --port 8188
+python3 scripts/serve_wasm.py --port 8188
 ```
 
 Use HTTPS or localhost. Isolation sets COOP `same-origin` and COEP `require-corp`
-as on Vercel. It can disconnect OAuth popups from their opener. The server
-defaults to `same-origin-allow-popups` for sign-in testing, which means one
+as on Vercel. It can disconnect OAuth popups from their opener. For sign-in
+testing only, `--oauth-popups` sets `same-origin-allow-popups`, which means one
 CPU inference thread. In the browser console, `crossOriginIsolated` should be
 true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
 
 1. Select a CPU model, tap the gear in the chat header and expand **CPU**.
    **Automático** uses half the logical processors reported by the browser,
-   rounded up and capped at four. Choose 1, 2 or 4 manually when supported.
+   rounded up and capped at four. Choose 1, 2, 3 or 4 manually when supported.
    The browser remembers the selection for this origin. Changing it restarts
    the worker, not the chat or download. Other runtimes are unaffected.
 2. Enable **Mostrar estadísticas (tok/s)** and tap **Guardar**.

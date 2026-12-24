@@ -124,7 +124,8 @@ private fun CpuOptions(
     if (!expanded) return
     Text(
         when {
-            !settings.sharedMemory -> "Sin memoria compartida. Se usará un solo hilo."
+            !settings.sharedMemory -> "Solo 1 hilo: el navegador no permite memoria compartida en esta página."
+            settings.available == 1 -> "El navegador solo ofrece 1 hilo."
             busy -> "Espera a que termine la operación para cambiar los hilos."
             else -> "${settings.available} hilos detectados. Cambiarlos vuelve a cargar el modelo."
         },
@@ -132,7 +133,7 @@ private fun CpuOptions(
         color = InkMuted,
     )
     Column(Modifier.selectableGroup()) {
-        for (count in listOf(0, 1, 2, 4)) {
+        for (count in 0..4) {
             val enabled = !busy && settings.supports(count)
             Row(
                 Modifier.fillMaxWidth()

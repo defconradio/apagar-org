@@ -8,7 +8,7 @@ data class CpuSettings(val available: Int, val sharedMemory: Boolean, val reques
     val threads: Int get() = if (sharedMemory) requested.takeIf { it > 0 } ?: automatic else 1
 
     fun supports(count: Int): Boolean =
-        count == 0 || count == 1 || (sharedMemory && count in listOf(2, 4) && count <= available)
+        count in 0..1 || (sharedMemory && count in 2..4 && count <= available)
 }
 
 /**
