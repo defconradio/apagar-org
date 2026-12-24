@@ -46,12 +46,12 @@ class PrepareLocalInferenceUseCase(
     /** Switches to [modelId] when the engine supports it. */
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
-    fun setCpuThreads(count: Int) = engine.setCpuThreads(count)
+    val cpuThreads get() = engine.cpuThreads
 
-    val globalPrompt: String get() = engine.globalPrompt
+    val globalPrompt: String get() = engine.instructions?.prompt.orEmpty()
     val questionBudget: Int get() = DEFAULT_TOKEN_BUDGET - ConversationContext.reservedTokens(globalPrompt)
 
-    fun saveGlobalPrompt(value: String): Boolean = engine.saveGlobalPrompt(value.trim())
+    fun saveGlobalPrompt(value: String): Boolean = engine.instructions?.save(value) == true
 
     /**
      * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides

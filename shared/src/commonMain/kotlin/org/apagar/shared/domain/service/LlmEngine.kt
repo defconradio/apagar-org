@@ -82,11 +82,8 @@ interface LlmEngine {
      */
     suspend fun selectModel(modelId: String): Boolean = false
 
-    fun setCpuThreads(count: Int) = Unit
-
-    val globalPrompt: String get() = ""
-
-    fun saveGlobalPrompt(value: String): Boolean = false
+    val cpuThreads: CpuThreadControl? get() = null
+    val instructions: LocalInstructions? get() = null
 
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as
@@ -139,4 +136,19 @@ interface UsageReportingEngine : LlmEngine {
         generateStreamWithUsage(prompt, tokenBudget)
             .filterIsInstance<GenerationChunk.Text>()
             .map { it.text }
+}
+
+fun interface CpuThreadControl {
+    fun setThreads(count: Int)
+}
+
+/** Keep edits active for this session even when persistent storage is unavailable. */
+class LocalInstructions(initial: String, private val persist: (String) -> Boolean) {
+    var prompt: String = initial
+        private set
+
+    fun save(value: String): Boolean {
+        prompt = value.trim()
+        return persist(prompt)
+    }
 }

@@ -357,7 +357,7 @@ private fun AppContent(
                                         actions = LocalInferenceActions(
                                             onBack = { navController.popBackStack() },
                                             onPromptChange = localInferenceViewModel::updatePrompt,
-                                            onRun = localInferenceViewModel::run,
+                                            onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,
                                             onClear = localInferenceViewModel::clearConversation,
@@ -373,8 +373,7 @@ private fun AppContent(
                                             },
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
-                                            onCpuThreads = localInferenceViewModel::setCpuThreads,
-                                            onGlobalPrompt = localInferenceViewModel::saveGlobalPrompt,
+                                            onSaveSettings = localInferenceViewModel::saveSettings,
                                         ),
                                     )
                                 }

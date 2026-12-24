@@ -102,26 +102,26 @@ class LocalInferenceViewModel(
         }
     }
 
-    fun setCpuThreads(count: Int) {
+    fun saveSettings(prompt: String, count: Int?) {
+        if (prompt.trim() != _uiState.value.globalPrompt) {
+            val saved = prepareLocalInference.saveGlobalPrompt(prompt)
+            _uiState.update {
+                it.copy(
+                    globalPrompt = prepareLocalInference.globalPrompt,
+                    tokenBudget = prepareLocalInference.questionBudget,
+                    notice = if (saved) it.notice else "No se pudo guardar el prompt fuera de esta sesión.",
+                )
+            }
+        }
         val state = _uiState.value
-        val settings = state.modelMenu.cpuSettings ?: return
+        val settings = state.modelMenu.cpuSettings
+        if (settings == null || count == null) return
         if (state.isBusy || !settings.supports(count) || settings.requested == count) return
         _uiState.update { it.copy(isSwitching = true) }
         viewModelScope.launch {
             preparationJob?.cancelAndJoin()
-            prepareLocalInference.setCpuThreads(count)
+            prepareLocalInference.cpuThreads?.setThreads(count)
             refreshSupport()
-        }
-    }
-
-    fun saveGlobalPrompt(value: String) {
-        val saved = prepareLocalInference.saveGlobalPrompt(value)
-        _uiState.update {
-            it.copy(
-                globalPrompt = prepareLocalInference.globalPrompt,
-                tokenBudget = prepareLocalInference.questionBudget,
-                notice = if (saved) it.notice else "No se pudo guardar el prompt fuera de esta sesión.",
-            )
         }
     }
 
@@ -129,11 +129,8 @@ class LocalInferenceViewModel(
         _uiState.update { it.copy(prompt = value) }
     }
 
-    /** Sends the prompt currently in the composer. */
-    fun run() = sendPrompt(_uiState.value.prompt)
-
-    /** Sends [rawPrompt] as a new turn. */
-    fun sendPrompt(rawPrompt: String) {
+    /** Sends the current composer text or the selected starter. */
+    fun sendPrompt(rawPrompt: String = _uiState.value.prompt) {
         val trimmed = rawPrompt.trim()
         val current = _uiState.value
         if (trimmed.isEmpty() || current.isRunning || !current.canChat) return
@@ -232,7 +229,7 @@ class LocalInferenceViewModel(
     fun manageModelFile(action: ModelFileAction) {
         val state = _uiState.value
         val allowed = when (action) {
-            ModelFileAction.DELETE -> state.canDelete && !state.isBusy && !state.isPreparing
+            ModelFileAction.DELETE -> state.canStartDeletion
             ModelFileAction.DOWNLOAD -> state.canDownload
         }
         if (!allowed) return

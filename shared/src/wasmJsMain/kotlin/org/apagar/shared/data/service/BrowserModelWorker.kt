@@ -6,6 +6,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.service.CpuThreadControl
 import kotlin.js.JsAny
 import kotlin.js.js
 
@@ -38,7 +39,7 @@ internal fun hasWebGpu(): Boolean = js("!!(globalThis.isSecureContext && navigat
 private fun availableThreads(): Int = js("navigator.hardwareConcurrency || 1")
 private fun lowMemory(): Boolean = js("navigator.deviceMemory > 0 && navigator.deviceMemory <= 4")
 private fun sharedMemory(): Boolean = js(
-    "globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined' && typeof Atomics !== 'undefined'",
+    "!!(globalThis.crossOriginIsolated && globalThis.SharedArrayBuffer && globalThis.Atomics)",
 )
 
 internal fun hasWasmCpu(): Boolean = js(
@@ -54,24 +55,21 @@ private fun createWorker(cpu: Boolean): WorkerHandle? = js(
 )
 
 @Suppress("UnusedParameter")
-private fun request(
-    worker: WorkerHandle,
-    command: String,
-    modelId: String,
-    prompt: String,
-    threads: Int,
-    reply: (WorkerReply) -> Unit,
-): Unit = js(
+private fun payload(command: String, modelId: String, prompt: String, threads: Int): JsAny = js(
+    """({command, modelId, threads, messages: command === "generate" ? [{role: "user", content: prompt}] : []})""",
+)
+
+@Suppress("UnusedParameter")
+private fun request(worker: WorkerHandle, data: JsAny, reply: (WorkerReply) -> Unit): Unit = js(
     """(() => {
         worker.onmessage = ({data}) => reply(data);
         worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
-        const messages = command === "generate" ? [{role: "user", content: prompt}] : [];
-        worker.postMessage({command, modelId, messages, threads});
+        worker.postMessage(data);
     })()""",
 )
 
 /** A screen owns one runtime at a time. Termination cancels downloads and inference. */
-internal class BrowserModelWorker {
+internal class BrowserModelWorker : CpuThreadControl {
     private val capabilities = CpuSettings(availableThreads(), sharedMemory(), 0)
     private var requested = WebModelSelection.threads().takeIf(capabilities::supports) ?: 0
     private val singleThreadFallback = mutableSetOf<String>()
@@ -87,7 +85,7 @@ internal class BrowserModelWorker {
         return capabilities.copy(requested = requested, automatic = automatic)
     }
 
-    fun setThreads(count: Int) {
+    override fun setThreads(count: Int) {
         if (!capabilities.supports(count)) return
         close()
         singleThreadFallback.clear()
@@ -108,21 +106,20 @@ internal class BrowserModelWorker {
     ): WorkerReply? {
         val threads = if (model.cpu && model.id !in singleThreadFallback) settingsFor(model).threads else 1
         var failure: String? = null
-        val result = runCommand(command, model, prompt, threads, { failure = it }, onUpdate)
+        fun message(count: Int) = payload(command, model.id, prompt, count)
+        val result = runCommand(model, message(threads), { failure = it }, onUpdate)
         // ORT initializes its pool once. Retry a failed threaded startup in a fresh worker only.
         if (threads > 1 && failure == "threads") {
             singleThreadFallback.add(model.id)
-            return runCommand(command, model, prompt, 1, onFailure, onUpdate)
+            return runCommand(model, message(1), onFailure, onUpdate)
         }
         if (failure != null) onFailure(failure)
         return result
     }
 
     private suspend fun runCommand(
-        command: String,
         model: BrowserModel,
-        prompt: String,
-        threads: Int,
+        data: JsAny,
         onFailure: (String?) -> Unit,
         onUpdate: suspend (WorkerReply) -> Unit,
     ): WorkerReply? {
@@ -133,7 +130,7 @@ internal class BrowserModelWorker {
         replies = channel
         var result: WorkerReply? = null
         try {
-            request(handle, command, model.id, prompt, threads) { channel.trySend(it) }
+            request(handle, data) { channel.trySend(it) }
             var reply = channel.nextReply()
             while (reply != null && !reply.done) {
                 onUpdate(reply)

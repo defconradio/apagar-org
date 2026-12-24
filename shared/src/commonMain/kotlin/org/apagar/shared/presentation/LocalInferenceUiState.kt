@@ -58,7 +58,10 @@ data class LocalInferenceUiState(
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
-    val canDelete: Boolean
+    val canStartDeletion: Boolean
+        get() = !isBusy && !isPreparing && hasDownloadedModel
+
+    val hasDownloadedModel: Boolean
         get() = modelMenu.effective?.isAppOwned == true && (modelMenu.effectiveModelBytes ?: 0L) > 0L
 
     val estimatedTokens: Int

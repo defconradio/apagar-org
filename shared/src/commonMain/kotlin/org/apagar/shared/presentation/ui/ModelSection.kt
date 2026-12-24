@@ -98,13 +98,13 @@ internal fun ModelSetup(
         if (state.messages.isEmpty()) SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
         val label = when {
             state.isSwitching -> "Cambiando de modelo…"
-            state.isDownloading && state.canDelete -> "Eliminando modelo…"
+            state.isDownloading && state.hasDownloadedModel -> "Eliminando modelo…"
             downloading -> "Descargando modelo…"
             state.support.canDownload -> "Descarga el modelo para empezar"
             else -> state.support.summary
         }
         Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (downloading && !state.canDelete) {
+        if (downloading && !state.hasDownloadedModel) {
             DownloadProgress(state.downloadProgress)
         } else if (state.canDownload) {
             Text(state.support.summary, color = InkMuted, textAlign = TextAlign.Center)

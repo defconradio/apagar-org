@@ -17,10 +17,10 @@ internal class ConversationContext {
     fun promptFor(question: String, tokenBudget: Int, globalPrompt: String): String {
         // Gemma requires alternating roles. Send one user message rather than fabricating replies.
         val parts = mutableListOf(question)
-        val remaining = tokenBudget - TokenHeuristic.estimate(question) - MESSAGE_OVERHEAD - reservedTokens(globalPrompt)
+        val reserved = MESSAGE_OVERHEAD + reservedTokens(globalPrompt)
+        val remaining = tokenBudget - TokenHeuristic.estimate(question) - reserved
         var room = minOf(remaining, MAX_HISTORY_TOKENS)
-        for (previous in questions.asReversed()) {
-            if (previous == question) continue
+        for (previous in questions.asReversed().filterNot { it == question }) {
             val cost = TokenHeuristic.estimate(previous + SEPARATOR)
             if (cost > room) break
             parts.add(0, previous)

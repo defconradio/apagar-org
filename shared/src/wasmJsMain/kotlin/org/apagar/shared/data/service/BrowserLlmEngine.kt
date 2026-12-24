@@ -94,7 +94,7 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         if (model.cpu && model.cached) worker.execute("warmup", model)
     }
 
-    override fun setCpuThreads(count: Int) = worker.setThreads(count)
+    override val cpuThreads get() = worker
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
@@ -122,25 +122,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             }
         }
         if (result == null) {
-            emit(GenerationChunk.Failure(failureMessage(failure)))
+            emit(GenerationChunk.Failure(model.failureMessage(failure)))
             model.probe(worker)
         }
-    }
-
-    private fun failureMessage(code: String?): String {
-        val detail = when (code) {
-            "cache" -> "Faltan archivos en el navegador. Vuelve a descargar el modelo."
-            "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
-            "tokenizer" -> "No se pudo iniciar el tokenizador del modelo guardado."
-            "template" -> "No se pudo preparar el formato de la conversación."
-            "inference" -> "ONNX Runtime no pudo ejecutar el modelo en la CPU."
-            "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
-            "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
-            "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
-            "worker" -> "Se interrumpió el proceso del navegador. Recarga la página."
-            else -> "Falló la generación local. Prueba con un chat nuevo."
-        }
-        return "${model.name}: $detail"
     }
 
     override fun resetConversation() {
@@ -149,4 +133,20 @@ internal class BrowserLlmEngine : UsageReportingEngine {
     }
 
     override fun close() = worker.close()
+}
+
+private fun BrowserModel.failureMessage(code: String?): String {
+    val detail = when (code) {
+        "cache" -> "Faltan archivos en el navegador. Vuelve a descargar el modelo."
+        "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
+        "tokenizer" -> "No se pudo iniciar el tokenizador del modelo guardado."
+        "template" -> "No se pudo preparar el formato de la conversación."
+        "inference" -> "ONNX Runtime no pudo ejecutar el modelo en la CPU."
+        "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
+        "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
+        "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
+        "worker" -> "Se interrumpió el proceso del navegador. Recarga la página."
+        else -> "Falló la generación local. Prueba con un chat nuevo."
+    }
+    return "$name: $detail"
 }

@@ -29,7 +29,7 @@ class HybridLlmEngine(
     private val selection: LocalModelSelectionRepository? = null,
     private val unavailableSummary: String = NO_ENGINE_SUMMARY,
     initialPrompt: String = "",
-    private val persistPrompt: (String) -> Boolean = { false },
+    persistPrompt: (String) -> Boolean = { false },
 ) : UsageReportingEngine {
 
     /**
@@ -39,13 +39,8 @@ class HybridLlmEngine(
      */
     private var resolved: LlmEngine? = null
     private val context = ConversationContext()
-    override var globalPrompt = initialPrompt
-        private set
-
-    override fun saveGlobalPrompt(value: String): Boolean {
-        globalPrompt = value
-        return persistPrompt(value)
-    }
+    override val instructions = LocalInstructions(initialPrompt, persistPrompt)
+    override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -120,17 +115,13 @@ class HybridLlmEngine(
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val input = context.promptFor(prompt, tokenBudget, globalPrompt)
+        val input = context.promptFor(prompt, tokenBudget, instructions.prompt)
         context.remember(prompt)
         emitAll(engine.generateStreamWithUsage(input, tokenBudget))
     }
 
     override suspend fun warmUp() {
         resolve()?.warmUp()
-    }
-
-    override fun setCpuThreads(count: Int) {
-        resolved?.setCpuThreads(count)
     }
 
     override fun resetConversation() {

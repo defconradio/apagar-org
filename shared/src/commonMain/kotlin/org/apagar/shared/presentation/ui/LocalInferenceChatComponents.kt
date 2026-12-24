@@ -214,22 +214,27 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
                     )
                 }
             }
-            if (showMetrics && !isUser) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    message.metrics?.let { MetricsLabel(it) }
-                    if (!message.isStreaming && message.text.isNotBlank()) {
-                        ChatIconButton(
-                            glyph = if (raw) ChatGlyph.FORMATTED else ChatGlyph.SOURCE,
-                            label = if (raw) "Ver con formato" else "Ver texto original",
-                        ) { raw = !raw }
-                        if (raw) Text("Texto original", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                message.metrics?.cpuDetails()?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = InkMuted)
-                }
-            }
+            if (showMetrics && !isUser) ReplyMetrics(message, raw) { raw = !raw }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReplyMetrics(message: ChatMessage, raw: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        message.metrics?.let { MetricsLabel(it) }
+        if (!message.isStreaming && message.text.isNotBlank()) {
+            ChatIconButton(
+                glyph = if (raw) ChatGlyph.FORMATTED else ChatGlyph.SOURCE,
+                label = if (raw) "Ver con formato" else "Ver texto original",
+                onClick = onToggle,
+            )
+            if (raw) Text("Texto original", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+    message.metrics?.cpuDetails()?.let {
+        Text(it, style = MaterialTheme.typography.labelSmall, color = InkMuted)
     }
 }
 

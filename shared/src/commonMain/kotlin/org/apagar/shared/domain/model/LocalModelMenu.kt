@@ -14,12 +14,16 @@ data class CpuSettings(
     val available: Int,
     val sharedMemory: Boolean,
     val requested: Int,
-    val automatic: Int = ((available + 1) / 2).coerceIn(1, 4),
+    val automatic: Int = ((available + 1) / 2).coerceIn(1, MAX_THREADS),
 ) {
     val threads: Int get() = if (sharedMemory) requested.takeIf { it > 0 } ?: automatic else 1
 
     fun supports(count: Int): Boolean =
-        count in 0..1 || (sharedMemory && count in 2..4 && count <= available)
+        count in 0..1 || (sharedMemory && count in 2..MAX_THREADS && count <= available)
+
+    companion object {
+        const val MAX_THREADS = 4
+    }
 }
 
 /**

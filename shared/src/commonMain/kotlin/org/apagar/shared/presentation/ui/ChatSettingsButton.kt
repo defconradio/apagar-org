@@ -56,22 +56,7 @@ internal fun ChatSettingsButton(
         title = { Text("Ajustes del chat") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Prompt global") },
-                    placeholder = { Text("Escribe tus instrucciones…") },
-                    minLines = 4,
-                    maxLines = 8,
-                    isError = tooLong,
-                    supportingText = {
-                        Text(
-                            if (tooLong) "Acorta el prompt para dejar espacio para tu pregunta."
-                            else "Para todos los modelos en este dispositivo. Déjalo vacío para desactivarlo.",
-                        )
-                    },
-                )
+                GlobalPromptField(draft, tooLong) { draft = it }
                 Row(
                     Modifier.fillMaxWidth().toggleable(stats, role = Role.Switch) { stats = it },
                     verticalAlignment = Alignment.CenterVertically,
@@ -96,13 +81,33 @@ internal fun ChatSettingsButton(
         },
         confirmButton = {
             TextButton(enabled = !tooLong, onClick = {
-                if (draft.trim() != state.globalPrompt) actions.onGlobalPrompt(draft)
+                actions.onSaveSettings(draft, settings?.let { choice })
                 onMetricsChange(stats)
-                if (settings != null && choice != settings.requested) actions.onCpuThreads(choice)
                 open = false
             }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun GlobalPromptField(draft: String, tooLong: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = draft,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Prompt global") },
+        placeholder = { Text("Escribe tus instrucciones…") },
+        minLines = 4,
+        maxLines = 8,
+        isError = tooLong,
+        supportingText = {
+            Text(
+                if (tooLong) "Acorta el prompt para dejar espacio para tu pregunta."
+                else "Para todos los modelos en este dispositivo. Déjalo vacío para desactivarlo.",
+            )
+        },
     )
 }
 
@@ -133,7 +138,7 @@ private fun CpuOptions(
         color = InkMuted,
     )
     Column(Modifier.selectableGroup()) {
-        for (count in 0..4) {
+        for (count in 0..CpuSettings.MAX_THREADS) {
             val enabled = !busy && settings.supports(count)
             Row(
                 Modifier.fillMaxWidth()

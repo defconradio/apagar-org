@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 
+private const val GLYPH_VIEWPORT = 24f
+
 /** Stroked paths avoid missing icon-font glyphs on Wasm. */
 internal enum class ChatGlyph(data: String) {
     DELETE("M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"),
@@ -42,7 +44,7 @@ internal enum class ChatGlyph(data: String) {
 @Composable
 internal fun ChatIcon(glyph: ChatGlyph, label: String, tint: Color = LocalContentColor.current) {
     Canvas(Modifier.size(24.dp).semantics { contentDescription = label }) {
-        val scaleFactor = size.minDimension / 24f
+        val scaleFactor = size.minDimension / GLYPH_VIEWPORT
         withTransform({ scale(scaleFactor, scaleFactor, pivot = Offset.Zero) }) {
             drawPath(glyph.path, tint, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
