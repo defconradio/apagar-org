@@ -3,10 +3,15 @@ package org.apagar.shared.data.service
 import android.content.Context
 import com.google.ai.edge.litertlm.Conversation
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,6 +24,7 @@ import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
@@ -42,6 +48,7 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  * falls back to the CPU when the GPU cannot run the model — some devices advertise a GPU that the
  * runtime cannot use.
  */
+@Suppress("TooManyFunctions")
 class LiteRtLlmEngine(
     private val context: Context,
     private val config: GemmaModelConfig = GemmaModelConfig(),
@@ -53,7 +60,7 @@ class LiteRtLlmEngine(
 
     /** Owns the loaded runtime, its backend and its conversation. */
     private val runtime = LiteRtRuntime(context)
-    private val loadMutex = Mutex()
+    private val runtimeMutex = Mutex()
 
     /** Works out which model to run and where it lives. */
     private val resolver = LocalModelResolver(
@@ -133,9 +140,13 @@ class LiteRtLlmEngine(
         return if (fits) {
             // Switching models invalidates the loaded runtime, so it is released and the next
             // generation loads the new one.
-            close()
-            selectionRepository?.save(LocalModelSelection(modelId = option.id))
-            true
+            withContext(Dispatchers.IO) {
+                runtimeMutex.withLock {
+                    runtime.close()
+                    selectionRepository?.save(LocalModelSelection(modelId = option.id))
+                    true
+                }
+            }
         } else {
             false
         }
@@ -144,12 +155,13 @@ class LiteRtLlmEngine(
     override suspend fun deleteModel(): DownloadOutcome {
         val storage = resolver.store() ?: return DownloadOutcome.NotAvailable
         return withContext(Dispatchers.IO) {
-            // Release the runtime first: a mapped model file cannot be deleted on some platforms.
-            close()
-            if (storage.delete()) {
-                DownloadOutcome.Completed
-            } else {
-                DownloadOutcome.Failed("No se pudo eliminar el modelo descargado")
+            runtimeMutex.withLock {
+                // Release the runtime first: a mapped model file cannot be deleted on some platforms.
+                runtime.close()
+                if (storage.delete()) {
+                    return@withLock DownloadOutcome.Completed
+                }
+                return@withLock DownloadOutcome.Failed("No se pudo eliminar el modelo descargado")
             }
         }
     }
@@ -158,45 +170,81 @@ class LiteRtLlmEngine(
         prompt: String,
         tokenBudget: Int,
     ): Flow<GenerationChunk> = flow {
-        // Reuse the loaded engine, not the native conversation containing the last reply.
-        runtime.resetConversation()
-        val active = ensureConversation() ?: return@flow
-        val last = StringBuilder()
-        active.sendMessageAsync(prompt).collect { message ->
-            val text = message.textOrEmpty()
-            if (text.isNotEmpty()) {
-                last.append(text)
-                emit(GenerationChunk.Text(last.toString()))
-            }
+        // Keep the native conversation alive until streaming finishes or is cancelled.
+        runtimeMutex.withLock {
+            // Reuse the loaded engine, not the native conversation containing the last reply.
+            runtime.resetConversation()
+            val (active, option) = ensureConversation() ?: return@withLock
+            val last = StringBuilder()
+            active.sendMessageAsync(prompt, extraContext = promptExtras(option))
+                .cancelNativeOnStop(active::cancelProcess)
+                .collect { message ->
+                    val text = message.textOrEmpty()
+                    if (text.isNotEmpty()) {
+                        last.append(text)
+                        emit(GenerationChunk.Text(last.toString()))
+                    }
+                }
+            if (last.isEmpty()) emit(GenerationChunk.Text(""))
+            // LiteRT-LM 0.19 does not report token accounting, so the caller's character heuristic
+            // stands and the figure is shown as an estimate.
+            emit(GenerationChunk.Usage(outputTokens = null, promptTokens = null))
         }
-        if (last.isEmpty()) emit(GenerationChunk.Text(""))
-        // LiteRT-LM 0.19 does not report token accounting, so the caller's character heuristic
-        // stands and the figure is shown as an estimate.
-        emit(GenerationChunk.Usage(outputTokens = null, promptTokens = null))
     }.flowOn(Dispatchers.Default)
 
     override suspend fun warmUp() {
-        // Loading a multi-gigabyte model takes many seconds, so doing it while the user is still
-        // typing moves that cost off the critical path. Failure is non-fatal: the model simply loads
-        // on first use.
-        withContext(Dispatchers.IO) {
-            runCatching { ensureConversation() }
-                .onFailure { Napier.w("El precalentamiento del modelo local falló", it) }
+        // Let the picker close and skip intermediate selections before entering blocking JNI.
+        delay(PRELOAD_DELAY_MS)
+        runtimeMutex.withLock {
+            runCatching { ensureConversation() }.onFailure {
+                if (it is CancellationException) throw it
+                Napier.w("El precalentamiento del modelo local falló", it)
+            }
         }
     }
 
     override fun resetConversation() = runtime.resetConversation()
 
+    override suspend fun releaseForSwitch() = withContext(Dispatchers.IO) {
+        runtimeMutex.withLock { runtime.close() }
+    }
+
+    // Terminal cleanup cannot suspend: ViewModel.onCleared may run after viewModelScope was
+    // cancelled, so this launches its own coroutine instead of racing the caller's scope.
     override fun close() {
-        runtime.close()
+        CoroutineScope(Dispatchers.IO).launch { releaseForSwitch() }
     }
 
     /** Loads the model on first use and keeps it alive for the rest of the session. */
-    private suspend fun ensureConversation(): Conversation? = loadMutex.withLock {
-        // Warm-up and the first prompt may arrive together. Only load the weights once.
+    private suspend fun ensureConversation(): Pair<Conversation, LocalModelOption>? =
         withContext(Dispatchers.IO) {
             val storage = resolver.store()?.takeIf { it.isDownloaded() } ?: return@withContext null
-            runtime.open(storage.file.absolutePath)
+            runtime.open(storage.file.absolutePath, storage.option)?.let { it to storage.option }
+        }
+}
+
+/**
+ * Per-model entries for the Jinja chat template, sent with every prompt. The Qwen3 LiteRT-LM
+ * conversion exposes `enable_thinking` there; disabling it keeps replies free of reasoning blocks.
+ */
+internal fun promptExtras(option: LocalModelOption): Map<String, Any> =
+    if (option == LocalModelCatalogue.QWEN3_0_6B) {
+        mapOf("enable_thinking" to false)
+    } else {
+        emptyMap()
+    }
+
+/** Delay before a warm-up load, so a model being switched away from never starts loading. */
+private const val PRELOAD_DELAY_MS = 600L
+
+/**
+ * LiteRT-LM 0.19.1's `awaitClose` never calls `cancelProcess`, so a cancelled collection leaves the
+ * native job running. Cancelling it here must happen before [runtimeMutex] releases, or the next
+ * turn starts while the old one still owns the conversation.
+ */
+internal fun <T> Flow<T>.cancelNativeOnStop(cancel: () -> Unit): Flow<T> =
+    onCompletion { cause ->
+        if (cause is CancellationException) {
+            runCatching { cancel() }.onFailure { cause.addSuppressed(it) }
         }
     }
-}

@@ -1,13 +1,17 @@
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -15,7 +19,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,11 +33,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 
 @Suppress("FunctionNaming")
 @Composable
@@ -66,19 +76,71 @@ internal fun ModelHeader(
                 )
                 if (!state.modelMenu.isEmpty) DropdownChevronIcon(Modifier.size(18.dp))
             }
-            if (state.canChat) {
-                Text(
-                    if (state.isPreparing) "Preparando modelo…" else "En tu dispositivo",
+            when {
+                state.isSwitching -> TimedModelStatus("Cambiando de modelo…", state.activeModelName)
+                state.isPreparing -> TimedModelStatus("Cargando modelo en memoria…", state.activeModelName)
+                state.canChat -> Text(
+                    "En tu dispositivo",
                     style = MaterialTheme.typography.labelMedium,
                     color = HeroDeepBlue,
                 )
             }
         }
+    }
+    ModelLoadStrip(state)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatIconButton(
+            glyph = ChatGlyph.NEW_CHAT,
+            label = "Nuevo chat",
+            tint = ChatActionBlue,
+            enabled = state.messages.isNotEmpty(),
+            onClick = actions.onClear,
+        )
         ChatSettingsButton(state, actions, showMetrics, onMetricsChange)
         ChatTranscriptButton(state.messages)
     }
     if (open) {
         ModelChooser(state, actions, onDismiss = { open = false })
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun TimedModelStatus(label: String, modelName: String?) {
+    var elapsed by remember(label, modelName) { mutableLongStateOf(0L) }
+    LaunchedEffect(label, modelName) {
+        val started = TimeSource.Monotonic.markNow()
+        while (true) {
+            delay(1.seconds)
+            elapsed = started.elapsedNow().inWholeSeconds
+        }
+    }
+    Text(
+        text = "$label $elapsed s",
+        style = MaterialTheme.typography.labelMedium,
+        color = ChatActionBlue,
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ModelLoadStrip(state: LocalInferenceUiState) {
+    // Reserve the strip even when idle so the feed below does not jump when loading starts.
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(6.dp)) {
+        if (state.isSwitching || state.isPreparing) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ChatActionBlue, RoundedCornerShape(3.dp))
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                color = HeroCream,
+                trackColor = ChatActionBlue,
+            )
+        }
     }
 }
 

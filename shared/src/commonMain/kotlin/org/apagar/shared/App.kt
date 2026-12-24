@@ -460,8 +460,9 @@ private fun AppContent(
                                 }
                             }
                         }
-                        LaunchedEffect(tickerCopyWidth) {
-                            while (tickerCopyWidth > 0f) {
+                        // Keep the ticker visible without driving GPU frames during local inference.
+                        LaunchedEffect(tickerCopyWidth, drawerSelection) {
+                            while (drawerSelection != DrawerSelection.AI && tickerCopyWidth > 0f) {
                                 if (tickerScrollState.value >= tickerCopyWidth.toInt()) {
                                     tickerScrollState.scrollTo(0)
                                 } else {

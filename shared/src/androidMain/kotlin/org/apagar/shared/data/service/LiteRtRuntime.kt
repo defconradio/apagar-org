@@ -5,7 +5,11 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.LiteRtLmJniException
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.CancellationException
+import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.model.LocalModelOption
 
 /**
  * Owns the loaded LiteRT-LM runtime: the engine, the conversation and the backend choice.
@@ -39,28 +43,26 @@ class LiteRtRuntime(private val context: Context) {
      * Returns null when neither backend can be initialized, for example because the model file is
      * missing, corrupt or half-downloaded.
      */
-    fun open(modelPath: String): Conversation? {
+    fun open(modelPath: String, option: LocalModelOption): Conversation? {
         if (loadedPath != modelPath) close()
         if (resetRequested) {
             resetRequested = false
             runCatching { conversation?.close() }
             conversation = null
         }
-        return conversation ?: restartConversation() ?: loadModel(modelPath)
+        return conversation ?: restartConversation() ?: loadModel(modelPath, option)
     }
 
     private fun restartConversation(): Conversation? =
         engine?.let { loaded ->
-            try {
-                loaded.createConversation().also { conversation = it }
-            } catch (e: IllegalStateException) {
-                Napier.w("No se pudo reiniciar la conversación local", e)
-                close()
-                null
-            }
+            tryConversation(
+                onFailure = { failedConversation("No se pudo reiniciar la conversación local", it) },
+            ) { loaded.createConversation().also { conversation = it } }
         }
 
-    private fun loadModel(modelPath: String): Conversation? {
+    private fun loadModel(modelPath: String, option: LocalModelOption): Conversation? {
+        // Gemma 3 270M ships a generic CPU Q8 conversion: there is no GPU graph to delegate.
+        if (option == LocalModelCatalogue.GEMMA_3_270M) return create(Backend.CPU(), modelPath)
         val gpu = create(Backend.GPU(), modelPath)
         return if (gpu != null) {
             Napier.i("El modelo local se ejecuta con el backend GPU")
@@ -80,7 +82,9 @@ class LiteRtRuntime(private val context: Context) {
         loadedPath = null
     }
 
-    private fun create(backend: Backend, modelPath: String): Conversation? = try {
+    private fun create(backend: Backend, modelPath: String): Conversation? = tryConversation(
+        onFailure = { failedConversation("No se pudo inicializar el modelo local", it) },
+    ) {
         val config = EngineConfig(
             modelPath = modelPath,
             backend = backend,
@@ -91,12 +95,31 @@ class LiteRtRuntime(private val context: Context) {
         created.initialize()
         loadedPath = modelPath
         created.createConversation().also { conversation = it }
-    } catch (e: IllegalStateException) {
+    }
+
+    /** Releases whatever a failed attempt left behind and logs the cause for diagnostics. */
+    private fun failedConversation(message: String, cause: RuntimeException) {
         close()
-        // LiteRT-LM signals a missing, corrupt or half-downloaded model by throwing when the engine
-        // is created or initialized. Catching it keeps the app alive: the caller sees an empty
-        // stream and reports the failure instead of the app crashing.
-        Napier.w("No se pudo inicializar el modelo local", e)
-        null
+        Napier.w(message, cause)
     }
 }
+
+/**
+ * Runs [block], treating the failures LiteRT-LM reports for an unusable model — a JNI error such as
+ * a GPU graph it cannot delegate, or an [IllegalStateException] for a missing, corrupt or
+ * half-downloaded file — as a recoverable miss: [onFailure] cleans up and logs, and the caller
+ * retries another backend or reports an empty stream instead of crashing. Cancellation is rethrown
+ * untouched.
+ */
+internal inline fun <T> tryConversation(onFailure: (RuntimeException) -> Unit, block: () -> T): T? =
+    try {
+        block()
+    } catch (e: LiteRtLmJniException) {
+        onFailure(e)
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IllegalStateException) {
+        onFailure(e)
+        null
+    }

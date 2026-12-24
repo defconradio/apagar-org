@@ -62,10 +62,16 @@ object LocalModelChooser {
             enabled = fits,
             blockedReason = if (fits) null else "$NOT_ENOUGH_RAM Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
             isAppOwned = true,
-            requirements = listOf(
+            requirements = listOfNotNull(
                 "App Android con LiteRT-LM. No requiere AICore.",
                 "Al menos ${option.requiredMemoryGigabytes} GB de RAM total.",
                 "Descarga: ${option.sizeGigabytes}. Deja espacio adicional para la instalación.",
+                // The Gemma 3 build comes from a third-party mirror under the Gemma licence.
+                if (option == LocalModelCatalogue.GEMMA_3_270M) {
+                    "Gemma 3 270M (CPU) · apbaxel/gemma-3-270m-it · https://gemma.ai/resources/terms/"
+                } else {
+                    null
+                },
             ),
         )
     }

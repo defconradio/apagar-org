@@ -1,0 +1,17 @@
+# Changelog
+
+## v0.1.0-alpha.1 - 2026-12-24
+
+First signed Android alpha for testing. Requires Android 8.0 or later. Android displays version `0.1` (build `1`).
+
+### Highlights
+
+- Explore public debt estimates and download optional on-device chat models: Gemma 4 E2B, Qwen3 0.6B INT4 or Gemma 3 270M. Model files are not bundled in the APK.
+- Each chat request includes only the current question and optional global prompt. Previous messages stay visible but are not sent again.
+- Model switching and loading now show elapsed time, including when system animations are disabled.
+
+**Known issue:** Loading large models can briefly freeze the interface on some GPUs. Wait for loading to finish before switching again. AI answers can be inaccurate.
+
+**APK:** `apagar-org-release.apk`
+
+**SHA-256:** `3ea6ff08f6a0312ce054c5a17ef23ebcbf8f740163fd55a0c86db24d944dfd0d`

@@ -43,6 +43,7 @@ fun LocalInferenceScreen(
                     ChatMessageFeed(
                         messages = uiState.messages,
                         showMetrics = showMetrics,
+                        isPreparing = uiState.isPreparing,
                         onSelectStarter = actions.onSelectStarter,
                         modifier = Modifier.weight(1f),
                     )

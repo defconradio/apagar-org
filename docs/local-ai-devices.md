@@ -290,19 +290,20 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
 
 ### Check switching and context
 
-1. Start a new chat. Tell Qwen “Mi mascota se llama Nube.” Wait for a complete reply.
-2. Switch to Gemma 3. **Preparando modelo…** means the cached model is loading.
+1. Start a new chat. Tell Qwen “La palabra clave es AVELLANA.” Wait for a complete
+   reply. The message stays visible in the transcript.
+2. Switch to Gemma 3. **Cargando modelo en memoria…** means the cached model is loading.
    You can type immediately; the first request waits for the same load.
-3. Ask “¿Cómo se llama mi mascota?” Look for the model-change separator.
-   Only your questions carry over. The app includes up to two previous user
-   messages within 512 estimated tokens, then your current message. Browser
-   workers receive a single user message with blank lines between questions.
-   No assistant replies are replayed. **Ajustes del chat → Prompt global**
-   optionally prefixes your own instructions. Leave it empty to disable it. WebLLM and LiteRT
-   reset their internal chat before generation without reloading the weights.
-4. Choose **Ajustes del chat → Nuevo chat** to clear the chat. To compare speed fairly, wait for preparation
-   to finish, then use the same prompt in a new chat for each model. The browser
-   may take time to reclaim memory after worker termination.
+3. Ask “¿Cuál es el planeta más grande?” Look for the model-change separator.
+   The reply must not mention AVELLANA: only the current question is sent — no
+   previous questions or answers are replayed, even when switching models.
+   **Ajustes del chat → Prompt global** optionally prefixes your own instructions
+   to every question. Leave it empty to disable it. WebLLM and LiteRT reset their
+   internal chat before generation without reloading the weights.
+4. Tap the **Nuevo chat** button in the header to clear the chat. To compare speed
+   fairly, wait for preparation to finish, then use the same prompt in a new chat
+   for each model. The browser may take time to reclaim memory after worker
+   termination.
 
 ## Follow the WebGPU path
 
@@ -318,7 +319,7 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
    An adapter is not a guarantee of sufficient memory. Private browsing, storage quotas
    and site data eviction can prevent reuse.
 4. Send a short prompt. Inspect the network panel: no inference request should leave
-   the browser. Stop a response, start another and use **Ajustes del chat → Nuevo chat** to reset context.
+   the browser. Stop a response, start another and use **Nuevo chat** in the header to reset context.
    Close the screen to release the worker. Reopen it to check cache reuse.
 5. Switch models, then switch back. Delete the selected model from the picker and
    confirm the download action returns without removing the other model. Browser

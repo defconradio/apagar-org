@@ -38,7 +38,6 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
-    private val context = ConversationContext()
     override val instructions = LocalInstructions(initialPrompt, persistPrompt)
     override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
 
@@ -107,7 +106,7 @@ class HybridLlmEngine(
             owner.selectModel(modelId)
         }
         if (accepted) {
-            if (resolved !== owner) resolved?.close()
+            if (resolved !== owner) resolved?.releaseForSwitch()
             resolved = owner
         }
         return accepted
@@ -115,8 +114,7 @@ class HybridLlmEngine(
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val input = context.promptFor(prompt, tokenBudget, instructions.prompt)
-        context.remember(prompt)
+        val input = ConversationContext.promptFor(prompt, instructions.prompt)
         emitAll(engine.generateStreamWithUsage(input, tokenBudget))
     }
 
@@ -125,13 +123,11 @@ class HybridLlmEngine(
     }
 
     override fun resetConversation() {
-        context.clear()
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
-        context.clear()
         primary.close()
         fallback.close()
     }

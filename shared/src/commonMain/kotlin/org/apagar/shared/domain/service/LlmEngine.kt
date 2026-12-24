@@ -36,6 +36,7 @@ sealed interface GenerationChunk {
  * emits nothing and the caller reports the model as unavailable rather than falling back to a remote
  * model.
  */
+@Suppress("TooManyFunctions")
 interface LlmEngine {
 
     /**
@@ -126,6 +127,12 @@ interface LlmEngine {
      * Default is a no-op for engines that hold none.
      */
     fun close() = Unit
+
+    /**
+     * Releases the resources [close] discards, suspending until teardown is done so a router can
+     * wait for the old model to leave memory before switching to another engine.
+     */
+    suspend fun releaseForSwitch() = close()
 }
 
 /** Engines with structured output derive the plain text stream from the same source. */

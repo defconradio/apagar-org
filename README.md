@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml) [![build](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=build)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![ios-compile](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=ios-compile)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![quality-gate](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=quality-gate)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![CodeQL](https://github.com/defconradio/apagar-org/actions/workflows/codeql.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/codeql.yml)
 
+**[Download Android APK (v0.1.0-alpha.1)](https://github.com/defconradio/apagar-org/releases/download/v0.1.0-alpha.1/apagar-org-release.apk)** · Android 8.0+ · [Release notes and SHA-256](CHANGELOG.md)
+
 A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its Vercel-deployed Wasm web app) and all six domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
 
 ## GH-600 Domain Status
@@ -112,10 +114,14 @@ you can compare across Android and the browser.
 
 | Downloadable model | Android download | Android total RAM | Web download | Estimated GPU memory |
 |---|---:|---:|---:|---:|
-| Gemma 3 270M | — | — | ~345 MB | CPU only |
-| Qwen3 0.6B | ~585 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
+| Gemma 3 270M | ~290 MiB | 3 GB | ~345 MB | CPU only |
+| Qwen3 0.6B | ~328 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
 | Gemma 3 1B | — | — | ~880 MB | CPU only |
 | Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
+
+Qwen3 was upgraded on Android from the old INT8 build: the new file is a fresh
+download, it does not reuse the previous cache. To reclaim the space taken by the
+old file, delete the model in the previous version of the app before upgrading.
 
 ### Why is a model unavailable?
 
@@ -156,11 +162,11 @@ you can compare across Android and the browser.
    a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
    for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   passes only user input: your optional global prompt, up to two previous
-   questions that fit in full, then the current question. No past model output is included,
-   even when switching models. Replies remain visible and copyable. If you want
-   a model to revise an answer, paste the relevant passage into your question.
-   **Nuevo chat** clears the transcript and questions without deleting model files.
+   sends only the current question, optionally prefixed by your **Prompt global**.
+   Previous questions and answers stay in the transcript — they are never replayed to
+   the engine, even when switching models. Replies remain visible and copyable. If you
+   want a model to use earlier context, paste the relevant passage into your question.
+   **Nuevo chat** in the header clears the transcript without deleting model files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.

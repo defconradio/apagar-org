@@ -42,10 +42,12 @@ class StubLlmEngine : LlmEngine {
                 displayName = model.displayName,
                 subtitle = model.sizeGigabytes,
                 enabled = false,
-                blockedReason = if (model == LocalModelCatalogue.QWEN3_0_6B) {
-                    "Necesita la app Android o la versión web con WebGPU o CPU (WASM)."
-                } else {
-                    "Necesita la app Android o la versión web con WebGPU."
+                blockedReason = when (model) {
+                    LocalModelCatalogue.GEMMA_3_270M ->
+                        "Necesita la app Android o la versión web con CPU (WASM)."
+                    LocalModelCatalogue.QWEN3_0_6B ->
+                        "Necesita la app Android o la versión web con WebGPU o CPU (WASM)."
+                    else -> "Necesita la app Android o la versión web con WebGPU."
                 },
             )
         }
