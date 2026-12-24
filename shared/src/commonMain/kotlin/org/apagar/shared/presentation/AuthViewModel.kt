@@ -67,13 +67,14 @@ class AuthViewModel(
      * to keep tests deterministic across platforms.
      */
     private val pkceChallengeFactory: suspend () -> PkceChallenge? = { createPkceChallenge() },
+    initialAccounts: AccountStoreState = loadAccountStore(),
     private val openProvider: (String) -> Boolean = ::launchAuthRedirect,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.SignedOut)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    private val _accountStore = MutableStateFlow(loadAccountStore())
+    private val _accountStore = MutableStateFlow(initialAccounts)
     val accountStore: StateFlow<AccountStoreState> = _accountStore.asStateFlow()
 
     private val _deletion = MutableStateFlow<DeletionState>(DeletionState.Idle)
@@ -104,17 +105,7 @@ class AuthViewModel(
                     it.userId == _accountStore.value.activeUserId
                 }
                 if (activeAccount != null) {
-                    viewModelScope.launch {
-                        _uiState.update { AuthUiState.Loading }
-                        when (val result = repository.getUser(activeAccount.accessToken)) {
-                            is AuthResult.Success -> persistSignedInSession(result.session)
-                            is AuthResult.ConfirmationRequired,
-                            is AuthResult.Failure -> {
-                                dismissEmailConfirmation(signOut = true)
-                                _uiState.update { AuthUiState.SignedOut }
-                            }
-                        }
-                    }
+                    restoreAccount(activeAccount)
                 } else if (!repository.isConfigured()) {
                     _uiState.update { AuthUiState.Error("Supabase no está configurado") }
                 }
@@ -126,6 +117,30 @@ class AuthViewModel(
         removeCallbackListener()
         removePkceListener()
         super.onCleared()
+    }
+
+    private fun restoreAccount(account: SavedAccount) {
+        _uiState.value = AuthUiState.Loading
+        viewModelScope.launch {
+            val result = repository.getUser(account.accessToken)
+            if (_uiState.value != AuthUiState.Loading ||
+                _accountStore.value.activeUserId != account.userId
+            ) {
+                return@launch
+            }
+            when (result) {
+                is AuthResult.Success -> persistSignedInSession(result.session)
+                is AuthResult.ConfirmationRequired -> _uiState.value = AuthUiState.SignedOut
+                is AuthResult.Failure -> {
+                    if (result.sessionRejected) {
+                        _accountStore.value = removeSavedAccount(account.userId)
+                        _uiState.value = AuthUiState.SignedOut
+                    } else {
+                        _uiState.value = AuthUiState.Error(result.message)
+                    }
+                }
+            }
+        }
     }
 
     internal fun handleCallback(callback: PkceCallback) = completeCallbackAuth {
