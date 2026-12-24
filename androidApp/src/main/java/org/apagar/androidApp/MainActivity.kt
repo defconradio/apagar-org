@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.apagar.shared.App
+import org.apagar.shared.presentation.LocalGoogleSignIn
 import org.apagar.shared.domain.service.AndroidAuthBrowserBridge
 import org.apagar.shared.presentation.ui.theme.HeroInk
 
@@ -36,23 +38,26 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) AndroidAuthBrowserBridge.handleCallbackUri(intent?.dataString)
 
+        val googleSignIn = AndroidGoogleSignIn(this)
         setContent {
-            Box(modifier = Modifier.fillMaxSize()) {
-                App()
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                        .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
-                )
+            CompositionLocalProvider(LocalGoogleSignIn provides googleSignIn) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    App()
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                            .background(HeroInk.copy(alpha = SYSTEM_BAR_ALPHA))
+                    )
+                }
             }
         }
     }

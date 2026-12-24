@@ -59,6 +59,7 @@ import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
+import org.apagar.shared.presentation.LocalGoogleSignIn
 import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
@@ -495,12 +496,13 @@ private fun AuthOverlay(
     viewModel: AuthViewModel,
     onClose: () -> Unit,
 ) {
+    val googleSignIn = LocalGoogleSignIn.current
     AuthScreen(
         authState = authState,
         actions = AuthActions(
             onSignIn = viewModel::signIn,
             onSignUp = viewModel::signUp,
-            onLaunchOAuth = viewModel::launchOAuth,
+            onLaunchOAuth = { viewModel.launchOAuth(it, googleSignIn) },
             onResend = viewModel::resendConfirmationEmail,
             onReturn = { viewModel.dismissEmailConfirmation() },
         ),

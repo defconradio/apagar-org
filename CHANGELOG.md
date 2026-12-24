@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.0-alpha.2 - 2026-12-24
+
+- **Continuar con Google** now opens the native Android account picker. If the picker is unavailable, sign-in falls back to the browser. Cancelling returns to the login form.
+- The sign-in screen links to the Spanish privacy policy and terms of service.
+
+Install this signed APK over alpha.1 without uninstalling. Both releases display `0.1` (build `1`) in Android. Requires Android 8.0 or later.
+
+**Known issue:** Loading large local models can temporarily freeze the interface on some GPUs.
+
+**APK:** `apagar-org-release.apk`
+
+**SHA-256:** `c88b39ac3ed7a094d5fac454348d187c476a6175b1342bd0235c440a2824b504`
+
 ## v0.1.0-alpha.1 - 2026-12-24
 
 First signed Android alpha for testing. Requires Android 8.0 or later. Android displays version `0.1` (build `1`).
