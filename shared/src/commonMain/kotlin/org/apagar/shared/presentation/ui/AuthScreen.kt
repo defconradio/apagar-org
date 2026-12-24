@@ -1,10 +1,11 @@
 package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -17,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,8 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,7 +44,6 @@ import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.resources.Res
-import org.apagar.shared.resources.github
 import org.apagar.shared.resources.google
 import org.jetbrains.compose.resources.painterResource
 
@@ -62,31 +65,31 @@ fun AuthScreen(
             border = BorderStroke(2.dp, HeroInk),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val back: () -> Unit = {
+                    form.showProviders()
+                    if (authState is AuthUiState.Error || authState is AuthUiState.Connecting ||
+                        authState is AuthUiState.AwaitingEmailConfirmation
+                    ) actions.onReturn()
+                }
+                AuthHeader(authState, form, back, onClose)
                 when (authState) {
                     is AuthUiState.AwaitingEmailConfirmation -> EmailConfirmationScreen(
                         state = authState,
                         onResend = actions.onResend,
                         onContinue = { form.finishConfirmation(authState.email, actions) },
-                        onReturn = { signUp ->
+                        onCorrectEmail = {
                             form.email = authState.email
-                            form.selectMode(signUp)
+                            form.selectMode(true)
                             actions.onReturn()
                         },
                     )
-                    is AuthUiState.Connecting -> ProviderProgress(authState.provider, actions.onReturn)
+                    is AuthUiState.Connecting -> AuthProgress("Continúa con ${authState.provider.label}")
                     AuthUiState.Loading -> AuthProgress("Comprobando tus datos…")
-                    else -> {
-                        ProviderOptions(actions.onLaunchOAuth)
-                        EmailAccessForm(form, actions, (authState as? AuthUiState.Error)?.message)
-                    }
-                }
-                TextButton(onClick = onClose) {
-                    val guest = authState is AuthUiState.SignedOut
-                    Text(if (guest) "Continuar sin cuenta" else "Cerrar", color = InkMuted)
+                    else -> LoginOptions(form, actions, (authState as? AuthUiState.Error)?.message)
                 }
             }
         }
@@ -95,26 +98,22 @@ fun AuthScreen(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ProviderOptions(onLaunch: (AuthProvider) -> Unit) {
-    Text("Tu cuenta", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-    Text(
-        "Guarda tu factura y consúltala desde cualquier dispositivo.",
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-        color = InkMuted,
-    )
-    ProviderButton(AuthProvider.GOOGLE, onLaunch)
-    ProviderButton(AuthProvider.GITHUB, onLaunch)
-    Text(
-        "Si es tu primera vez, crearemos tu cuenta al continuar.",
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center,
-        color = InkMuted,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalDivider(Modifier.weight(1f), color = InkMuted)
-        Text("o usa tu correo", style = MaterialTheme.typography.labelMedium)
-        HorizontalDivider(Modifier.weight(1f), color = InkMuted)
+private fun LoginOptions(form: EmailFormState, actions: AuthActions, error: String?) {
+    if (form.usingEmail) {
+        EmailAccessForm(form, actions, error)
+        if (!form.registering) {
+            TextButton(onClick = {
+                form.showProviders()
+                actions.onLaunchOAuth(AuthProvider.GITHUB)
+            }) { Text("Continuar con GitHub", color = HeroDeepBlue) }
+        }
+    } else {
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+        GoogleButton(actions.onLaunchOAuth)
+        TextButton(onClick = {
+            if (error != null) actions.onReturn()
+            form.selectMode(false)
+        }) { Text("Usar correo o GitHub", color = HeroDeepBlue) }
     }
 }
 
@@ -126,34 +125,70 @@ private val AuthProvider.label: String
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ProviderButton(provider: AuthProvider, onLaunch: (AuthProvider) -> Unit) {
-    val google = provider == AuthProvider.GOOGLE
+private fun GoogleButton(onLaunch: (AuthProvider) -> Unit) {
     Button(
-        onClick = { onLaunch(provider) },
+        onClick = { onLaunch(AuthProvider.GOOGLE) },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (google) InkMuted else HeroInk),
+        border = BorderStroke(1.dp, InkMuted),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (google) Color.White else HeroInk,
-            contentColor = if (google) HeroInk else Color.White,
+            containerColor = Color.White,
+            contentColor = HeroInk,
         ),
     ) {
         Image(
-            painter = painterResource(if (google) Res.drawable.google else Res.drawable.github),
+            painter = painterResource(Res.drawable.google),
             contentDescription = null,
-            colorFilter = if (google) null else ColorFilter.tint(Color.White),
             modifier = Modifier.size(20.dp),
         )
-        Text("Continuar con ${provider.label}", Modifier.padding(start = 10.dp), fontWeight = FontWeight.Bold)
+        Text("Continuar con Google", Modifier.padding(start = 10.dp), fontWeight = FontWeight.Bold)
     }
 }
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ProviderProgress(provider: AuthProvider, onReturn: () -> Unit) {
-    AuthProgress("Continúa con ${provider.label}")
-    Text("Al terminar, volverás a la app con tu sesión iniciada.", textAlign = TextAlign.Center)
-    TextButton(onClick = onReturn) { Text("Usar otro método", color = HeroDeepBlue) }
+private fun AuthHeader(state: AuthUiState, form: EmailFormState, back: () -> Unit, close: () -> Unit) {
+    val confirming = state is AuthUiState.AwaitingEmailConfirmation
+    val title = when {
+        confirming -> "Revisa tu correo"
+        form.registering -> "Crear cuenta"
+        else -> "Iniciar sesión"
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val canGoBack = form.usingEmail || confirming || state is AuthUiState.Connecting
+        if (state !is AuthUiState.Loading && canGoBack) {
+            AuthIcon(Modifier.align(Alignment.CenterStart), isBack = true, onClick = back)
+        }
+        Text(
+            title,
+            modifier = Modifier.padding(horizontal = 48.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+        )
+        AuthIcon(Modifier.align(Alignment.CenterEnd), isBack = false, onClick = close)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AuthIcon(modifier: Modifier, isBack: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier.semantics {
+        contentDescription = if (isBack) "Volver" else "Cerrar"
+    }) {
+        Canvas(Modifier.size(16.dp)) {
+            val stroke = 2.dp.toPx()
+            val edge = Offset(0f, center.y)
+            if (isBack) {
+                drawLine(HeroInk, edge, Offset(size.width, center.y), stroke, StrokeCap.Round)
+                drawLine(HeroInk, edge, Offset(center.x, 0f), stroke, StrokeCap.Round)
+                drawLine(HeroInk, edge, Offset(center.x, size.height), stroke, StrokeCap.Round)
+            } else {
+                drawLine(HeroInk, Offset.Zero, Offset(size.width, size.height), stroke, StrokeCap.Round)
+                drawLine(HeroInk, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
+            }
+        }
+    }
 }
 
 @Suppress("FunctionNaming")
