@@ -3,6 +3,7 @@ import androidx.compose.ui.window.ComposeViewport
 import org.apagar.shared.App
 import org.apagar.shared.di.initKoin
 import org.apagar.shared.di.initLogger
+import org.apagar.shared.presentation.ui.WebHomeLinks
 import kotlinx.browser.document
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -11,6 +12,6 @@ fun main() {
     initKoin()
 
     ComposeViewport(document.body!!) {
-        App()
+        App(homeLinks = { openAi -> WebHomeLinks(openAi) })
     }
 }

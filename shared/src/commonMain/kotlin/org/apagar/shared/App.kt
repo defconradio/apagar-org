@@ -89,13 +89,17 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun App(modifier: Modifier = Modifier) {
-    AppContent(modifier = modifier)
+fun App(
+    modifier: Modifier = Modifier,
+    homeLinks: (@Composable (onOpenAi: () -> Unit) -> Unit)? = null,
+) {
+    AppContent(modifier = modifier, homeLinks = homeLinks)
 }
 
 @Composable
 private fun AppContent(
     modifier: Modifier = Modifier,
+    homeLinks: (@Composable (onOpenAi: () -> Unit) -> Unit)?,
     viewModel: DebtQuizViewModel = koinViewModel(),
     authViewModel: AuthViewModel = koinViewModel(),
     invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(),
@@ -118,6 +122,11 @@ private fun AppContent(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val openLocalAi: () -> Unit = {
+        scope.launch { drawerState.close() }
+        navController.navigate(AppDestination.AiTest) { launchSingleTop = true }
+        pushBrowserHistoryState(AppDestination.AiTest.browserPath())
+    }
     LaunchedEffect(authState) {
         when (authState) {
             is AuthUiState.SignedIn -> {
@@ -216,13 +225,7 @@ private fun AppContent(
                                     scope.launch { drawerState.close() }
                                     showAuth = true
                                 },
-                                onOpenAiTest = {
-                                    scope.launch { drawerState.close() }
-                                    navController.navigate(AppDestination.AiTest) {
-                                        launchSingleTop = true
-                                    }
-                                    pushBrowserHistoryState(AppDestination.AiTest.browserPath())
-                                },
+                                onOpenAiTest = openLocalAi,
                                 onSwitchAccount = { userId ->
                                     scope.launch { drawerState.close() }
                                     viewModel.resetQuiz()
@@ -298,6 +301,9 @@ private fun AppContent(
                             ) {
                                 composable<AppDestination.Home> {
                                     IntroScreen(
+                                        homeLinks = homeLinks?.let { links ->
+                                            { links(openLocalAi) }
+                                        },
                                         savedInvoice = latestInvoice,
                                         onOpenSavedInvoice = { invoice ->
                                             viewModel.openSavedInvoice(invoice)
