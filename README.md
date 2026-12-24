@@ -128,8 +128,8 @@ you can compare across Android and the browser.
   Look for **CPU (WASM)** in the picker. The download size is not a RAM estimate.
   Qwen uses this route when its WebGPU probe fails, not after a failed generation.
   The app never starts a second download automatically.
-  **Smaller does not always mean faster.** On one laptop, Qwen3 0.6B generated
-  almost twice as many tokens per second as Gemma 3 270M. Gemma's larger
+  **Smaller does not always mean faster.** On one laptop at four threads,
+  Qwen3 0.6B generated 3.31 tok/s versus Gemma 3 270M's 1.86 tok/s. Gemma's larger
   vocabulary and the cost of processing its 4-bit weights in Wasm are plausible
   contributors. See [why Gemma can be slower than Qwen](docs/local-ai-devices.md#why-gemma-can-be-slower-than-qwen-on-cpu)
   and [how to measure it locally](docs/local-ai-devices.md#benchmark-cached-cpu-models).

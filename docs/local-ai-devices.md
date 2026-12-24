@@ -93,12 +93,39 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
 
 ### Why Gemma can be slower than Qwen on CPU
 
-**Observation, not a universal benchmark:** on one laptop with 24 GB of RAM,
-Qwen3 0.6B was reported to generate almost twice as many tokens per second as
-Gemma 3 **270M**, not just the larger 1B model. We don't have a controlled timing
-table for that run. The ratio is not a claim about Gemma 1B, native Android,
-WebGPU, or other computers. The browser does the work, not the machine serving
-the page.
+**Measured on one 24 GB laptop in Firefox, not a universal ranking.** The
+browser runs the model, not the machine serving the page. The CPU model and
+browser version were not recorded. Each cell below is median sustained tok/s
+over three warmed 32-token replies to the same Spanish question. Loading and
+first-token latency are excluded.
+
+| CPU export | 1 thread | 2 threads | 3 threads | 4 threads | Automatic choice |
+|---|---:|---:|---:|---:|---:|
+| Gemma 3 270M Q4 | 1.16 | 1.56 | 1.71 | 1.86 | 4 |
+| Qwen3 0.6B INT8 | 4.34 | 4.01 | 3.78 | 3.31 | 1 |
+| Gemma 3 1B Q4 | 0.32 | 0.39 | 0.41 | 0.43 | 3 |
+
+Qwen was 1.78 times as fast as Gemma 270M at four threads and 2.33 times
+as fast at each model's best setting. More threads helped Qwen deliver the
+first token (930 to 718 ms) but slowed subsequent tokens. Gemma 1B's three
+threads were within 5% of four, so automatic tuning preferred three.
+
+**Follow-up: same Gemma 270M, four threads, different exports.** Each
+configuration again had three measured runs. Q4 ran first, then Q8.
+
+| Sampling | Q4 tok/s | Q8 tok/s | Q4 first token | Q8 first token |
+|---|---:|---:|---:|---:|
+| Default | 1.85 | 1.32 | 694 ms | 942 ms |
+| Greedy | 1.83 | 1.38 | 711 ms | 939 ms |
+| Top-k 20 | 1.89 | 1.38 | 741 ms | 938 ms |
+
+Keep Q4 for this model. The larger Q8 export was 29% slower with default
+sampling. The model's `forward()` call took 536 ms/token for Q4 versus
+755 ms/token for Q8, while other worker work took about 3 ms/token for both.
+Changing sampling did not close the gap. This rules out a simple switch to
+this Q8 file as a speed fix on this laptop; it does **not** establish that
+Qwen's INT8 format alone explains its lead. The exports use different operators
+and architectures, and the test did not measure answer quality.
 
 These are the [pinned CPU exports](../composeApp/src/wasmJsMain/resources/cpu.worker.mjs),
 not estimates based on model names. File sizes below exclude the tokenizer
@@ -149,8 +176,8 @@ also uses `MatMulNBits`, with 8-bit weights; it is not necessarily faster.
 guarantee fast access to its weights. Repeated reads, unpacking, temporary
 writes, and contention between CPU threads can dominate. If the browser is
 swapping, close other tabs first. Otherwise adding RAM alone may not help.
-The graph inspection identifies plausible costs, not the cause of the observed
-2× difference. The benchmark below separates model work from other generation
+The graph inspection identifies plausible costs, not the exact cause of the
+speed gap. The benchmark below separates model work from other generation
 work; identifying a specific slow operator still requires an operator-level trace.
 
 ### CPU performance
