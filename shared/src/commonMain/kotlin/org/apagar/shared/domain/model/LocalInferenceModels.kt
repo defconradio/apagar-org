@@ -17,8 +17,11 @@ enum class InferenceBackend {
     /** Gemma, served in-process by LiteRT-LM. */
     GEMMA_LITERT,
 
-    /** Qwen3 in a WebLLM worker on the browser's local GPU. */
+    /** Qwen3 or Gemma in a WebLLM worker on the browser's local GPU. */
     WEBGPU,
+
+    /** Quantized Qwen3 or Gemma 3 in an ONNX Runtime Web worker. */
+    WASM_CPU,
 
     /** No on-device runtime is usable here. */
     NONE,
@@ -211,6 +214,7 @@ data class InferenceMetrics(
      * marks estimated figures with "≈" so they are not read as exact.
      */
     val tokensAreEstimated: Boolean = false,
+    val cpu: CpuTiming? = null,
 ) {
     /** The generation window in whole milliseconds, for display. */
     val durationMs: Long get() = duration.inWholeMilliseconds
@@ -241,6 +245,17 @@ data class InferenceMetrics(
         val throughput = tokensPerSecond ?: return NO_THROUGHPUT
         val approximate = if (tokensAreEstimated) APPROXIMATION_MARK else ""
         return "$approximate${format(throughput)} tok/s"
+    }
+
+    fun cpuDetails(): String? = cpu?.let {
+        val rate = it.decodeRate?.let { speed -> "${format(speed)} tok/s" } ?: NO_THROUGHPUT
+        val load = it.loadMs?.let { ms -> "$ms ms" } ?: NO_THROUGHPUT
+        val threads = if (it.threads == 1) "1 hilo" else "${it.threads} hilos"
+        val prompt = if (it.encodeMs != null && it.prefillMs != null) {
+            "Entrada: ${it.encodeMs} ms · Prefill: ${it.prefillMs} ms\n"
+        } else ""
+        "CPU · $threads · Carga: $load\n${prompt}Primer token: ${it.firstMs} ms · Total: $durationMs ms\n" +
+            "Generación: $rate"
     }
 
     private fun format(value: Float): String {

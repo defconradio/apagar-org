@@ -1,6 +1,8 @@
 package org.apagar.shared.domain.service
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -26,6 +28,8 @@ class HybridLlmEngine(
     private val fallback: LlmEngine,
     private val selection: LocalModelSelectionRepository? = null,
     private val unavailableSummary: String = NO_ENGINE_SUMMARY,
+    initialPrompt: String = "",
+    persistPrompt: (String) -> Boolean = { false },
 ) : UsageReportingEngine {
 
     /**
@@ -34,6 +38,9 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
+    private val context = ConversationContext()
+    override val instructions = LocalInstructions(initialPrompt, persistPrompt)
+    override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -82,6 +89,7 @@ class HybridLlmEngine(
             choices = choices,
             effectiveId = routedMenu?.effectiveId,
             effectiveModelBytes = routedMenu?.effectiveModelBytes,
+            cpuSettings = routedMenu?.cpuSettings,
         )
     }
 
@@ -94,24 +102,22 @@ class HybridLlmEngine(
         val accepted = if (owner === primary && modelId == PlatformModel.ID) {
             // Nano is the default route, not a file the platform engine must select.
             selection?.save(LocalModelSelection())
-            if (resolved === fallback) fallback.close()
             true
         } else {
             owner.selectModel(modelId)
         }
-        if (accepted) resolved = owner
+        if (accepted) {
+            if (resolved !== owner) resolved?.close()
+            resolved = owner
+        }
         return accepted
     }
 
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> {
-        val engine = resolved
-        return if (engine == null) {
-            // The caller is expected to consult [support] first; if it did not, use the primary
-            // rather than dropping the request.
-            primary.generateStreamWithUsage(prompt, tokenBudget)
-        } else {
-            engine.generateStreamWithUsage(prompt, tokenBudget)
-        }
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+        val engine = resolved ?: primary
+        val input = context.promptFor(prompt, tokenBudget, instructions.prompt)
+        context.remember(prompt)
+        emitAll(engine.generateStreamWithUsage(input, tokenBudget))
     }
 
     override suspend fun warmUp() {
@@ -119,11 +125,13 @@ class HybridLlmEngine(
     }
 
     override fun resetConversation() {
+        context.clear()
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
+        context.clear()
         primary.close()
         fallback.close()
     }
@@ -135,8 +143,9 @@ class HybridLlmEngine(
      */
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
-        val pinned = selection?.load()?.resolve()
-        val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned.id
+        // The fallback knows its own catalogue, including browser-only ONNX models.
+        val pinned = selection?.load()?.modelId
+        val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned
         val candidates = if (preferFile) listOf(fallback, primary) else listOf(primary, fallback)
         val engine = candidates.firstOrNull {
             it.support().availability != EngineAvailability.UNAVAILABLE

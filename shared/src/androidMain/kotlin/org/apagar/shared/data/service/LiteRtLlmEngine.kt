@@ -158,6 +158,8 @@ class LiteRtLlmEngine(
         prompt: String,
         tokenBudget: Int,
     ): Flow<GenerationChunk> = flow {
+        // Reuse the loaded engine, not the native conversation containing the last reply.
+        runtime.resetConversation()
         val active = ensureConversation() ?: return@flow
         val last = StringBuilder()
         active.sendMessageAsync(prompt).collect { message ->

@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,15 +67,18 @@ internal fun ModelHeader(
                 if (!state.modelMenu.isEmpty) DropdownChevronIcon(Modifier.size(18.dp))
             }
             if (state.canChat) {
-                Text("En tu dispositivo", style = MaterialTheme.typography.labelMedium, color = HeroDeepBlue)
+                Text(
+                    if (state.isPreparing) "Preparando modelo…" else "En tu dispositivo",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HeroDeepBlue,
+                )
             }
         }
-        if (state.messages.isNotEmpty()) {
-            TextButton(onClick = actions.onClear) { Text("Nuevo chat", color = HeroDeepBlue) }
-        }
+        ChatSettingsButton(state, actions, showMetrics, onMetricsChange)
+        ChatTranscriptButton(state.messages)
     }
     if (open) {
-        ModelChooser(state, actions, showMetrics, onMetricsChange, onDismiss = { open = false })
+        ModelChooser(state, actions, onDismiss = { open = false })
     }
 }
 
@@ -96,20 +98,21 @@ internal fun ModelSetup(
         if (state.messages.isEmpty()) SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
         val label = when {
             state.isSwitching -> "Cambiando de modelo…"
-            state.isDownloading && state.canDelete -> "Eliminando modelo…"
+            state.isDownloading && state.hasDownloadedModel -> "Eliminando modelo…"
             downloading -> "Descargando modelo…"
             state.support.canDownload -> "Descarga el modelo para empezar"
             else -> state.support.summary
         }
         Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (downloading && !state.canDelete) {
+        if (downloading && !state.hasDownloadedModel) {
             DownloadProgress(state.downloadProgress)
         } else if (state.canDownload) {
             Text(state.support.summary, color = InkMuted, textAlign = TextAlign.Center)
-            Button(
+            FilledIconButton(
                 onClick = onDownload,
-                colors = ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream),
-            ) { Text("Descargar modelo") }
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = HeroInk, contentColor = HeroCream),
+            ) { ChatIcon(ChatGlyph.DOWNLOAD, "Descargar modelo") }
         }
     }
 }

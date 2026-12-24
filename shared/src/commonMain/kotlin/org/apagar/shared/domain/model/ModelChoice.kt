@@ -18,7 +18,7 @@ data class ModelChoice(
     val displayName: String,
     /** One line under the name: size, memory requirement, or where the model comes from. */
     val subtitle: String,
-    /** False when this device cannot run the entry; the row is then shown but not tappable. */
+    /** False when this device cannot select the model; its requirements are still accessible. */
     val enabled: Boolean,
     /** Why the entry cannot be used, shown in place of the subtitle when [enabled] is false. */
     val blockedReason: String? = null,
@@ -30,6 +30,8 @@ data class ModelChoice(
      * service, so offering a download or a delete button for it would do nothing.
      */
     val isAppOwned: Boolean = false,
+    /** Compatibility guidance, separate from the actual failure reported by this device. */
+    val requirements: List<String> = emptyList(),
 )
 
 /**

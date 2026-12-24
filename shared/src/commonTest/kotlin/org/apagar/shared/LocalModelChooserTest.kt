@@ -177,7 +177,7 @@ class LocalModelChooserTest {
         assertEquals(PlatformModel.DISPLAY_NAME, nano.displayName)
         assertFalse(nano.enabled)
         // The reason names the missing piece, so the user is not left guessing.
-        assertTrue(nano.blockedReason!!.contains("AICore"), nano.blockedReason!!)
+        assertTrue(nano.blockedReason!!.contains("AICore"), nano.blockedReason)
     }
 
     @Test

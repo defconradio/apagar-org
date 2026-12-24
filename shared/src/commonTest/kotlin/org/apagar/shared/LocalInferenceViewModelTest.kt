@@ -74,7 +74,7 @@ class LocalInferenceViewModelTest {
         advanceUntilIdle()
 
         viewModel.updatePrompt("  Hola Nano  ")
-        viewModel.run()
+        viewModel.sendPrompt()
         advanceUntilIdle()
 
         val state = viewModel.uiState.value

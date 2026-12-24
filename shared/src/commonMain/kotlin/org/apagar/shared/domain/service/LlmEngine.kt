@@ -3,19 +3,21 @@ package org.apagar.shared.domain.service
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelMenu
 
 /**
- * One emission of a generation: either the text produced so far, or the platform's final token
- * accounting for the whole generation.
+ * A generation emits cumulative text, final token accounting or a user-safe failure.
  */
 sealed interface GenerationChunk {
 
-    /** Cumulative text snapshot, identical in meaning to the `String` emitted by `generateStream`. */
-    data class Text(val text: String) : GenerationChunk
+    /** Cumulative text and, when available, the generated token count excluding the prompt. */
+    data class Text(val text: String, val outputTokens: Int? = null) : GenerationChunk
+
+    data class Failure(val message: String) : GenerationChunk
 
     /**
      * The platform's token accounting for the completed generation. [outputTokens] and
@@ -24,6 +26,7 @@ sealed interface GenerationChunk {
     data class Usage(
         val outputTokens: Int?,
         val promptTokens: Int?,
+        val cpu: CpuTiming? = null,
     ) : GenerationChunk
 }
 
@@ -79,6 +82,9 @@ interface LlmEngine {
      */
     suspend fun selectModel(modelId: String): Boolean = false
 
+    val cpuThreads: CpuThreadControl? get() = null
+    val instructions: LocalInstructions? get() = null
+
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as
      * they arrive: every emission is the full response produced so far, so a renderer can replace its
@@ -130,4 +136,19 @@ interface UsageReportingEngine : LlmEngine {
         generateStreamWithUsage(prompt, tokenBudget)
             .filterIsInstance<GenerationChunk.Text>()
             .map { it.text }
+}
+
+fun interface CpuThreadControl {
+    fun setThreads(count: Int)
+}
+
+/** Keep edits active for this session even when persistent storage is unavailable. */
+class LocalInstructions(initial: String, private val persist: (String) -> Boolean) {
+    var prompt: String = initial
+        private set
+
+    fun save(value: String): Boolean {
+        prompt = value.trim()
+        return persist(prompt)
+    }
 }

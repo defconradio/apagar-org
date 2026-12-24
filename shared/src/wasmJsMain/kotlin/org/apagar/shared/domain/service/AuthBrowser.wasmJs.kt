@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package org.apagar.shared.domain.service
 
 import kotlinx.browser.localStorage

@@ -1,0 +1,152 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package org.apagar.shared.data.service
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.CpuTiming
+import org.apagar.shared.domain.model.DeviceSupport
+import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.UsageReportingEngine
+
+internal class BrowserLlmEngine : UsageReportingEngine {
+    override val backend: InferenceBackend get() = model.backend
+    private val models = BrowserModel.catalogue()
+    private var model = models.first()
+    private val worker = BrowserModelWorker()
+    private var initialized = false
+
+    private suspend fun initialize() {
+        if (initialized) return
+        models.forEach { it.probe(worker) }
+        val pinned = WebModelSelection.load()?.modelId
+        val compatible = models.filter { it.availability != EngineAvailability.UNAVAILABLE }
+        model = compatible.firstOrNull { it.id == pinned } ?: compatible.firstOrNull() ?: models.first()
+        initialized = true
+    }
+
+    override suspend fun support(): DeviceSupport {
+        initialize()
+        val status = model.availability
+        val summary = when (status) {
+            EngineAvailability.UNAVAILABLE -> model.choice().blockedReason.orEmpty()
+            EngineAvailability.AVAILABLE -> "${model.name} está listo en este navegador."
+            else -> "${model.name} · ${model.requirements}"
+        }
+        return DeviceSupport(
+            status, summary, canDownload = status == EngineAvailability.DOWNLOADABLE, backend = backend,
+        )
+    }
+
+    override suspend fun modelMenu(): LocalModelMenu {
+        initialize()
+        return LocalModelMenu(
+            choices = models.map { it.choice() },
+            effectiveId = model.id.takeIf { model.availability != EngineAvailability.UNAVAILABLE },
+            effectiveModelBytes = model.weightBytes.takeIf { model.cached },
+            cpuSettings = if (model.cpu && model.availability != EngineAvailability.UNAVAILABLE) {
+                worker.settingsFor(model)
+            } else null,
+        )
+    }
+
+    override suspend fun selectModel(modelId: String): Boolean {
+        initialize()
+        val next = models.firstOrNull {
+            it.id == modelId && it.availability != EngineAvailability.UNAVAILABLE
+        } ?: return false
+        // Discard the previous model and its conversation before loading another.
+        if (next !== model) worker.close()
+        model = next
+        WebModelSelection.save(LocalModelSelection(modelId))
+        return true
+    }
+
+    override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
+        if (!support().canDownload) return DownloadOutcome.NotAvailable
+        val result = worker.execute("download", model) { onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f)) }
+        return if (result?.cached == true) {
+            model.cached = true
+            DownloadOutcome.Completed
+        } else {
+            val memory = if (model.cpu) "RAM" else "gráfica"
+            DownloadOutcome.Failed(
+                "No se pudo cargar ${model.name}. Revisa la conexión, el espacio y la memoria $memory.",
+            )
+        }
+    }
+
+    override suspend fun deleteModel(): DownloadOutcome {
+        return if (worker.execute("delete", model) != null) {
+            model.cached = false
+            DownloadOutcome.Completed
+        } else {
+            DownloadOutcome.Failed("No se pudo eliminar ${model.name} del navegador.")
+        }
+    }
+
+    override suspend fun warmUp() {
+        if (model.cpu && model.cached) worker.execute("warmup", model)
+    }
+
+    override val cpuThreads get() = worker
+
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+        if (support().availability != EngineAvailability.AVAILABLE) return@flow
+        var failure: String? = null
+        val answer = StringBuilder()
+        val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
+            val text = reply.text
+            val delta = reply.delta
+            if (delta != null) {
+                answer.append(delta)
+                emit(GenerationChunk.Text(answer.toString(), reply.output))
+            } else if (text != null) {
+                if (model.cpu) answer.clear().append(text)
+                emit(GenerationChunk.Text(text, reply.output))
+            } else {
+                reply.output?.let { count ->
+                    val cpu = reply.threads?.let {
+                        CpuTiming(
+                            it, reply.loadMs, reply.firstMs ?: 0, reply.decodeRate?.toFloat(),
+                            reply.encodeMs, reply.prefillMs,
+                        )
+                    }
+                    emit(GenerationChunk.Usage(count, reply.input, cpu))
+                }
+            }
+        }
+        if (result == null) {
+            emit(GenerationChunk.Failure(model.failureMessage(failure)))
+            model.probe(worker)
+        }
+    }
+
+    override fun resetConversation() {
+        // CPU generation is stateless between calls; WebLLM may keep a GPU KV cache.
+        if (!model.cpu) worker.close()
+    }
+
+    override fun close() = worker.close()
+}
+
+private fun BrowserModel.failureMessage(code: String?): String {
+    val detail = when (code) {
+        "cache" -> "Faltan archivos en el navegador. Vuelve a descargar el modelo."
+        "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
+        "tokenizer" -> "No se pudo iniciar el tokenizador del modelo guardado."
+        "template" -> "No se pudo preparar el formato de la conversación."
+        "inference" -> "ONNX Runtime no pudo ejecutar el modelo en la CPU."
+        "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
+        "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
+        "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
+        "worker" -> "Se interrumpió el proceso del navegador. Recarga la página."
+        else -> "Falló la generación local. Prueba con un chat nuevo."
+    }
+    return "$name: $detail"
+}

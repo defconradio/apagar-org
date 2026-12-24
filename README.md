@@ -45,24 +45,97 @@ A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its 
 
 Open **AI local** in the drawer and tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
-why others are disabled. Selecting a model does not download its weights. Choose
-**Descargar modelo** to start. **Prompts stay on the device**: the app downloads
+why others are disabled. Selecting a model does not download its weights. Tap
+the download arrow to start. To remove a downloaded model, select it, reopen the
+picker, tap the red trash icon beside its name and confirm.
+**Prompts stay on the device**: the app downloads
 runtime files and weights, but never falls back to a cloud inference service.
+
+Assistant replies render common Markdown formatting such as headings, lists,
+emphasis and code. Your own messages stay plain text. The chat does not fetch
+remote images or run HTML from model output.
+
+The gear in the chat header opens **Ajustes del chat**. Type your own
+**Prompt global** and choose **Guardar**. It starts empty. Clear the field
+and save to disable it. The prompt is stored locally for this browser profile
+or app installation, not per account. It applies to the next question across
+models and survives **Nuevo chat**. Do not put secrets in it.
+
+The copy icon beside the gear opens a selectable snapshot of the entire
+conversation with model names and original Markdown. Select a passage to copy
+just that text, or choose **Copiar todo** to copy the full transcript.
+
+### Local AI runtime map
+
+```text
+AI local
+├── Gemini Nano · managed by the platform
+│   ├── Chrome desktop → Prompt API
+│   └── Android → ML Kit → AICore
+│
+├── Android · LiteRT-LM
+│   ├── Qwen3 0.6B
+│   └── Gemma 4 E2B
+│
+├── Browser GPU · WebLLM → WebGPU
+│   ├── Qwen3 0.6B
+│   └── Gemma 4 E2B
+│
+└── Browser CPU · Transformers.js → ONNX Runtime Web → WebAssembly
+    ├── Gemma 3 270M · Q4
+    ├── Qwen3 0.6B   · INT8, when WebGPU is unavailable
+    └── Gemma 3 1B   · Q4
+```
+
+The two Gemma 3 models always use the browser CPU, even on devices with WebGPU.
+This lets you compare CPU and GPU inference on the same machine without changing
+browser settings. Each worker runs on the device displaying the page, not the web server.
 
 ### Which model can I use?
 
-| Model | Android app | Browser (Kotlin/Wasm) |
-|---|---|---|
-| Gemini Nano | ML Kit on devices with compatible AICore | Chrome 148+ desktop with the built-in Prompt API |
-| Qwen3 0.6B | LiteRT-LM: ~585 MiB download, 4 GB RAM | WebGPU: ~350 MB download, ~2 GB graphics memory |
-| Gemma 4 E2B | LiteRT-LM: ~2.4 GB download, 10 GB RAM | WebGPU: ~2.8 GB download, ~4 GB graphics memory, 192 MiB storage buffer |
+| Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
+|---|---|---|---|---|---|
+| Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
+| Gemma 3 270M | No | CPU | CPU | CPU | No |
+| Qwen3 0.6B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| Gemma 3 1B | No | CPU | CPU | CPU | No |
+| Gemma 4 E2B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
-**Firefox and other WebGPU browsers** do not need Chrome's Prompt API for Qwen or
-Gemma. They do need HTTPS or localhost and a usable GPU adapter in a worker. A
-plain HTTP LAN address can load the calculator while both AI APIs are unavailable.
-The browser checks adapter limits, not free graphics memory. Estimates are not
-guarantees; try Qwen first on smaller devices. Native iOS and desktop JVM use a
-stub that explains the missing runtime. Safari uses the browser path, not the iOS stub.
+Each cell names the runtime the app can use, **not a guarantee that a particular
+device can run the model**. **No** means this scaffold has no implementation for
+that combination. Opening the website in Safari on an iPhone uses the browser
+column. The native iOS and desktop JVM builds show the picker but cannot run inference.
+
+**Which one should I try first?** Use Gemini Nano if your device already offers it.
+Otherwise, try Gemma 3 270M for the smallest CPU download or Qwen3 for a model
+you can compare across Android and the browser.
+
+| Downloadable model | Android download | Android total RAM | Web download | Estimated GPU memory |
+|---|---:|---:|---:|---:|
+| Gemma 3 270M | — | — | ~345 MB | CPU only |
+| Qwen3 0.6B | ~585 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
+| Gemma 3 1B | — | — | ~880 MB | CPU only |
+| Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
+
+### Why is a model unavailable?
+
+- **Gemini Nano** is managed by Android's AICore or Chrome's built-in Prompt API.
+  Installing Chrome or updating Android alone does not guarantee access.
+- **Browser downloads** use HTTPS or `localhost`. An HTTP LAN address can load
+  the calculator while AI is unavailable. Firefox and Safari do not need Chrome's
+  Prompt API for Qwen or Gemma.
+- **Browser CPU models** require WebAssembly SIMD, workers and Cache Storage.
+  Look for **CPU (WASM)** in the picker. The download size is not a RAM estimate.
+  Qwen uses this route when its WebGPU probe fails, not after a failed generation.
+  The app never starts a second download automatically.
+  **Smaller does not always mean faster.** On one laptop at four threads,
+  Qwen3 0.6B generated 3.31 tok/s versus Gemma 3 270M's 1.86 tok/s. Gemma's larger
+  vocabulary and the cost of processing its 4-bit weights in Wasm are plausible
+  contributors. See [why Gemma can be slower than Qwen](docs/local-ai-devices.md#why-gemma-can-be-slower-than-qwen-on-cpu)
+  and [how to measure it locally](docs/local-ai-devices.md#benchmark-cached-cpu-models).
+- **Gemma 4 on WebGPU** also requires a storage buffer of at least 192 MiB. The
+  browser can check buffer limits but not free graphics memory. If Gemma fails to
+  load, try Qwen even when both appear selectable.
 
 ### How the scaffold works
 
@@ -70,12 +143,24 @@ stub that explains the missing runtime. Safari uses the browser path, not the iO
    `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
    Nano and then the device fallback. The browser defaults to Qwen before Gemma.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
-   `ChromePromptLlmEngine` and `WebGpuLlmEngine`. A dedicated [WebLLM worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs)
-   loads one GPU model at a time. Browser and Android downloads are different formats.
+   `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
+   [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or
+   [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs) by model and
+   device capabilities. The CPU worker batches preview updates, sends text
+   deltas and reconciles the final answer. Markdown is rendered after streaming.
+   Android, WebGPU and CPU weights use different formats and are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
-   Responses stream to the chat. **Mostrar estadísticas** reveals timing and
-   token counts; `≈` marks estimates. The worker keeps up to two previous turns
-   in memory. Stopping generation or switching GPU models releases that context.
+   **Mostrar estadísticas (tok/s)** shows the average output rate below each
+   reply, including the wait for the first token. CPU models count generated
+   token IDs, excluding the prompt. `≈` marks rates estimated from text when
+   a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
+   for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
+4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
+   passes only user input: your optional global prompt, up to two previous
+   questions that fit in full, then the current question. No past model output is included,
+   even when switching models. Replies remain visible and copyable. If you want
+   a model to revise an answer, paste the relevant passage into your question.
+   **Nuevo chat** clears the transcript and questions without deleting model files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.
@@ -158,7 +243,8 @@ Dev server with live reload & source debugging:
 ```bash
 ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
 ```
-Or build the distribution and serve locally with Cross-Origin Isolation headers (`COOP`/`COEP`) via `scripts/serve_wasm.py`:
+Or serve a distribution via `scripts/serve_wasm.py`. Wasm threads are enabled
+by default. Use `--oauth-popups` only when testing popup-based sign-in.
 ```bash
 # Development bundle
 ./gradlew :composeApp:wasmJsBrowserDevelopmentDistribution

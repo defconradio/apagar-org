@@ -1,0 +1,166 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package org.apagar.shared.data.service
+
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
+import org.apagar.shared.domain.model.CpuSettings
+import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.service.CpuThreadControl
+import kotlin.js.JsAny
+import kotlin.js.js
+
+internal external interface WorkerReply : JsAny {
+    val done: Boolean
+    val failed: Boolean
+    val failure: String?
+    val cached: Boolean
+    val unsupported: Boolean
+    val bufferMiB: Int?
+    val progress: Double?
+    val text: String?
+    val delta: String?
+    val input: Int?
+    val output: Int?
+    val threads: Int?
+    val loadMs: Int?
+    val firstMs: Int?
+    val encodeMs: Int?
+    val prefillMs: Int?
+    val decodeRate: Double?
+}
+
+private external interface WorkerHandle : JsAny {
+    fun terminate()
+}
+
+internal fun hasWebGpu(): Boolean = js("!!(globalThis.isSecureContext && navigator.gpu && globalThis.Worker)")
+
+private fun availableThreads(): Int = js("navigator.hardwareConcurrency || 1")
+private fun lowMemory(): Boolean = js("navigator.deviceMemory > 0 && navigator.deviceMemory <= 4")
+private fun sharedMemory(): Boolean = js(
+    "!!(globalThis.crossOriginIsolated && globalThis.SharedArrayBuffer && globalThis.Atomics)",
+)
+
+internal fun hasWasmCpu(): Boolean = js(
+    "!!(globalThis.isSecureContext && globalThis.Worker && globalThis.WebAssembly && 'caches' in globalThis)",
+)
+
+@Suppress("UnusedParameter")
+private fun createWorker(cpu: Boolean): WorkerHandle? = js(
+    """(() => {
+        try { return new Worker(cpu ? 'composeApp-cpu.js' : 'composeApp-webgpu.js'); }
+        catch { return null; }
+    })()""",
+)
+
+@Suppress("UnusedParameter")
+private fun payload(command: String, modelId: String, prompt: String, threads: Int): JsAny = js(
+    """({command, modelId, threads, messages: command === "generate" ? [{role: "user", content: prompt}] : []})""",
+)
+
+@Suppress("UnusedParameter")
+private fun request(worker: WorkerHandle, data: JsAny, reply: (WorkerReply) -> Unit): Unit = js(
+    """(() => {
+        worker.onmessage = ({data}) => reply(data);
+        worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
+        worker.postMessage(data);
+    })()""",
+)
+
+/** A screen owns one runtime at a time. Termination cancels downloads and inference. */
+internal class BrowserModelWorker : CpuThreadControl {
+    private val capabilities = CpuSettings(availableThreads(), sharedMemory(), 0)
+    private var requested = WebModelSelection.threads().takeIf(capabilities::supports) ?: 0
+    private val singleThreadFallback = mutableSetOf<String>()
+
+    fun settingsFor(model: BrowserModel): CpuSettings {
+        val measured = WebModelSelection.tunedThreads(model.id, capabilities.available)
+        val automatic = when {
+            !capabilities.sharedMemory || model.id in singleThreadFallback -> 1
+            measured != null && measured > 0 && capabilities.supports(measured) -> measured
+            lowMemory() -> minOf(2, capabilities.automatic)
+            else -> capabilities.automatic
+        }
+        return capabilities.copy(requested = requested, automatic = automatic)
+    }
+
+    override fun setThreads(count: Int) {
+        if (!capabilities.supports(count)) return
+        close()
+        singleThreadFallback.clear()
+        requested = count
+        WebModelSelection.saveThreads(count)
+    }
+
+    private var worker: WorkerHandle? = null
+    private var backend: InferenceBackend? = null
+    private var replies: Channel<WorkerReply>? = null
+
+    suspend fun execute(
+        command: String,
+        model: BrowserModel,
+        prompt: String = "",
+        onFailure: (String?) -> Unit = {},
+        onUpdate: suspend (WorkerReply) -> Unit = {},
+    ): WorkerReply? {
+        val threads = if (model.cpu && model.id !in singleThreadFallback) settingsFor(model).threads else 1
+        var failure: String? = null
+        fun message(count: Int) = payload(command, model.id, prompt, count)
+        val result = runCommand(model, message(threads), { failure = it }, onUpdate)
+        // ORT initializes its pool once. Retry a failed threaded startup in a fresh worker only.
+        if (threads > 1 && failure == "threads") {
+            singleThreadFallback.add(model.id)
+            return runCommand(model, message(1), onFailure, onUpdate)
+        }
+        if (failure != null) onFailure(failure)
+        return result
+    }
+
+    private suspend fun runCommand(
+        model: BrowserModel,
+        data: JsAny,
+        onFailure: (String?) -> Unit,
+        onUpdate: suspend (WorkerReply) -> Unit,
+    ): WorkerReply? {
+        if (backend != model.backend) close()
+        backend = model.backend
+        val handle = worker ?: createWorker(backend == InferenceBackend.WASM_CPU)?.also { worker = it } ?: return null
+        val channel = Channel<WorkerReply>(Channel.UNLIMITED)
+        replies = channel
+        var result: WorkerReply? = null
+        try {
+            request(handle, data) { channel.trySend(it) }
+            var reply = channel.nextReply()
+            while (reply != null && !reply.done) {
+                onUpdate(reply)
+                reply = channel.nextReply()
+            }
+            result = reply?.takeUnless { it.failed }
+            if (result == null && replies === channel) {
+                onFailure(if (reply == null) "timeout" else reply.failure)
+            }
+        } finally {
+            channel.close()
+            if (replies === channel) {
+                replies = null
+                if (result == null) close()
+            }
+        }
+        return result
+    }
+
+    private suspend fun Channel<WorkerReply>.nextReply(): WorkerReply? =
+        withTimeoutOrNull(IDLE_TIMEOUT_MS) { receiveCatching().getOrNull() }
+
+    fun close() {
+        replies?.close()
+        replies = null
+        worker?.terminate()
+        worker = null
+    }
+
+    private companion object {
+        const val IDLE_TIMEOUT_MS = 180_000L
+    }
+}

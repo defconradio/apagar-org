@@ -5,6 +5,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
@@ -35,31 +36,35 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
         var last = ""
         var reportedOutputTokens: Int? = null
         var reportedPromptTokens: Int? = null
+        var cpu: CpuTiming? = null
+        var failure: LlmGenerationResult.Failed? = null
 
         engine.generateStreamWithUsage(prompt, tokenBudget).collect { chunk ->
             when (chunk) {
+                is GenerationChunk.Failure -> failure = LlmGenerationResult.Failed(chunk.message)
                 is GenerationChunk.Text -> {
                     if (chunk.text.isEmpty()) return@collect
                     last = chunk.text
                     if (firstTokenAt == null) {
                         firstTokenAt = startedAt.elapsedNow()
                     }
-                    // During streaming the platform has not reported token counts yet, so the live
-                    // figure uses the character heuristic and is marked as an estimate.
+                    reportedOutputTokens = chunk.outputTokens
                     emit(
                         LocalGenerationEvent.Partial(
                             text = chunk.text,
-                            metrics = InferenceMetrics(
-                                outputTokens = TokenHeuristic.estimate(chunk.text),
+                            metrics = buildMetrics(
+                                text = chunk.text,
                                 duration = startedAt.elapsedNow(),
                                 timeToFirstToken = firstTokenAt,
-                                tokensAreEstimated = true,
+                                reportedOutputTokens = chunk.outputTokens,
+                                reportedPromptTokens = reportedPromptTokens,
                             ),
                         ),
                     )
                 }
 
                 is GenerationChunk.Usage -> {
+                    cpu = chunk.cpu
                     reportedOutputTokens = chunk.outputTokens
                     reportedPromptTokens = chunk.promptTokens
                 }
@@ -73,7 +78,7 @@ class LocalGenerationRunner(private val engine: LlmEngine) {
             reportedOutputTokens = reportedOutputTokens,
             reportedPromptTokens = reportedPromptTokens,
         )
-        emit(LocalGenerationEvent.Done(outcomeFor(last, metrics)))
+        emit(LocalGenerationEvent.Done(failure ?: outcomeFor(last, metrics.copy(cpu = cpu))))
     }
 
     /**

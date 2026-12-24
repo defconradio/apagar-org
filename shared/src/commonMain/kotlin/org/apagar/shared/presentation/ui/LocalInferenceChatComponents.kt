@@ -22,18 +22,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,12 +114,24 @@ internal fun ChatMessageFeed(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(items = messages, key = { it.id }) { message -> ChatBubble(message, showMetrics) }
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                val previous = messages.getOrNull(index - 1)?.modelName
+                if (message.role == ChatRole.USER && previous != null && message.modelName != previous) {
+                    Text(
+                        "Modelo cambiado a ${message.modelName}",
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        textAlign = TextAlign.Center,
+                        color = InkMuted,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                ChatBubble(message, showMetrics)
+            }
             item { Spacer(Modifier.height(1.dp)) }
         }
         if (!follow) {
-            FilledTonalButton(onClick = { follow = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
-                Text("Ir al final ↓")
+            FilledTonalIconButton(onClick = { follow = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                ChatIcon(ChatGlyph.BOTTOM, "Ir al final")
             }
         }
     }
@@ -156,8 +168,8 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
                 }
             }
         }
-        TextButton(onClick = { page = (page + 1) % STARTER_PAGES.size }) {
-            Text("Ver otras preguntas", color = HeroDeepBlue)
+        ChatIconButton(ChatGlyph.REFRESH, "Ver otras preguntas") {
+            page = (page + 1) % STARTER_PAGES.size
         }
     }
 }
@@ -166,6 +178,8 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
 @Composable
 private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
     val isUser = message.role == ChatRole.USER
+    var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
+    val plain = isUser || message.isStreaming || (showMetrics && raw)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -192,14 +206,35 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
             } else {
                 SelectionContainer {
                     Text(
-                        text = message.text,
+                        text = remember(plain, message.text) {
+                            if (plain) AnnotatedString(message.text) else formatAssistantReply(message.text)
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (isUser) HeroCream else HeroInk,
                     )
                 }
             }
-            if (showMetrics) message.metrics?.let { MetricsLabel(it) }
+            if (showMetrics && !isUser) ReplyMetrics(message, raw) { raw = !raw }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ReplyMetrics(message: ChatMessage, raw: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        message.metrics?.let { MetricsLabel(it) }
+        if (!message.isStreaming && message.text.isNotBlank()) {
+            ChatIconButton(
+                glyph = if (raw) ChatGlyph.FORMATTED else ChatGlyph.SOURCE,
+                label = if (raw) "Ver con formato" else "Ver texto original",
+                onClick = onToggle,
+            )
+            if (raw) Text("Texto original", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+    message.metrics?.cpuDetails()?.let {
+        Text(it, style = MaterialTheme.typography.labelSmall, color = InkMuted)
     }
 }
 
@@ -207,7 +242,11 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
 @Composable
 private fun MetricsLabel(metrics: InferenceMetrics) {
     Text(
-        text = metrics.describe(),
+        text = buildString {
+            if (metrics.cpu != null) append("Media: ")
+            append(metrics.describe())
+            if (!metrics.tokensAreEstimated) metrics.outputTokens?.let { append(" · $it tokens") }
+        },
         style = MaterialTheme.typography.labelSmall,
         fontFamily = FontFamily.Monospace,
         color = InkMuted,

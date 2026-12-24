@@ -5,9 +5,7 @@ const models = new Map([
     ["qwen3-0.6b", "Qwen3-0.6B-q4f32_1-MLC"],
     ["gemma-4-e2b", "gemma-4-E2B-it-q4f32_1-MLC"],
 ]);
-const system = { role: "system", content: "Responde en español, de forma clara y breve." };
 let engine;
-let history = [];
 
 async function load(model) {
     if (!engine) {
@@ -17,12 +15,13 @@ async function load(model) {
     }
 }
 
-async function generate(model, prompt) {
+async function generate(model, messages) {
     if (!engine && !(await hasModelInCache(model))) throw new Error("Model evicted");
     await load(model);
-    const user = { role: "user", content: prompt };
+    // Discard the previous answer's KV cache but keep the model weights loaded.
+    await engine.resetChat();
     const stream = await engine.chat.completions.create({
-        messages: [system, ...history, user],
+        messages,
         stream: true,
         stream_options: { include_usage: true },
         extra_body: { enable_thinking: false },
@@ -39,8 +38,6 @@ async function generate(model, prompt) {
             self.postMessage({ output: chunk.usage.completion_tokens, input: chunk.usage.prompt_tokens });
         }
     }
-    // Retain at most two completed turns; never persist prompts to browser storage.
-    if (answer) history = [...history, user, { role: "assistant", content: answer }].slice(-4);
 }
 
 async function status(model) {
@@ -55,7 +52,7 @@ async function status(model) {
     return { cached: await hasModelInCache(model) };
 }
 
-async function run({ command, modelId, prompt }) {
+async function run({ command, modelId, messages }) {
     const model = models.get(modelId);
     if (!model) throw new Error("Unknown model");
     switch (command) {
@@ -67,11 +64,10 @@ async function run({ command, modelId, prompt }) {
         case "delete":
             await engine?.unload();
             engine = undefined;
-            history = [];
             await deleteModelAllInfoInCache(model);
             return { cached: false };
         case "generate":
-            await generate(model, prompt);
+            await generate(model, messages);
             return {};
         default:
             throw new Error("Unknown model command");

@@ -32,8 +32,8 @@ object LocalModelChooser {
     }
 
     /** The platform model as a whole menu, for engines whose only model is the platform's. */
-    fun platformMenu(support: DeviceSupport): LocalModelMenu {
-        val choice = platformChoice(support)
+    fun platformMenu(support: DeviceSupport, requirements: List<String> = emptyList()): LocalModelMenu {
+        val choice = platformChoice(support).copy(requirements = requirements)
         return LocalModelMenu(
             choices = listOf(choice),
             effectiveId = choice.id.takeIf { choice.enabled },
@@ -62,6 +62,11 @@ object LocalModelChooser {
             enabled = fits,
             blockedReason = if (fits) null else "$NOT_ENOUGH_RAM Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
             isAppOwned = true,
+            requirements = listOf(
+                "App Android con LiteRT-LM. No requiere AICore.",
+                "Al menos ${option.requiredMemoryGigabytes} GB de RAM total.",
+                "Descarga: ${option.sizeGigabytes}. Deja espacio adicional para la instalación.",
+            ),
         )
     }
 

@@ -1,24 +1,35 @@
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -37,51 +50,41 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 internal fun ModelChooser(
     state: LocalInferenceUiState,
     actions: LocalInferenceActions,
-    showMetrics: Boolean,
-    onMetricsChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val menu = state.modelMenu
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = HeroCream, contentColor = HeroInk) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BackArrowButton("Volver al chat", onDismiss)
-                Text("Modelos locales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                "Las respuestas se generan en tu dispositivo. Tus preguntas no se envían a un servidor.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkMuted,
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.matchParentSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = "Volver al chat",
+                    onClick = onDismiss,
+                ),
             )
-            Column(Modifier.selectableGroup()) {
-                menu.choices.forEach { choice ->
-                    ModelRow(choice, selected = choice.id == menu.effectiveId, busy = state.isBusy) {
-                        if (choice.id != menu.effectiveId) actions.onSelectModel(choice.id)
-                        onDismiss()
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().toggleable(showMetrics, role = Role.Switch, onValueChange = onMetricsChange),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                modifier = Modifier.safeDrawingPadding().padding(8.dp).widthIn(max = 560.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = HeroCream,
+                contentColor = HeroInk,
             ) {
-                Text("Mostrar estadísticas", modifier = Modifier.weight(1f))
-                Switch(checked = showMetrics, onCheckedChange = null)
-            }
-            if (state.canDelete && !state.isBusy) {
-                DeleteModelAction(state.activeModelName.orEmpty()) {
-                    onDismiss()
-                    actions.onDeleteModel()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BackArrowButton("Volver al chat", onDismiss)
+                        Text(
+                            "Modelos locales",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    HorizontalDivider(color = InkMuted.copy(alpha = 0.2f))
+                    ModelChoices(state, actions, onDismiss, Modifier.weight(1f, fill = false))
                 }
             }
         }
@@ -90,10 +93,100 @@ internal fun ModelChooser(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, onSelect: () -> Unit) {
+private fun ModelChoices(
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+) {
+    val menu = state.modelMenu
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        Text(
+            "Las respuestas se generan en tu dispositivo. Tus preguntas no se envían a un servidor.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkMuted,
+        )
+        Column(Modifier.selectableGroup()) {
+            menu.choices.forEach { choice ->
+                if (!choice.enabled) {
+                    UnavailableModelRow(choice)
+                    return@forEach
+                }
+                val selected = choice.id == menu.effectiveId
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ModelRow(choice, selected, state.isBusy, Modifier.weight(1f)) {
+                        if (!selected) actions.onSelectModel(choice.id)
+                        onDismiss()
+                    }
+                    if (selected && state.canStartDeletion) {
+                        DeleteModelAction(choice.displayName) {
+                            onDismiss()
+                            actions.onDeleteModel()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun UnavailableModelRow(choice: ModelChoice) {
+    var open by remember(choice.id) { mutableStateOf(false) }
+    val reason = choice.blockedReason ?: "Este dispositivo no admite el modelo."
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        state = rememberTooltipState(),
+        tooltip = {
+            PlainTooltip {
+                Text("${choice.requirements.firstOrNull() ?: reason}\nPulsa para ver todos los requisitos.")
+            }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "Ver requisitos de ${choice.displayName}") { open = true }
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChatIcon(ChatGlyph.INFO, "Requisitos", HeroDeepBlue)
+            Column(Modifier.weight(1f)) {
+                Text(choice.displayName, color = InkMuted, fontWeight = FontWeight.Bold)
+                Text("No disponible: $reason", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+        }
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(choice.displayName) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("En este dispositivo", fontWeight = FontWeight.Bold)
+                    Text(reason)
+                    if (choice.requirements.isNotEmpty()) {
+                        Text("Requisitos", fontWeight = FontWeight.Bold)
+                        choice.requirements.forEach { Text("• $it") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Entendido") } },
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, modifier: Modifier, onSelect: () -> Unit) {
     val enabled = choice.enabled && !busy
     Row(
-        Modifier.fillMaxWidth()
+        modifier
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -120,7 +213,7 @@ private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, onSe
 @Composable
 private fun DeleteModelAction(name: String, onConfirm: () -> Unit) {
     var confirming by remember(name) { mutableStateOf(false) }
-    TextButton(onClick = { confirming = true }) { Text("Eliminar $name", color = StampRed) }
+    ChatIconButton(ChatGlyph.DELETE, "Eliminar $name", StampRed) { confirming = true }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },

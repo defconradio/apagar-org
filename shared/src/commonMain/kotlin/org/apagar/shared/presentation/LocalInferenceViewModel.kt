@@ -3,6 +3,7 @@ package org.apagar.shared.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,10 +26,16 @@ class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LocalInferenceUiState())
+    private val _uiState = MutableStateFlow(
+        LocalInferenceUiState(
+            globalPrompt = prepareLocalInference.globalPrompt,
+            tokenBudget = prepareLocalInference.questionBudget,
+        ),
+    )
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
+    private var preparationJob: Job? = null
     private var nextMessageId: Long = 1L
 
     /** The catalogue of on-device models and the one the user picked. */
@@ -50,7 +57,9 @@ class LocalInferenceViewModel(
     }
 
     fun refreshSupport() {
-        viewModelScope.launch {
+        val previous = preparationJob
+        preparationJob = viewModelScope.launch {
+            previous?.cancelAndJoin()
             val support = prepareLocalInference.support()
             val menu = modelChoice.menu()
             _uiState.update {
@@ -63,7 +72,12 @@ class LocalInferenceViewModel(
             }
             // Load the model now so the first real request does not pay for it.
             if (support.availability == EngineAvailability.AVAILABLE) {
-                prepareLocalInference.warmUp()
+                _uiState.update { it.copy(isPreparing = true) }
+                try {
+                    prepareLocalInference.warmUp()
+                } finally {
+                    _uiState.update { it.copy(isPreparing = false) }
+                }
             }
         }
     }
@@ -79,6 +93,7 @@ class LocalInferenceViewModel(
         if (_uiState.value.isBusy || modelId == _uiState.value.modelMenu.effectiveId) return
         _uiState.update { it.copy(isSwitching = true, notice = null) }
         viewModelScope.launch {
+            preparationJob?.cancelAndJoin()
             if (!modelChoice.select(modelId)) {
                 _uiState.update { it.copy(isSwitching = false, notice = MODEL_NOT_AVAILABLE) }
                 return@launch
@@ -87,15 +102,35 @@ class LocalInferenceViewModel(
         }
     }
 
+    fun saveSettings(prompt: String, count: Int?) {
+        if (prompt.trim() != _uiState.value.globalPrompt) {
+            val saved = prepareLocalInference.saveGlobalPrompt(prompt)
+            _uiState.update {
+                it.copy(
+                    globalPrompt = prepareLocalInference.globalPrompt,
+                    tokenBudget = prepareLocalInference.questionBudget,
+                    notice = if (saved) it.notice else "No se pudo guardar el prompt fuera de esta sesión.",
+                )
+            }
+        }
+        val state = _uiState.value
+        val settings = state.modelMenu.cpuSettings
+        if (settings == null || count == null) return
+        if (state.isBusy || !settings.supports(count) || settings.requested == count) return
+        _uiState.update { it.copy(isSwitching = true) }
+        viewModelScope.launch {
+            preparationJob?.cancelAndJoin()
+            prepareLocalInference.cpuThreads?.setThreads(count)
+            refreshSupport()
+        }
+    }
+
     fun updatePrompt(value: String) {
         _uiState.update { it.copy(prompt = value) }
     }
 
-    /** Sends the prompt currently in the composer. */
-    fun run() = sendPrompt(_uiState.value.prompt)
-
-    /** Sends [rawPrompt] as a new turn. */
-    fun sendPrompt(rawPrompt: String) {
+    /** Sends the current composer text or the selected starter. */
+    fun sendPrompt(rawPrompt: String = _uiState.value.prompt) {
         val trimmed = rawPrompt.trim()
         val current = _uiState.value
         if (trimmed.isEmpty() || current.isRunning || !current.canChat) return
@@ -110,7 +145,12 @@ class LocalInferenceViewModel(
                     isRunning = true,
                     notice = null,
                     messages = state.messages + listOf(
-                        ChatMessage(id = userMsgId, role = ChatRole.USER, text = trimmed),
+                        ChatMessage(
+                            id = userMsgId,
+                            role = ChatRole.USER,
+                            text = trimmed,
+                            modelName = state.activeModelName,
+                        ),
                         ChatMessage(
                             id = assistantMsgId,
                             role = ChatRole.ASSISTANT,
@@ -121,6 +161,8 @@ class LocalInferenceViewModel(
                     ),
                 )
             }
+            // Reuse an in-flight warm-up rather than loading the weights for a second time.
+            preparationJob?.join()
             prepareLocalInference(trimmed).collect { event ->
                 when (event) {
                     is LocalGenerationEvent.Partial -> _uiState.update { state ->
@@ -134,13 +176,15 @@ class LocalInferenceViewModel(
                             ),
                         )
                     }
-                    is LocalGenerationEvent.Done ->
+                    is LocalGenerationEvent.Done -> {
                         applyResult(
                             state = _uiState,
                             result = event.result,
                             assistantMsgId = assistantMsgId,
                             submittedPrompt = trimmed,
                         )
+                        if (event.result is LlmGenerationResult.Failed) refreshSupport()
+                    }
                 }
             }
         }
@@ -185,7 +229,7 @@ class LocalInferenceViewModel(
     fun manageModelFile(action: ModelFileAction) {
         val state = _uiState.value
         val allowed = when (action) {
-            ModelFileAction.DELETE -> state.canDelete && !state.isBusy
+            ModelFileAction.DELETE -> state.canStartDeletion
             ModelFileAction.DOWNLOAD -> state.canDownload
         }
         if (!allowed) return
@@ -253,13 +297,14 @@ private fun applyResult(
                 notice = "El texto es demasiado largo para el modelo local " +
                     "(${result.estimatedTokens} tokens estimados, máximo ${result.budget}). " +
                     "Reduce tu problema y vuelve a intentar.",
-                restorePrompt = submittedPrompt,
+                restorePrompt = submittedPrompt.takeIf { current.prompt.isBlank() },
             )
 
             is LlmGenerationResult.Failed -> failedTurnState(
                 state = current,
                 assistantMsgId = assistantMsgId,
                 notice = result.message,
+                restorePrompt = submittedPrompt.takeIf { current.prompt.isBlank() },
             )
         }
     }

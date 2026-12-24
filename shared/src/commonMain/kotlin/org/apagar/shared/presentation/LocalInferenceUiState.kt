@@ -39,6 +39,7 @@ data class LocalInferenceUiState(
         summary = "Comprobando disponibilidad del modelo local…",
     ),
     val prompt: String = "",
+    val globalPrompt: String = "",
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,
@@ -46,6 +47,7 @@ data class LocalInferenceUiState(
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
     val isSwitching: Boolean = false,
+    val isPreparing: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
     /** The models the user can choose from, and the one that is pinned. */
@@ -56,7 +58,10 @@ data class LocalInferenceUiState(
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
-    val canDelete: Boolean
+    val canStartDeletion: Boolean
+        get() = !isBusy && !isPreparing && hasDownloadedModel
+
+    val hasDownloadedModel: Boolean
         get() = modelMenu.effective?.isAppOwned == true && (modelMenu.effectiveModelBytes ?: 0L) > 0L
 
     val estimatedTokens: Int

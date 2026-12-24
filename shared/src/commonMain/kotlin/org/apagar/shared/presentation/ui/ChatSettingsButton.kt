@@ -1,0 +1,154 @@
+package org.apagar.shared.presentation.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import org.apagar.shared.domain.model.CpuSettings
+import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
+import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.HeroInk
+import org.apagar.shared.presentation.ui.theme.InkMuted
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatSettingsButton(
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
+    showMetrics: Boolean,
+    onMetricsChange: (Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    ChatIconButton(ChatGlyph.SETTINGS, "Ajustes del chat") { open = true }
+    if (!open) return
+    val settings = state.modelMenu.cpuSettings
+    val busy = state.isBusy
+    var choice by remember(settings) { mutableStateOf(settings?.requested ?: 0) }
+    var stats by remember { mutableStateOf(showMetrics) }
+    var draft by remember { mutableStateOf(state.globalPrompt) }
+    val tooLong = PrepareLocalInferenceUseCase.estimateTokens(draft.trim() + "\n\n") >=
+        PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET
+    AlertDialog(
+        onDismissRequest = { open = false },
+        containerColor = HeroCream,
+        title = { Text("Ajustes del chat") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                GlobalPromptField(draft, tooLong) { draft = it }
+                Row(
+                    Modifier.fillMaxWidth().toggleable(stats, role = Role.Switch) { stats = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Mostrar estadísticas (tok/s)", Modifier.weight(1f))
+                    Switch(stats, onCheckedChange = null)
+                }
+                if (settings != null) {
+                    CpuOptions(settings, busy, choice) { choice = it }
+                }
+                if (state.messages.isNotEmpty()) {
+                    TextButton(
+                        enabled = draft.trim() == state.globalPrompt && stats == showMetrics &&
+                            choice == (settings?.requested ?: 0),
+                        onClick = {
+                            actions.onClear()
+                            open = false
+                        },
+                    ) { Text("Nuevo chat") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !tooLong, onClick = {
+                actions.onSaveSettings(draft, settings?.let { choice })
+                onMetricsChange(stats)
+                open = false
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun GlobalPromptField(draft: String, tooLong: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = draft,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Prompt global") },
+        placeholder = { Text("Escribe tus instrucciones…") },
+        minLines = 4,
+        maxLines = 8,
+        isError = tooLong,
+        supportingText = {
+            Text(
+                if (tooLong) "Acorta el prompt para dejar espacio para tu pregunta."
+                else "Para todos los modelos en este dispositivo. Déjalo vacío para desactivarlo.",
+            )
+        },
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun CpuOptions(
+    settings: CpuSettings,
+    busy: Boolean,
+    choice: Int,
+    onChoice: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    fun label(count: Int) = when (count) {
+        0 -> "Automático (${if (settings.sharedMemory) settings.automatic else 1})"
+        1 -> "1 hilo"
+        else -> "$count hilos"
+    }
+    TextButton(onClick = { expanded = !expanded }) { Text("CPU · ${label(choice)}") }
+    if (!expanded) return
+    Text(
+        when {
+            !settings.sharedMemory -> "Solo 1 hilo: el navegador no permite memoria compartida en esta página."
+            settings.available == 1 -> "El navegador solo ofrece 1 hilo."
+            busy -> "Espera a que termine la operación para cambiar los hilos."
+            else -> "${settings.available} hilos detectados. Cambiarlos vuelve a cargar el modelo."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = InkMuted,
+    )
+    Column(Modifier.selectableGroup()) {
+        for (count in 0..CpuSettings.MAX_THREADS) {
+            val enabled = !busy && settings.supports(count)
+            Row(
+                Modifier.fillMaxWidth()
+                    .selectable(choice == count, enabled, Role.RadioButton) { onChoice(count) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(choice == count, onClick = null, enabled = enabled)
+                Text(label(count), Modifier.padding(start = 12.dp), color = if (enabled) HeroInk else InkMuted)
+            }
+        }
+    }
+}

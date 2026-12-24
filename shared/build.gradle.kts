@@ -57,6 +57,7 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
             implementation(libs.napier)
+            implementation(libs.markdown)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
@@ -152,4 +153,3 @@ detekt {
 dependencies {
     detektPlugins(libs.compose.rules.detekt)
 }
-

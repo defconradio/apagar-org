@@ -33,8 +33,8 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  */
 class MlKitLlmEngine : UsageReportingEngine {
 
-    private val modelRef = lazy { Generation.getClient() }
-    private val model: GenerativeModel get() = modelRef.value
+    private var client: GenerativeModel? = null
+    private val model: GenerativeModel get() = client ?: Generation.getClient().also { client = it }
 
     override suspend fun support(): DeviceSupport {
         val availability = try {
@@ -62,7 +62,15 @@ class MlKitLlmEngine : UsageReportingEngine {
      * in the AICore system service, not in a file the app owns. It is still reported so the chooser
      * can show it — disabled, with the platform's own explanation, on hardware without AICore.
      */
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(support())
+    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(
+        support(),
+        listOf(
+            "Android 8.0+ y un dispositivo compatible con la API de Gemini Nano de ML Kit.",
+            "Ejemplos: Google Pixel 9, Pixel 9 Pro, Pixel 10 y Xiaomi 15. La lista no es exhaustiva.",
+            "Actualiza Android y AICore. El gestor de arranque debe estar bloqueado.",
+            "La versión de Android y la RAM no bastan: AICore confirma si el modelo está disponible.",
+        ),
+    )
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (support().availability != EngineAvailability.DOWNLOADABLE) {
@@ -141,9 +149,10 @@ class MlKitLlmEngine : UsageReportingEngine {
             emit(GenerationChunk.Usage(outputTokens = outputTokens, promptTokens = promptTokens))
         }
 
-    /** Releases the AICore client; call when the owning ViewModel is destroyed. */
+    /** Switching back to Nano must acquire a fresh client, not reuse a closed one. */
     override fun close() {
-        if (modelRef.isInitialized()) model.close()
+        client?.close()
+        client = null
     }
 
     private fun availabilityOf(status: Int): EngineAvailability = when (status) {
