@@ -138,3 +138,11 @@ and duplicate-detection cases, not as proof a new import works.
 - [ ] Verify import, reload with registry access blocked, generate, stop, switch,
   new chat, delete and fallback. Confirm no inference prompt leaves the device.
   Update the README runtime map and distinguish implemented from device-verified support.
+
+# Android release diagnostics
+
+- [ ] Follow up on Google Play's missing native debug symbols warning for Alpha 4 (version code 3).
+  Check LiteRT-LM, AndroidX Graphics Path and DataStore for vendor symbols matching
+  each shipped ABI and ELF build ID. The supplied libraries are already stripped;
+  Gradle cannot recover their symbols. Verify Play accepts matching symbols for
+  the release, or document which libraries remain unsupported.
