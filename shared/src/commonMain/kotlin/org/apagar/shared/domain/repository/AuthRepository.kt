@@ -3,6 +3,7 @@ package org.apagar.shared.domain.repository
 import org.apagar.shared.domain.model.AuthResult
 import org.apagar.shared.domain.model.ResendConfirmationResult
 
+@Suppress("TooManyFunctions")
 interface AuthRepository {
     /**
      * Registers a new account. [codeChallenge] is the PKCE S256 challenge; when present the
@@ -44,6 +45,10 @@ interface AuthRepository {
     /** Exchanges a Google ID token + nonce for a session via GoTrue's `id_token` grant. */
     suspend fun signInWithGoogle(idToken: String, nonce: String): AuthResult =
         AuthResult.Failure("Inicio de sesión con Google no soportado")
+
+    /** Permanently deletes the confirmed user's account and data via the `delete_my_account` RPC. */
+    suspend fun deleteAccount(userId: String, accessToken: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
 
     suspend fun getUser(accessToken: String): AuthResult
     suspend fun signOut(accessToken: String) = Unit

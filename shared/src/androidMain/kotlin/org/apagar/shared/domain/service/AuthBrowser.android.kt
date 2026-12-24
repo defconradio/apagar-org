@@ -10,6 +10,7 @@ import java.security.SecureRandom
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.model.AccountStoreState
+import org.apagar.shared.domain.model.withoutUser
 import org.apagar.shared.domain.model.SavedAccount
 
 private const val AUTH_PREFS_NAME = "apagar_auth_prefs"
@@ -158,6 +159,16 @@ actual fun signOutActiveAccount(): AccountStoreState {
     val remaining = current.accounts.filterNot { it.userId == current.activeUserId }
     val nextState = AccountStoreState(activeUserId = null, accounts = remaining)
     persistAccountStore(nextState, null)
+    return nextState
+}
+
+actual fun removeSavedAccount(userId: String): AccountStoreState {
+    val current = loadAccountStore()
+    val nextState = current.withoutUser(userId)
+    val activeToken = nextState.accounts
+        .find { it.userId == nextState.activeUserId }
+        ?.accessToken
+    persistAccountStore(nextState, activeToken)
     return nextState
 }
 
