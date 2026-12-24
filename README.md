@@ -4,6 +4,8 @@
 
 **[Download Android APK (v0.1.0-alpha.1)](https://github.com/defconradio/apagar-org/releases/download/v0.1.0-alpha.1/apagar-org-release.apk)** · Android 8.0+ · [Release notes and SHA-256](CHANGELOG.md)
 
+[Información](https://apagar.org/about.html) · [Privacidad](https://apagar.org/privacy.html) · [Términos](https://apagar.org/terms.html)
+
 A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its Vercel-deployed Wasm web app) and all six domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
 
 ## GH-600 Domain Status
