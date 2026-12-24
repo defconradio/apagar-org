@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.apagar.shared.domain.model.DebtInvoice
@@ -93,6 +95,7 @@ fun IntroScreen(
     onDismissSavedInvoice: (() -> Unit)? = null,
     showSavedInvoiceCard: Boolean = savedInvoice != null,
     isPrimaryActionLoading: Boolean = false,
+    homeLinks: (@Composable () -> Unit)? = null,
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "hero_cta_shimmer")
     val shimmerPosition by shimmerTransition.animateFloat(
@@ -141,7 +144,7 @@ fun IntroScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        HomeLayout(bannerWidth, homeLinks) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -346,6 +349,26 @@ fun IntroScreen(
                 }
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun HomeLayout(
+    bannerWidth: Dp,
+    homeLinks: (@Composable () -> Unit)?,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (homeLinks == null) {
+        Box(Modifier.fillMaxSize(), content = content)
+        return
+    }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth(), content = content)
+        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 24.dp)) { homeLinks() }
     }
 }
 
