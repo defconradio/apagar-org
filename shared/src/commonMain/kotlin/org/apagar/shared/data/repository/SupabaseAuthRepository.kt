@@ -42,6 +42,13 @@ private data class PkceTokenRequest(
 )
 
 @Serializable
+private data class GoogleTokenRequest(
+    val provider: String,
+    @SerialName("id_token") val idToken: String,
+    val nonce: String
+)
+
+@Serializable
 private data class ResendRequest(val type: String, val email: String)
 
 @Serializable
@@ -86,6 +93,7 @@ private data class SupabaseUser(val id: String, val email: String? = null)
 
 private const val PKCE_CHALLENGE_METHOD = "s256"
 
+@Suppress("TooManyFunctions")
 class SupabaseAuthRepository(
     private val client: HttpClient,
     private val config: AuthConfig
@@ -194,6 +202,29 @@ class SupabaseAuthRepository(
             if (error is CancellationException) throw error
         }.getOrElse {
             AuthResult.Failure("No se pudo validar el código PKCE")
+        }
+    }
+
+    override suspend fun signInWithGoogle(idToken: String, nonce: String): AuthResult = when {
+        !isConfigured() -> AuthResult.Failure("Supabase no está configurado")
+        idToken.isBlank() || nonce.isBlank() -> AuthResult.Failure("Token de Google inválido")
+        else -> runCatching {
+            val httpResponse = client.post(
+                "${config.supabaseUrl.trimEnd('/')}/auth/v1/token?grant_type=id_token"
+            ) {
+                header("apikey", config.publishableKey)
+                contentType(ContentType.Application.Json)
+                setBody(GoogleTokenRequest(provider = "google", idToken = idToken, nonce = nonce))
+            }
+            if (!httpResponse.status.isSuccess()) {
+                AuthResult.Failure("No se pudo iniciar sesión con Google")
+            } else {
+                toAuthResult(true, httpResponse.body<SupabaseAuthResponse>())
+            }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }.getOrElse {
+            AuthResult.Failure("No se pudo iniciar sesión con Google")
         }
     }
 

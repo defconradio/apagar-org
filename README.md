@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml) [![build](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=build)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![ios-compile](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=ios-compile)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![quality-gate](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml/badge.svg?job=quality-gate)](https://github.com/defconradio/apagar-org/actions/workflows/ci.yml?query=branch%3Amaster) [![CodeQL](https://github.com/defconradio/apagar-org/actions/workflows/codeql.yml/badge.svg)](https://github.com/defconradio/apagar-org/actions/workflows/codeql.yml)
 
-**[Download Android APK (v0.1.0-alpha.1)](https://github.com/defconradio/apagar-org/releases/download/v0.1.0-alpha.1/apagar-org-release.apk)** · Android 8.0+ · [Release notes and SHA-256](CHANGELOG.md)
+**[Download Android APK (v0.1.0-alpha.2)](https://github.com/defconradio/apagar-org/releases/download/v0.1.0-alpha.2/apagar-org-release.apk)** · Android 8.0+ · [Release notes and SHA-256](CHANGELOG.md)
 
 [Información](https://apagar.org/about.html) · [Privacidad](https://apagar.org/privacy.html) · [Términos](https://apagar.org/terms.html)
 

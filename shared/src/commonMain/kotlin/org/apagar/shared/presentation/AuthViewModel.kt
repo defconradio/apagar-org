@@ -210,11 +210,28 @@ class AuthViewModel(
         }
     }
 
-    fun launchOAuth(provider: AuthProvider) {
+    fun launchOAuth(provider: AuthProvider, googleSignIn: GoogleSignIn? = null) {
         if (_uiState.value is AuthUiState.Connecting || _uiState.value is AuthUiState.Loading) return
         val pending = AuthUiState.Connecting(provider)
         _uiState.value = pending
         viewModelScope.launch {
+            if (provider == AuthProvider.GOOGLE && googleSignIn != null) {
+                val result = googleSignIn.request()
+                if (_uiState.value !== pending) return@launch
+                when (result) {
+                    GoogleSignInResult.Cancelled -> {
+                        _uiState.value = AuthUiState.SignedOut
+                        return@launch
+                    }
+                    is GoogleSignInResult.Token -> {
+                        completeCallbackAuth {
+                            repository.signInWithGoogle(result.idToken, result.nonce)
+                        }
+                        return@launch
+                    }
+                    GoogleSignInResult.Unavailable -> Unit
+                }
+            }
             val launched = runCatching {
                 val pkce = pkceChallengeFactory() ?: return@runCatching false
                 if (_uiState.value !== pending) return@launch
