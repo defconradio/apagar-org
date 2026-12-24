@@ -29,7 +29,7 @@ sealed interface AuthResult {
     /** Signup succeeded but Supabase requires email confirmation before signing in. */
     data class ConfirmationRequired(val email: String) : AuthResult
 
-    data class Failure(val message: String) : AuthResult
+    data class Failure(val message: String, val sessionRejected: Boolean = false) : AuthResult
 }
 
 sealed interface ResendConfirmationResult {

@@ -116,10 +116,8 @@ actual fun launchAuthRedirect(url: String): Boolean {
     return runCatching { context.startActivity(intent) }.isSuccess
 }
 
-actual fun readAuthCallbackAccessToken(): String? {
-    AndroidAuthBrowserBridge.consumePendingToken()?.let { return it }
-    return AndroidAuthBrowserBridge.prefsOrNull()?.getString(KEY_ACCESS_TOKEN, null)
-}
+actual fun readAuthCallbackAccessToken(): String? =
+    AndroidAuthBrowserBridge.consumePendingToken()
 
 actual fun saveAuthAccessToken(token: String) {
     AndroidAuthBrowserBridge.prefsOrNull()?.edit()?.putString(KEY_ACCESS_TOKEN, token)?.apply()

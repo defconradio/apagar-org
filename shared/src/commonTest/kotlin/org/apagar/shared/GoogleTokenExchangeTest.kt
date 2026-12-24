@@ -110,4 +110,20 @@ class GoogleTokenExchangeTest {
         assertIs<AuthResult.Failure>(repository.signInWithGoogle("fake-id-token", ""))
         assertEquals(0, captured.size)
     }
+
+    @Test
+    fun sessionRejectionIsDistinctFromTemporaryFailure() = runTest {
+        for (status in listOf(
+            HttpStatusCode.Forbidden,
+            HttpStatusCode.Unauthorized,
+            HttpStatusCode.ServiceUnavailable,
+        )) {
+            val client = capturingClient("{}", status, mutableListOf())
+            val error = assertIs<AuthResult.Failure>(
+                SupabaseAuthRepository(client, config).getUser("saved"),
+            )
+            assertEquals(status != HttpStatusCode.ServiceUnavailable, error.sessionRejected)
+            client.close()
+        }
+    }
 }

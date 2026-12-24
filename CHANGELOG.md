@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.4 - 2026-12-24
+
+- Fixed an Android crash after sign-in when the home screen displayed a saved invoice. All 18 country flags now use PNGs instead of unsupported SVG drawables.
+- Android now distinguishes a saved session from a new Google sign-in callback. A rejected saved session (401/403) returns to sign-in; temporary failures keep the saved account for retry.
+- Android build `3`, targeting API 36. Updates Alpha 3 in place.
+
+**APK SHA-256:** `bd95ec88da3fc4102658d3bfc51ea2c46206dc1fbb9a0277e6c3d94716eac4be`
+
 ## v0.1.0-alpha.3 - 2026-12-24
 
 - **Eliminar mis datos** now asks you to confirm the account email before permanently deleting your app account and saved invoices. This does not delete your Google or GitHub account.

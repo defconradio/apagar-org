@@ -68,6 +68,7 @@ class AuthViewModelConfirmationTest {
         var exchanges = 0
 
         var googleRequest: Pair<String, String>? = null
+        var restoreFailure: AuthResult.Failure? = null
 
         override suspend fun signInWithGoogle(idToken: String, nonce: String): AuthResult {
             googleRequest = idToken to nonce
@@ -112,7 +113,7 @@ class AuthViewModelConfirmationTest {
         }
 
         override suspend fun getUser(accessToken: String): AuthResult =
-            AuthResult.Success(
+            restoreFailure ?: AuthResult.Success(
                 AuthSession(
                     accessToken = accessToken,
                     refreshToken = "",
@@ -402,6 +403,30 @@ class AuthViewModelConfirmationTest {
         val cleared = store.withoutUser("b")
         assertNull(cleared.activeUserId)
         assertEquals(listOf(first), cleared.accounts)
+    }
+
+    @Test
+    fun rejectedStoredSessionReturnsToLogin() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository().apply {
+            restoreFailure = AuthResult.Failure("denied", sessionRejected = true)
+        }
+        val initial = AccountStoreState("u", listOf(SavedAccount("u", "u@example.org", "stale")))
+        val viewModel = AuthViewModel(repository, initialAccounts = initial)
+        advanceUntilIdle()
+        assertIs<AuthUiState.SignedOut>(viewModel.uiState.value)
+        assertNull(viewModel.accountStore.value.activeUserId)
+    }
+
+    @Test
+    fun temporaryRestoreFailureKeepsSavedAccount() = runTest(testDispatcher) {
+        val repository = FakeAuthRepository().apply {
+            restoreFailure = AuthResult.Failure("offline")
+        }
+        val initial = AccountStoreState("u", listOf(SavedAccount("u", "u@example.org", "stale")))
+        val viewModel = AuthViewModel(repository, initialAccounts = initial)
+        advanceUntilIdle()
+        assertIs<AuthUiState.Error>(viewModel.uiState.value)
+        assertEquals(initial, viewModel.accountStore.value)
     }
 
     @Test
