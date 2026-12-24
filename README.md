@@ -128,6 +128,11 @@ you can compare across Android and the browser.
   Look for **CPU (WASM)** in the picker. The download size is not a RAM estimate.
   Qwen uses this route when its WebGPU probe fails, not after a failed generation.
   The app never starts a second download automatically.
+  **Smaller does not always mean faster.** On one laptop, Qwen3 0.6B generated
+  almost twice as many tokens per second as Gemma 3 270M. Gemma's larger
+  vocabulary and the cost of processing its 4-bit weights in Wasm are plausible
+  contributors. See [why Gemma can be slower than Qwen](docs/local-ai-devices.md#why-gemma-can-be-slower-than-qwen-on-cpu)
+  and [how to measure it locally](docs/local-ai-devices.md#benchmark-cached-cpu-models).
 - **Gemma 4 on WebGPU** also requires a storage buffer of at least 192 MiB. The
   browser can check buffer limits but not free graphics memory. If Gemma fails to
   load, try Qwen even when both appear selectable.
@@ -141,8 +146,9 @@ you can compare across Android and the browser.
    `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
    [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or
    [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs) by model and
-   device capabilities. Android, WebGPU and CPU weights use different formats
-   and are not shared.
+   device capabilities. The CPU worker batches preview updates, sends text
+   deltas and reconciles the final answer. Markdown is rendered after streaming.
+   Android, WebGPU and CPU weights use different formats and are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
    **Mostrar estadísticas (tok/s)** shows the average output rate below each
    reply, including the wait for the first token. CPU models count generated

@@ -91,6 +91,68 @@ use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
    releases the previous worker, not its files. Qwen's WebGPU
    weights and CPU weights are separate downloads.
 
+### Why Gemma can be slower than Qwen on CPU
+
+**Observation, not a universal benchmark:** on one laptop with 24 GB of RAM,
+Qwen3 0.6B was reported to generate almost twice as many tokens per second as
+Gemma 3 **270M**, not just the larger 1B model. We don't have a controlled timing
+table for that run. The ratio is not a claim about Gemma 1B, native Android,
+WebGPU, or other computers. The browser does the work, not the machine serving
+the page.
+
+These are the [pinned CPU exports](../composeApp/src/wasmJsMain/resources/cpu.worker.mjs),
+not estimates based on model names. File sizes below exclude the tokenizer
+and other metadata. The output projection is the matrix used to score possible
+next tokens, calculated from the hidden width and vocabulary in each config.
+
+| Model and pinned config | ONNX weights | Layers | Output projection | Scores per token | Default top-k |
+|---|---:|---:|---:|---:|---:|
+| [Gemma 3 270M](https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX/blob/2dbbfdb1b59bd034eb959428c6a7da9dd7ea27f0/config.json) | Q4, 323 MB | 18 | 640 × 262,144 = 167.8M entries | 262,144 | 64 |
+| [Qwen3 0.6B](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/blob/79346d370dfae34801d26993fda9ae2372900fd0/config.json) | INT8, 618 MB | 28 | 1,024 × 151,936 = 155.6M entries | 151,936 | 20 |
+| [Gemma 3 1B](https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX/blob/a58439f40017d3b99c7d378ff525e54e0ba08ebf/config.json) | Q4, 859 MB | 26 | 1,152 × 262,144 = 302.0M entries | 262,144 | 64 |
+
+**What happens for each token:**
+
+1. **Run the model.** Both Gemma Q4 graphs use `MatMulNBits` for their linear
+   layers, including the output projection. We found 127 such nodes in 270M
+   and 183 in 1B, with 4-bit weights in blocks of 32 at the output. Smaller
+   files reduce download size, but the CPU still has to process those packed
+   weights. A 4-bit file is not a promise of faster arithmetic.
+2. **Score possible continuations.** Gemma scores about 73% more vocabulary
+   entries than Qwen. Even the 270M model's output matrix has about 8% more
+   entries than Qwen's, though it has fewer parameters overall. Gemma 1B's
+   wider layers and larger projection add work of their own. These numbers
+   describe one stage, not a predicted speed ratio for the whole model.
+3. **Choose a token.** Transformers.js 4.3.2 selects the top candidates before
+   sampling. Gemma's pinned generation settings retain 64 candidates versus
+   Qwen's 20. The cost depends on the implementation; changing the sampling
+   strategy can also change the response. We don't silently change it for speed.
+4. **Decode and display the text.** Tokenizers can split the same Spanish
+   sentence differently. Compare characters/second as well as tokens/second.
+   The worker now decodes short overlapping previews, posts changes at most
+   once per 80 ms plus the final correction, and the app parses Markdown once
+   the reply finishes. This reduces display work, not the cost of running the model.
+
+**Why the Wasm runtime matters.** In the installed ONNX Runtime Web
+`1.31.0-dev.20260914-8d85527a0`, the [kernel selection code](https://github.com/microsoft/onnxruntime/blob/8d85527a0/onnxruntime/core/mlas/lib/platform.cpp)
+registers optimized low-bit operations for native CPUs such as AVX2 and NEON.
+We did not find an equivalent Wasm registration for that path. If a suitable
+packed kernel is unavailable, the [unpacked float path](https://github.com/microsoft/onnxruntime/blob/8d85527a0/onnxruntime/contrib_ops/cpu/quantization/matmul_nbits.cc#L1192-L1244)
+can expand quantized weights into a temporary float matrix before multiplication.
+For Gemma 270M's output matrix alone that would mean
+`640 × 262,144 × 4 bytes = 640 MiB`. This is a **conditional calculation**,
+not a measured allocation, proof that this kernel ran, or a new 640 MiB of
+retained RAM for every token. The alternative 270M `model_quantized.onnx`
+also uses `MatMulNBits`, with 8-bit weights; it is not necessarily faster.
+
+**Capacity is not bandwidth.** Enough RAM to keep a model resident does not
+guarantee fast access to its weights. Repeated reads, unpacking, temporary
+writes, and contention between CPU threads can dominate. If the browser is
+swapping, close other tabs first. Otherwise adding RAM alone may not help.
+The graph inspection identifies plausible costs, not the cause of the observed
+2× difference. The benchmark below separates model work from other generation
+work; identifying a specific slow operator still requires an operator-level trace.
+
 ### CPU performance
 
 For local multithreading, restart the server on the **same port** (so the browser
@@ -107,8 +169,10 @@ CPU inference thread. In the browser console, `crossOriginIsolated` should be
 true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
 
 1. Select a CPU model, tap the gear in the chat header and expand **CPU**.
-   **Automático** uses half the logical processors reported by the browser,
-   rounded up and capped at four. Choose 1, 2, 3 or 4 manually when supported.
+   **Automático** uses a local benchmark result for that model if available.
+   Otherwise it uses half the logical processors reported by the browser,
+   rounded up and capped at four (two if the browser reports 4 GB of memory
+   or less). Choose 1, 2, 3 or 4 manually when supported.
    The browser remembers the selection for this origin. Changing it restarts
    the worker, not the chat or download. Other runtimes are unaffected.
 2. Enable **Mostrar estadísticas (tok/s)** and tap **Guardar**.
@@ -118,11 +182,84 @@ true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
    time spent on every question. It is unavailable after a fresh download.
    **Primer token** starts when the worker receives the generation request
    and ends at the first generated token ID. **Total** measures the generation
-   request, excluding prior warm-up. These timings can overlap; do not add them.
+   request, excluding prior warm-up. **Entrada** covers template processing,
+   tokenization and setup through the prompt callback. **Prefill** covers the
+   interval from there to the first generated ID, including first-token sampling.
+   These timings overlap with first-token latency; do not add them all together.
 4. **Media** includes first-token latency; **Generación** measures subsequent
    token IDs per second between first and last token callbacks. A single
    callback has no measurable sustained rate. Compare warmed runs with the
    same question in a new chat at each setting. More threads can be slower.
+
+### Benchmark cached CPU models
+
+Use the same browser profile and origin where you downloaded the models.
+Leave **AI local** and return to the app's home screen to release the chat
+worker first. Close other inference tabs, plug in the laptop and keep the
+benchmark tab in front. This is an optional local measurement, **not** a
+background task. It may take several minutes. Reload the tab to stop.
+
+In the browser console, run:
+
+```js
+const cpu = await import("/cpu-benchmark.mjs");
+await cpu.tune();
+```
+
+The [benchmark helper](../composeApp/src/wasmJsMain/resources/cpu-benchmark.mjs)
+skips uncached exports. It loads one model and one thread configuration at
+a time, runs a warm-up, then makes three requests of up to 32 generated tokens
+with the same fixed Spanish question. It never uses the user's chat or global
+prompt. It tries 1 through 4 threads where available. Samples shorter than
+8 tokens or missing timing data are excluded; a row needs at least two samples.
+With at least two valid configurations, **Automático** remembers the lowest
+thread count within 5% of the fastest median sustained rate for each model and
+reported core count. Manual thread settings take precedence. Reopen the chat
+after tuning. Re-run after a major browser/runtime change.
+
+To measure just one model without saving a preference:
+
+```js
+await cpu.tune({ model: "gemma-3-270m", save: false });
+```
+
+For a fair Qwen/Gemma comparison use the **same number of threads**. The
+following uses cached weights only. Compare the `default` rows first; the
+other rows test greedy decoding and, for Gemma, a smaller top-k of 20.
+These sampling experiments never change normal chat settings.
+
+```js
+await cpu.compare("gemma-3-270m", { threads: 1 });
+await cpu.compare("qwen3-0.6b", { threads: 1 });
+await cpu.compare("gemma-3-1b", { threads: 1 });
+```
+
+| Result | How to interpret it |
+|---|---|
+| `loadMs`, `encodeMs`, `prefillMs`, `firstMs` | Separate loading, input preparation and waiting for the first token. A long first wait is not necessarily slow decoding. |
+| `firstForwardMs`, `forwardMsPerToken` | Time inside the model's first and subsequent `forward()` calls, including tensor handling and ONNX execution. High values point to the model/runtime, not Markdown. |
+| `otherMsPerToken` | Estimated time between generated IDs outside the forward pass, including sampling, streaming and scheduling. It is not a direct UI measurement. |
+| `decodeTokSec`, `totalTokSec`, `charsSec` | Sustained generation, overall generation including the prompt phase, and trimmed text length per second in JS string units. A higher token rate need not mean more readable text per second. |
+
+**Optional quantization comparison:** only request a variant if you want an
+additional download. The helper asks for confirmation after measuring the
+installed baseline. It uses a disposable worker with model Cache Storage
+disabled; no variant is installed or selected. The browser's HTTP cache is
+separate. To compare Q4 and Q8 for the same model:
+
+```js
+await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
+```
+
+| CPU ID | Installed baseline | Optional exports (approximate weight bytes in decimal MB) |
+|---|---|---|
+| `gemma-3-270m` | Q4 | `q8` 545 MB |
+| `gemma-3-1b` | Q4 | `int8` 1,001 MB, `q8` 1,526 MB |
+| `qwen3-0.6b` | INT8 | `q4` 919 MB, `q8` 618 MB |
+
+These files exist at the pinned revisions; successful execution and speed on
+your device are not guaranteed. `q8` means `model_quantized.onnx`, not
+`model_int8.onnx`. Use only the cached baseline on constrained devices.
 
 ### Check switching and context
 
