@@ -17,6 +17,11 @@ internal object WebModelSelection : LocalModelSelectionRepository {
 
     fun threads(): Int = runCatching { localStorage.getItem(THREADS)?.toIntOrNull() }.getOrNull() ?: 0
 
+    // Versioned alongside cpu-benchmark.mjs; ignore profiles from a different core count.
+    fun tunedThreads(id: String, cores: Int): Int? = runCatching {
+        localStorage.getItem("apagar.cpu.v1.$id.$cores")?.toIntOrNull()
+    }.getOrNull()
+
     fun saveThreads(count: Int) {
         runCatching { localStorage.setItem(THREADS, count.toString()) }
     }

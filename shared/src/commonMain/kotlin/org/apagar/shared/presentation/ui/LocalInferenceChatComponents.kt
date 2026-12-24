@@ -179,7 +179,7 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
 private fun ChatBubble(message: ChatMessage, showMetrics: Boolean) {
     val isUser = message.role == ChatRole.USER
     var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
-    val plain = isUser || (showMetrics && raw)
+    val plain = isUser || message.isStreaming || (showMetrics && raw)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,

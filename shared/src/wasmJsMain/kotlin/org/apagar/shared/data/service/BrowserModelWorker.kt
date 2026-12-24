@@ -18,11 +18,14 @@ internal external interface WorkerReply : JsAny {
     val bufferMiB: Int?
     val progress: Double?
     val text: String?
+    val delta: String?
     val input: Int?
     val output: Int?
     val threads: Int?
     val loadMs: Int?
     val firstMs: Int?
+    val encodeMs: Int?
+    val prefillMs: Int?
     val decodeRate: Double?
 }
 
@@ -33,6 +36,7 @@ private external interface WorkerHandle : JsAny {
 internal fun hasWebGpu(): Boolean = js("!!(globalThis.isSecureContext && navigator.gpu && globalThis.Worker)")
 
 private fun availableThreads(): Int = js("navigator.hardwareConcurrency || 1")
+private fun lowMemory(): Boolean = js("navigator.deviceMemory > 0 && navigator.deviceMemory <= 4")
 private fun sharedMemory(): Boolean = js(
     "globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined' && typeof Atomics !== 'undefined'",
 )
@@ -69,15 +73,25 @@ private fun request(
 /** A screen owns one runtime at a time. Termination cancels downloads and inference. */
 internal class BrowserModelWorker {
     private val capabilities = CpuSettings(availableThreads(), sharedMemory(), 0)
-    var settings = capabilities.copy(requested = WebModelSelection.threads().takeIf(capabilities::supports) ?: 0)
-        private set
-    private var singleThreadFallback = false
+    private var requested = WebModelSelection.threads().takeIf(capabilities::supports) ?: 0
+    private val singleThreadFallback = mutableSetOf<String>()
+
+    fun settingsFor(model: BrowserModel): CpuSettings {
+        val measured = WebModelSelection.tunedThreads(model.id, capabilities.available)
+        val automatic = when {
+            !capabilities.sharedMemory || model.id in singleThreadFallback -> 1
+            measured != null && measured > 0 && capabilities.supports(measured) -> measured
+            lowMemory() -> minOf(2, capabilities.automatic)
+            else -> capabilities.automatic
+        }
+        return capabilities.copy(requested = requested, automatic = automatic)
+    }
 
     fun setThreads(count: Int) {
-        if (!settings.supports(count)) return
+        if (!capabilities.supports(count)) return
         close()
-        singleThreadFallback = false
-        settings = settings.copy(requested = count)
+        singleThreadFallback.clear()
+        requested = count
         WebModelSelection.saveThreads(count)
     }
 
@@ -92,12 +106,12 @@ internal class BrowserModelWorker {
         onFailure: (String?) -> Unit = {},
         onUpdate: suspend (WorkerReply) -> Unit = {},
     ): WorkerReply? {
-        val threads = if (model.cpu && !singleThreadFallback) settings.threads else 1
+        val threads = if (model.cpu && model.id !in singleThreadFallback) settingsFor(model).threads else 1
         var failure: String? = null
         val result = runCommand(command, model, prompt, threads, { failure = it }, onUpdate)
         // ORT initializes its pool once. Retry a failed threaded startup in a fresh worker only.
         if (threads > 1 && failure == "threads") {
-            singleThreadFallback = true
+            singleThreadFallback.add(model.id)
             return runCommand(command, model, prompt, 1, onFailure, onUpdate)
         }
         if (failure != null) onFailure(failure)

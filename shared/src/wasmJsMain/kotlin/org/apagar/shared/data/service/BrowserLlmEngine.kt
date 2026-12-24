@@ -49,7 +49,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             choices = models.map { it.choice() },
             effectiveId = model.id.takeIf { model.availability != EngineAvailability.UNAVAILABLE },
             effectiveModelBytes = model.weightBytes.takeIf { model.cached },
-            cpuSettings = worker.settings.takeIf { model.cpu && model.availability != EngineAvailability.UNAVAILABLE },
+            cpuSettings = if (model.cpu && model.availability != EngineAvailability.UNAVAILABLE) {
+                worker.settingsFor(model)
+            } else null,
         )
     }
 
@@ -97,14 +99,23 @@ internal class BrowserLlmEngine : UsageReportingEngine {
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         var failure: String? = null
+        val answer = StringBuilder()
         val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
             val text = reply.text
-            if (text != null) {
+            val delta = reply.delta
+            if (delta != null) {
+                answer.append(delta)
+                emit(GenerationChunk.Text(answer.toString(), reply.output))
+            } else if (text != null) {
+                if (model.cpu) answer.clear().append(text)
                 emit(GenerationChunk.Text(text, reply.output))
             } else {
                 reply.output?.let { count ->
                     val cpu = reply.threads?.let {
-                        CpuTiming(it, reply.loadMs, reply.firstMs ?: 0, reply.decodeRate?.toFloat())
+                        CpuTiming(
+                            it, reply.loadMs, reply.firstMs ?: 0, reply.decodeRate?.toFloat(),
+                            reply.encodeMs, reply.prefillMs,
+                        )
                     }
                     emit(GenerationChunk.Usage(count, reply.input, cpu))
                 }

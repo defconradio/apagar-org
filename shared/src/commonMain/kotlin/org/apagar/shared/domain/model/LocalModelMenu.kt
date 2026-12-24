@@ -1,10 +1,21 @@
 package org.apagar.shared.domain.model
 
-data class CpuTiming(val threads: Int, val loadMs: Int?, val firstMs: Int, val decodeRate: Float?)
+data class CpuTiming(
+    val threads: Int,
+    val loadMs: Int?,
+    val firstMs: Int,
+    val decodeRate: Float?,
+    val encodeMs: Int?,
+    val prefillMs: Int?,
+)
 
 /** Zero selects the automatic thread policy. The browser may expose fewer cores than the host. */
-data class CpuSettings(val available: Int, val sharedMemory: Boolean, val requested: Int) {
-    val automatic: Int get() = ((available + 1) / 2).coerceIn(1, 4)
+data class CpuSettings(
+    val available: Int,
+    val sharedMemory: Boolean,
+    val requested: Int,
+    val automatic: Int = ((available + 1) / 2).coerceIn(1, 4),
+) {
     val threads: Int get() = if (sharedMemory) requested.takeIf { it > 0 } ?: automatic else 1
 
     fun supports(count: Int): Boolean =

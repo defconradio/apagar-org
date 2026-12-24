@@ -251,7 +251,10 @@ data class InferenceMetrics(
         val rate = it.decodeRate?.let { speed -> "${format(speed)} tok/s" } ?: NO_THROUGHPUT
         val load = it.loadMs?.let { ms -> "$ms ms" } ?: NO_THROUGHPUT
         val threads = if (it.threads == 1) "1 hilo" else "${it.threads} hilos"
-        "CPU · $threads · Carga: $load\nPrimer token: ${it.firstMs} ms · Total: $durationMs ms\n" +
+        val prompt = if (it.encodeMs != null && it.prefillMs != null) {
+            "Entrada: ${it.encodeMs} ms · Prefill: ${it.prefillMs} ms\n"
+        } else ""
+        "CPU · $threads · Carga: $load\n${prompt}Primer token: ${it.firstMs} ms · Total: $durationMs ms\n" +
             "Generación: $rate"
     }
 

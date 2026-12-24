@@ -1,4 +1,6 @@
-import { env, pipeline, TextStreamer } from "@huggingface/transformers";
+import { env, pipeline } from "@huggingface/transformers";
+import { alternatives } from "./cpu-variants.mjs";
+import { createCpuStream } from "./cpu-stream.mjs";
 
 const models = new Map([
     ["qwen3-0.6b", {
@@ -67,7 +69,8 @@ async function load(model, download) {
     // Transformers.js 4.3 probes tokenizer_config.json and config.json without passing
     // revision. Route those /main/ probes to the same pinned cache keys as the weights.
     env.remotePathTemplate = `{model}/resolve/${model.revision}/`;
-    const weights = `onnx/model_${model.dtype}.onnx${model.external ? "_data" : ""}`;
+    const suffix = model.dtype === "q8" ? "quantized" : model.dtype;
+    const weights = `onnx/model_${suffix}.onnx${model.external ? "_data" : ""}`;
     // Do not silently fetch missing weights after cache eviction or during generation.
     env.fetch = download ? self.fetch.bind(self) : async () => new Response(null, { status: 404 });
     generator = await pipeline("text-generation", model.repo, {
@@ -89,63 +92,61 @@ async function load(model, download) {
     loadMs = download ? null : Math.round(performance.now() - started);
 }
 
-async function generate(model, messages) {
+// Time the public forward boundary only in the disposable benchmark worker.
+// It includes tensor preparation and ORT execution, not sampling or streaming.
+async function profileForward(generate, profile) {
+    const model = generator.model;
+    const forward = model.forward;
+    let calls = 0;
+    let decodeMs = 0;
+    model.forward = async function (...args) {
+        const start = performance.now();
+        const output = await forward.apply(this, args);
+        const elapsed = performance.now() - start;
+        if (calls++ === 0) profile.firstForwardMs = elapsed;
+        else decodeMs += elapsed;
+        return output;
+    };
+    try {
+        return await generate();
+    } finally {
+        model.forward = forward;
+        if (calls > 1) profile.forwardMsPerToken = decodeMs / (calls - 1);
+    }
+}
+
+async function generate(model, messages, benchmark) {
     const started = performance.now();
     phase = "cache";
     if (!generator && !await cached(model)) throw new Error("Incomplete cache");
     phase = "load";
     await load(model, false);
     phase = "tokenizer";
-    let answer = "";
-    let output = 0;
-    let first;
-    let lastToken;
-    let firstCount;
-    const streamer = new TextStreamer(generator.tokenizer, {
-        skip_prompt: true,
-        // Text callbacks buffer whole words, so count generated IDs before decoding.
-        token_callback_function: tokens => {
-            if (!tokens.length) return;
-            lastToken = performance.now();
-            first ??= lastToken;
-            firstCount ??= tokens.length;
-            output += tokens.length;
-        },
-        callback_function: text => {
-            if (!text) return;
-            answer += text;
-            self.postMessage({ text: answer, output });
-        },
-    });
+    const streamer = createCpuStream(generator.tokenizer, started);
     phase = "generate";
-    const [result] = await generator(messages, {
+    const profile = {};
+    const invoke = () => generator(messages, {
         streamer,
         tokenizer_encode_kwargs: model.templateOptions ?? {},
-        max_new_tokens: 256,
+        max_new_tokens: benchmark === "warmup" ? 4 : benchmark ? 32 : 256,
+        ...(benchmark === "top20" ? { do_sample: true, top_k: 20 } : {}),
+        ...(benchmark === "greedy" ? { do_sample: false } : {}),
         return_full_text: false,
     });
-    // The streamer can stop at a word boundary. Only accept a continuation from
-    // the newly appended assistant turn, never an earlier reply or the prompt.
+    const [result] = await (benchmark ? profileForward(invoke, profile) : invoke());
+    // Only the newly appended assistant turn may correct the streamed preview.
     const chat = result?.generated_text;
     const last = Array.isArray(chat) && chat.length > messages.length ? chat.at(-1) : null;
     const final = last?.role === "assistant" && typeof last.content === "string" ? last.content : "";
-    const prefix = answer.trim();
-    if (final.trim().length > prefix.length && final.trimStart().startsWith(prefix)) {
-        answer = final;
-        self.postMessage({ text: answer, output: output || null });
-    }
-    if (!answer.trim()) {
+    const usage = streamer.finish(final);
+    if (!usage.characters && benchmark !== "warmup") {
         phase = "empty";
         throw new Error("No visible output");
     }
-    if (output) self.postMessage({
-        output, loadMs, threads: env.backends.onnx.wasm.numThreads,
-        firstMs: Math.round(first - started),
-        decodeRate: lastToken > first ? (output - firstCount) * 1000 / (lastToken - first) : null,
-    });
+    self.postMessage({ ...usage, ...profile, loadMs, threads: env.backends.onnx.wasm.numThreads });
 }
 
-async function run({ command, modelId, messages }) {
+async function run({ command, modelId, messages, benchmark, variant }) {
     const model = models.get(modelId);
     if (!model) throw new Error("Unsupported CPU model");
     switch (command) {
@@ -159,8 +160,16 @@ async function run({ command, modelId, messages }) {
         case "warmup":
             if (!generator && await cached(model)) await load(model, false);
             return {};
+        case "benchmarkDownload": {
+            // Only a dedicated comparison worker can fetch a pinned, non-catalogue export.
+            const alternate = alternatives.get(`${modelId}:${variant}`);
+            if (!alternate || generator) throw new Error("Invalid comparison");
+            env.useBrowserCache = false;
+            await load({ ...model, ...alternate }, true);
+            return {};
+        }
         case "generate":
-            await generate(model, messages);
+            await generate(benchmark && loadedModel ? loadedModel : model, messages, benchmark);
             return {};
         case "delete":
             await generator?.dispose();
