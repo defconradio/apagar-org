@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -154,13 +153,6 @@ private fun AppContent(
     val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
     val invoiceSaveState by invoiceViewModel.saveState.collectAsStateWithLifecycle()
     var dismissedInvoiceId by remember(signedInUser?.id) { mutableStateOf<String?>(null) }
-    val showInvoice = latestInvoice.let { it != null && it.invoiceId != dismissedInvoiceId }
-    val returnFromInvoice: () -> Unit = {
-        dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
-            ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
-        viewModel.resetQuiz()
-        navController.popBackStack<AppDestination.Home>(inclusive = false)
-    }
     LaunchedEffect(uiState.step, backStackEntry) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
@@ -180,7 +172,10 @@ private fun AppContent(
             when {
                 showAuth -> showAuth = false
                 navController.currentDestination?.hasRoute<AppDestination.Invoice>() == true -> {
-                    returnFromInvoice()
+                    dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
+                        ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
+                    viewModel.resetQuiz()
+                    navController.popBackStack<AppDestination.Home>(inclusive = false)
                 }
                 navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true -> {
                     val currentStep = uiState.step
@@ -195,7 +190,6 @@ private fun AppContent(
                         navController.popBackStack()
                     }
                 }
-                navController.currentDestination?.hasRoute<AppDestination.Home>() == true -> Unit
                 else -> navController.popBackStack()
             }
         }
@@ -290,17 +284,6 @@ private fun AppContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clickable(
-                                enabled = homeLinks != null &&
-                                    backStackEntry?.destination
-                                        ?.hasRoute<AppDestination.Home>() == true &&
-                                    showInvoice,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    dismissedInvoiceId = latestInvoice?.invoiceId
-                                }
-                            )
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
@@ -351,11 +334,14 @@ private fun AppContent(
                                             onDismissSavedInvoice = {
                                                 dismissedInvoiceId = latestInvoice?.invoiceId
                                             },
-                                            showSavedInvoiceCard = showInvoice,
+                                            showSavedInvoiceCard =
+                                                latestInvoice.let {
+                                                    it != null && it.invoiceId != dismissedInvoiceId
+                                                },
                                             isPrimaryActionLoading = authState is AuthUiState.Loading ||
                                                 isLoadingLatestInvoice
                                         )
-                                        if (homeLinks != null && !showInvoice) {
+                                        if (homeLinks != null) {
                                             Box(
                                                 Modifier
                                                     .align(Alignment.BottomEnd)
@@ -455,12 +441,7 @@ private fun AppContent(
                                                         AppDestination.Quiz.browserPath()
                                                     )
                                             },
-                                            onDismiss = homeLinks?.let { web ->
-                                                {
-                                                    returnFromInvoice()
-                                                    web.replaceRoute("")
-                                                }
-                                            }
+                                            onDismiss = homeLinks?.onDismissReceipt
                                         )
                                     }
                                 }

@@ -137,10 +137,6 @@ fun IntroScreen(
         val topBannerPadding = if (maxWidth >= 600.dp) 24.dp else 16.dp
         val onPrimaryAction: () -> Unit = action@{
             if (isPrimaryActionLoading) return@action
-            if (homeLinks != null && showSavedInvoiceCard && savedInvoice != null) {
-                onDismissSavedInvoice?.invoke()
-                return@action
-            }
             if (savedInvoice != null) {
                 onOpenSavedInvoice?.invoke(savedInvoice)
             } else {
@@ -148,7 +144,7 @@ fun IntroScreen(
             }
         }
 
-        HomeLayout(bannerWidth, if (showSavedInvoiceCard && homeLinks != null) ({}) else homeLinks) {
+        HomeLayout(bannerWidth, homeLinks) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -246,22 +242,7 @@ fun IntroScreen(
             }
 
             if (showSavedInvoiceCard && savedInvoice != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onDismissSavedInvoice?.invoke() }
-                        )
-                        .padding(
-                            top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
-                            start = if (isMobileBanner) 4.dp else 16.dp,
-                            end = if (isMobileBanner) 4.dp else 16.dp
-                        ),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+                val savedInvoiceCard: @Composable () -> Unit = {
                     Card(
                         modifier = Modifier
                             .widthIn(max = 540.dp)
@@ -351,6 +332,30 @@ fun IntroScreen(
                         }
                     }
                 }
+                if (homeLinks != null) {
+                    InvoiceDialog(onDismiss = { onDismissSavedInvoice?.invoke() }) {
+                        savedInvoiceCard()
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxSize()
+                            .padding(
+                                top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
+                                start = if (isMobileBanner) 4.dp else 16.dp,
+                                end = if (isMobileBanner) 4.dp else 16.dp
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onDismissSavedInvoice?.invoke() }
+                            ),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        savedInvoiceCard()
+                    }
+                }
             }
         }
     }
@@ -375,3 +380,4 @@ private fun HomeLayout(
         Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) { homeLinks() }
     }
 }
+

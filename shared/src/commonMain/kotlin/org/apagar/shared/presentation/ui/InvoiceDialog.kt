@@ -23,7 +23,8 @@ private const val INVOICE_DIALOG_MAX_WIDTH = 540
 
 /**
  * Full-screen web overlay for invoice content. Tapping the backdrop or the
- * "Volver al inicio" arrow dismisses it; interactive content shields itself.
+ * "Volver al inicio" arrow dismisses it; clicks inside the sheet are consumed
+ * by a shield so they never reach the backdrop, while real controls still work.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -32,15 +33,15 @@ internal fun InvoiceDialog(onDismiss: () -> Unit, content: @Composable () -> Uni
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            Modifier.fillMaxSize().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = "Volver al inicio",
-                onClick = onDismiss,
-            ),
-            contentAlignment = Alignment.TopCenter
-        ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.matchParentSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = "Volver al inicio",
+                    onClick = onDismiss,
+                ),
+            )
             Column(
                 Modifier
                     .safeDrawingPadding()
@@ -48,6 +49,11 @@ internal fun InvoiceDialog(onDismiss: () -> Unit, content: @Composable () -> Uni
                     .widthIn(max = INVOICE_DIALOG_MAX_WIDTH.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
             ) {
                 BackArrowButton("Volver al inicio", onDismiss)
                 content()

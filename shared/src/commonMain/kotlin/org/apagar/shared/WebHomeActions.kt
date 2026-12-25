@@ -9,5 +9,6 @@ import androidx.compose.runtime.Composable
 class WebHomeActions(
     val links: @Composable () -> Unit,
     val launcher: @Composable (onOpenAi: () -> Unit) -> Unit,
+    val onDismissReceipt: () -> Unit,
     val replaceRoute: (String) -> Unit,
 )
