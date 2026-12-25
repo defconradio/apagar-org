@@ -1,6 +1,8 @@
 package org.apagar.shared.presentation
 
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /**
@@ -26,4 +28,17 @@ class LocalModelChoice(private val useCase: PrepareLocalInferenceUseCase) {
      * the choice is left untouched.
      */
     suspend fun select(modelId: String): Boolean = useCase.selectModel(modelId)
+
+    /**
+     * Opening the chat always starts on a Google model: a previously saved Qwen pin is only kept
+     * for the current session, never re-armed on a fresh open. Switching back manually still works.
+     */
+    suspend fun preferGoogleOnOpen() {
+        val current = menu()
+        if (current.effectiveId != LocalModelCatalogue.QWEN3_0_6B.id) return
+        val google = current.choices.firstOrNull {
+            it.enabled && (it.id == PlatformModel.ID || it.id.startsWith("gemma-"))
+        }
+        if (google != null) select(google.id)
+    }
 }

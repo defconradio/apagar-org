@@ -368,7 +368,7 @@ private fun HomeLayout(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.fillMaxWidth(), content = content)
-        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 24.dp)) { homeLinks() }
+        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) { homeLinks() }
     }
 }
 

@@ -53,13 +53,14 @@ class LocalInferenceViewModel(
     )
 
     init {
-        refreshSupport()
+        refreshSupport(openingChat = true)
     }
 
-    fun refreshSupport() {
+    fun refreshSupport(openingChat: Boolean = false) {
         val previous = preparationJob
         preparationJob = viewModelScope.launch {
             previous?.cancelAndJoin()
+            if (openingChat) modelChoice.preferGoogleOnOpen()
             val support = prepareLocalInference.support()
             val menu = modelChoice.menu()
             _uiState.update {

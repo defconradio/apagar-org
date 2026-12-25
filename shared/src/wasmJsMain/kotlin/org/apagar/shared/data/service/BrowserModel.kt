@@ -108,12 +108,6 @@ internal class BrowserModel private constructor(
 
         fun catalogue() = listOf(
             BrowserModel(
-                LocalModelCatalogue.QWEN3_0_6B.id,
-                LocalModelCatalogue.QWEN3_0_6B.displayName,
-                gpuWeights = Weights(QWEN_GPU_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
-                cpuWeights = Weights(QWEN_CPU_BYTES, "~630 MB de descarga · Más lento que WebGPU"),
-            ),
-            BrowserModel(
                 LocalModelCatalogue.GEMMA_4_E2B.id,
                 LocalModelCatalogue.GEMMA_4_E2B.displayName,
                 gpuWeights = Weights(GEMMA_4_BYTES, "2,8 GB de descarga · ~4 GB de memoria gráfica"),
@@ -125,6 +119,12 @@ internal class BrowserModel private constructor(
             BrowserModel(
                 "gemma-3-1b", "Gemma 3 1B",
                 cpuWeights = Weights(GEMMA_1B_BYTES, "~880 MB de descarga"),
+            ),
+            BrowserModel(
+                LocalModelCatalogue.QWEN3_0_6B.id,
+                LocalModelCatalogue.QWEN3_0_6B.displayName,
+                gpuWeights = Weights(QWEN_GPU_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
+                cpuWeights = Weights(QWEN_CPU_BYTES, "~630 MB de descarga · Más lento que WebGPU"),
             ),
         )
     }

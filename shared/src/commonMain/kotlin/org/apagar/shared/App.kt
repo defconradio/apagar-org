@@ -91,7 +91,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun App(
     modifier: Modifier = Modifier,
-    homeLinks: (@Composable (onOpenAi: () -> Unit) -> Unit)? = null,
+    homeLinks: WebHomeActions? = null,
 ) {
     AppContent(modifier = modifier, homeLinks = homeLinks)
 }
@@ -99,7 +99,7 @@ fun App(
 @Composable
 private fun AppContent(
     modifier: Modifier = Modifier,
-    homeLinks: (@Composable (onOpenAi: () -> Unit) -> Unit)?,
+    homeLinks: WebHomeActions?,
     viewModel: DebtQuizViewModel = koinViewModel(),
     authViewModel: AuthViewModel = koinViewModel(),
     invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(),
@@ -300,41 +300,52 @@ private fun AppContent(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 composable<AppDestination.Home> {
-                                    IntroScreen(
-                                        homeLinks = homeLinks?.let { links ->
-                                            { links(openLocalAi) }
-                                        },
-                                        savedInvoice = latestInvoice,
-                                        onOpenSavedInvoice = { invoice ->
-                                            viewModel.openSavedInvoice(invoice)
-                                            val destination = AppDestination.Invoice(invoice.invoiceId)
-                                            navController.navigate(destination) {
-                                                launchSingleTop = true
+                                    Box(Modifier.fillMaxSize()) {
+                                        IntroScreen(
+                                            homeLinks = homeLinks?.links,
+                                            savedInvoice = latestInvoice,
+                                            onOpenSavedInvoice = { invoice ->
+                                                viewModel.openSavedInvoice(invoice)
+                                                val destination =
+                                                    AppDestination.Invoice(invoice.invoiceId)
+                                                navController.navigate(destination) {
+                                                    launchSingleTop = true
+                                                }
+                                                pushBrowserHistoryState(destination.browserPath())
+                                            },
+                                            onStartQuiz = {
+                                                viewModel.startQuiz()
+                                                navController.navigate(AppDestination.Quiz) {
+                                                    launchSingleTop = true
+                                                }
+                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
+                                            },
+                                            onDisputeInvoice = {
+                                                invoiceViewModel.clearLatestInvoice()
+                                                savedInvoiceCardDismissed = false
+                                                viewModel.resetQuiz()
+                                                viewModel.startQuiz()
+                                                navController.navigate(AppDestination.Quiz) {
+                                                    launchSingleTop = true
+                                                }
+                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
+                                            },
+                                            onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
+                                            showSavedInvoiceCard =
+                                                latestInvoice != null && !savedInvoiceCardDismissed,
+                                            isPrimaryActionLoading = authState is AuthUiState.Loading ||
+                                                isLoadingLatestInvoice
+                                        )
+                                        if (homeLinks != null) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(bottom = 20.dp)
+                                            ) {
+                                                homeLinks.launcher(openLocalAi)
                                             }
-                                            pushBrowserHistoryState(destination.browserPath())
-                                        },
-                                        onStartQuiz = {
-                                            viewModel.startQuiz()
-                                            navController.navigate(AppDestination.Quiz) {
-                                                launchSingleTop = true
-                                            }
-                                            pushBrowserHistoryState(AppDestination.Quiz.browserPath())
-                                        },
-                                        onDisputeInvoice = {
-                                            invoiceViewModel.clearLatestInvoice()
-                                            savedInvoiceCardDismissed = false
-                                            viewModel.resetQuiz()
-                                            viewModel.startQuiz()
-                                            navController.navigate(AppDestination.Quiz) {
-                                                launchSingleTop = true
-                                            }
-                                            pushBrowserHistoryState(AppDestination.Quiz.browserPath())
-                                        },
-                                        onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
-                                        showSavedInvoiceCard = latestInvoice != null && !savedInvoiceCardDismissed,
-                                        isPrimaryActionLoading = authState is AuthUiState.Loading ||
-                                            isLoadingLatestInvoice
-                                    )
+                                        }
+                                    }
                                 }
                                 composable<AppDestination.Quiz> {
                                     when (val step = uiState.step) {
