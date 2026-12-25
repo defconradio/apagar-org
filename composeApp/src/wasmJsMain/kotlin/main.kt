@@ -7,6 +7,7 @@ import org.apagar.shared.di.initLogger
 import org.apagar.shared.presentation.ui.WebChatLauncher
 import org.apagar.shared.presentation.ui.WebHomeLinks
 import kotlinx.browser.document
+import kotlinx.browser.window
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -18,6 +19,8 @@ fun main() {
             homeLinks = WebHomeActions(
                 links = { WebHomeLinks() },
                 launcher = { WebChatLauncher(it) },
+                onDismissReceipt = { window.history.back() },
+                replaceRoute = { route -> window.history.replaceState(null, "", "#$route") },
             )
         )
     }

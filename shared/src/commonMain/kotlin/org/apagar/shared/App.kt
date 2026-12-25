@@ -152,10 +152,7 @@ private fun AppContent(
     val latestInvoice by invoiceViewModel.latestInvoice.collectAsStateWithLifecycle()
     val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
     val invoiceSaveState by invoiceViewModel.saveState.collectAsStateWithLifecycle()
-    var savedInvoiceCardDismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(latestInvoice?.invoiceId) {
-        savedInvoiceCardDismissed = false
-    }
+    var dismissedInvoiceId by remember(signedInUser?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(uiState.step, backStackEntry) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
@@ -166,7 +163,8 @@ private fun AppContent(
                 popUpTo<AppDestination.Quiz> { inclusive = true }
                 launchSingleTop = true
             }
-            pushBrowserHistoryState(destination.browserPath())
+            homeLinks?.replaceRoute?.invoke(destination.browserPath())
+                ?: pushBrowserHistoryState(destination.browserPath())
         }
     }
     DisposableEffect(showAuth, uiState.step, navController) {
@@ -174,8 +172,10 @@ private fun AppContent(
             when {
                 showAuth -> showAuth = false
                 navController.currentDestination?.hasRoute<AppDestination.Invoice>() == true -> {
+                    dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
+                        ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
                     viewModel.resetQuiz()
-                    navController.popBackStack()
+                    navController.popBackStack<AppDestination.Home>(inclusive = false)
                 }
                 navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true -> {
                     val currentStep = uiState.step
@@ -230,7 +230,7 @@ private fun AppContent(
                                     scope.launch { drawerState.close() }
                                     viewModel.resetQuiz()
                                     invoiceViewModel.clearLatestInvoice()
-                                    savedInvoiceCardDismissed = false
+                                    dismissedInvoiceId = null
                                     navController.popBackStack<AppDestination.Home>(
                                         inclusive = false
                                     )
@@ -239,7 +239,7 @@ private fun AppContent(
                                 onSignOut = {
                                     scope.launch { drawerState.close() }
                                     invoiceViewModel.clearLatestInvoice()
-                                    savedInvoiceCardDismissed = false
+                                    dismissedInvoiceId = null
                                     viewModel.resetQuiz()
                                     authViewModel.dismissEmailConfirmation(signOut = true)
                                     navController.popBackStack<AppDestination.Home>(
@@ -305,6 +305,7 @@ private fun AppContent(
                                             homeLinks = homeLinks?.links,
                                             savedInvoice = latestInvoice,
                                             onOpenSavedInvoice = { invoice ->
+                                                dismissedInvoiceId = invoice.invoiceId
                                                 viewModel.openSavedInvoice(invoice)
                                                 val destination =
                                                     AppDestination.Invoice(invoice.invoiceId)
@@ -322,7 +323,7 @@ private fun AppContent(
                                             },
                                             onDisputeInvoice = {
                                                 invoiceViewModel.clearLatestInvoice()
-                                                savedInvoiceCardDismissed = false
+                                                dismissedInvoiceId = null
                                                 viewModel.resetQuiz()
                                                 viewModel.startQuiz()
                                                 navController.navigate(AppDestination.Quiz) {
@@ -330,9 +331,13 @@ private fun AppContent(
                                                 }
                                                 pushBrowserHistoryState(AppDestination.Quiz.browserPath())
                                             },
-                                            onDismissSavedInvoice = { savedInvoiceCardDismissed = true },
+                                            onDismissSavedInvoice = {
+                                                dismissedInvoiceId = latestInvoice?.invoiceId
+                                            },
                                             showSavedInvoiceCard =
-                                                latestInvoice != null && !savedInvoiceCardDismissed,
+                                                latestInvoice.let {
+                                                    it != null && it.invoiceId != dismissedInvoiceId
+                                                },
                                             isPrimaryActionLoading = authState is AuthUiState.Loading ||
                                                 isLoadingLatestInvoice
                                         )
@@ -423,15 +428,20 @@ private fun AppContent(
                                             saveState = if (fromHistory) InvoiceSaveState.Saved else invoiceSaveState,
                                             onReset = {
                                                 invoiceViewModel.clearLatestInvoice()
-                                                savedInvoiceCardDismissed = false
+                                                dismissedInvoiceId = null
                                                 viewModel.resetQuiz()
                                                 viewModel.startQuiz()
                                                 navController.navigate(AppDestination.Quiz) {
                                                     popUpTo<AppDestination.Invoice> { inclusive = true }
                                                     launchSingleTop = true
                                                 }
-                                                pushBrowserHistoryState(AppDestination.Quiz.browserPath())
-                                            }
+                                                homeLinks?.replaceRoute
+                                                    ?.invoke(AppDestination.Quiz.browserPath())
+                                                    ?: pushBrowserHistoryState(
+                                                        AppDestination.Quiz.browserPath()
+                                                    )
+                                            },
+                                            onDismiss = homeLinks?.onDismissReceipt
                                         )
                                     }
                                 }
@@ -489,9 +499,8 @@ private fun AppContent(
                                 }
                             }
                         }
-                        // Keep the ticker visible without driving GPU frames during local inference.
-                        LaunchedEffect(tickerCopyWidth, drawerSelection) {
-                            while (drawerSelection != DrawerSelection.AI && tickerCopyWidth > 0f) {
+                        LaunchedEffect(tickerCopyWidth) {
+                            while (tickerCopyWidth > 0f) {
                                 if (tickerScrollState.value >= tickerCopyWidth.toInt()) {
                                     tickerScrollState.scrollTo(0)
                                 } else {
@@ -530,7 +539,7 @@ private fun AppContent(
                         showDeleteAccount = false
                         viewModel.resetQuiz()
                         invoiceViewModel.clearLatestInvoice()
-                        savedInvoiceCardDismissed = false
+                        dismissedInvoiceId = null
                         navController.popBackStack<AppDestination.Home>(inclusive = false)
                         showDeletedConfirmation = true
                         authViewModel.resetDeletion()
