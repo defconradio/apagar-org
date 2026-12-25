@@ -63,6 +63,7 @@ import org.apagar.shared.presentation.DeletionState
 import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.LocalGoogleSignIn
+import org.apagar.shared.presentation.LocalInferenceSession
 import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
@@ -108,6 +109,10 @@ private fun AppContent(
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val accountStore by authViewModel.accountStore.collectAsStateWithLifecycle()
+    val inferenceSession = androidx.lifecycle.viewmodel.compose.viewModel {
+        LocalInferenceSession()
+    }
+    val chatOwner = inferenceSession.ownerFor(accountStore.activeUserId)
     val deletion by authViewModel.deletion.collectAsStateWithLifecycle()
     val signedInUser = (authState as? AuthUiState.SignedIn)?.session?.user
     var showDeleteAccount by remember(signedInUser?.id) { mutableStateOf(false) }
@@ -427,8 +432,12 @@ private fun AppContent(
                                     }
                                 }
                                 composable<AppDestination.AiTest> {
+                                    DisposableEffect(inferenceSession) {
+                                        inferenceSession.enterChat()
+                                        onDispose { inferenceSession.leaveChat() }
+                                    }
                                     val localInferenceViewModel: LocalInferenceViewModel =
-                                        koinViewModel()
+                                        koinViewModel(viewModelStoreOwner = chatOwner)
                                     val aiState by localInferenceViewModel.uiState
                                         .collectAsStateWithLifecycle()
                                     LocalInferenceScreen(

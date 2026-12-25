@@ -127,10 +127,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         }
     }
 
-    override fun resetConversation() {
-        // CPU generation is stateless between calls; WebLLM may keep a GPU KV cache.
-        if (!model.cpu) worker.close()
-    }
+    // The worker calls engine.resetChat() in webgpu.worker.mjs before every
+    // request, and CPU generation is stateless between calls, so the default
+    // no-op resetConversation keeps the loaded model warm across navigation.
 
     override fun close() = worker.close()
 }
