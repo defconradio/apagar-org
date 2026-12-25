@@ -58,15 +58,10 @@ fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
     saveState: InvoiceSaveState,
     onReset: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    val receipt: @Composable () -> Unit = {
         Card(
             modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -86,6 +81,19 @@ fun InvoiceReceiptScreen(
         ReceiptPayment(invoice.invoiceId)
         Spacer(modifier = Modifier.height(10.dp))
         ReceiptActions(invoice, onReset)
+    }
+    if (onDismiss != null) {
+        InvoiceDialog(onDismiss = onDismiss) { receipt() }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            receipt()
+        }
     }
 }
 

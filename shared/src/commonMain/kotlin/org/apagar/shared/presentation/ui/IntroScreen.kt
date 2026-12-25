@@ -242,22 +242,7 @@ fun IntroScreen(
             }
 
             if (showSavedInvoiceCard && savedInvoice != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxSize()
-                        .padding(
-                            top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
-                            start = if (isMobileBanner) 4.dp else 16.dp,
-                            end = if (isMobileBanner) 4.dp else 16.dp
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onDismissSavedInvoice?.invoke() }
-                        ),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+                val savedInvoiceCard: @Composable () -> Unit = {
                     Card(
                         modifier = Modifier
                             .widthIn(max = 540.dp)
@@ -345,6 +330,30 @@ fun IntroScreen(
                                 androidx.compose.material3.Button(onClick = { onOpenSavedInvoice?.invoke(savedInvoice) }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(10.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = HeroInk, contentColor = HeroCream)) { Text("Pagar", fontWeight = FontWeight.Bold) }
                             }
                         }
+                    }
+                }
+                if (homeLinks != null) {
+                    InvoiceDialog(onDismiss = { onDismissSavedInvoice?.invoke() }) {
+                        savedInvoiceCard()
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxSize()
+                            .padding(
+                                top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
+                                start = if (isMobileBanner) 4.dp else 16.dp,
+                                end = if (isMobileBanner) 4.dp else 16.dp
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onDismissSavedInvoice?.invoke() }
+                            ),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        savedInvoiceCard()
                     }
                 }
             }
