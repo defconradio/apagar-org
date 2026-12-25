@@ -1,11 +1,9 @@
 package org.apagar.androidApp
 
-import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.viewModels
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.apagar.shared.App
 import org.apagar.shared.presentation.LocalGoogleSignIn
-import org.apagar.shared.presentation.LocalInferenceSession
 import org.apagar.shared.domain.service.AndroidAuthBrowserBridge
 import org.apagar.shared.presentation.ui.theme.HeroInk
 
@@ -31,11 +28,6 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 private const val SYSTEM_BAR_ALPHA = 0.92f
 
 class MainActivity : ComponentActivity() {
-
-    // Same Activity ViewModelStore default key as compose viewModel(), so this
-    // is the instance AppContent uses to retain the local inference runtime.
-    private val inferenceSession by viewModels<LocalInferenceSession>()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         // White system icons: the strips drawn below fill the system-bar areas with the ink color,
         // the same color as the in-app footer.
@@ -74,12 +66,5 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         AndroidAuthBrowserBridge.handleCallbackUri(intent.dataString)
-    }
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            inferenceSession.trimIfHidden()
-        }
     }
 }
