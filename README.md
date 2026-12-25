@@ -8,6 +8,13 @@
 
 A Kotlin Multiplatform MVVM scaffold implementing **apagar.org** (including its Vercel-deployed Wasm web app) and all six domains of the **GH-600 Agentic AI Systems** study guide. Reference study guide: [GH-600 Public Study Guide gist](https://gist.github.com/defconradio/e4941d7577cbd1e2a1b0ccf346515f74).
 
+## CI triggers
+
+Android, JVM, Wasm, Agent Orchestration and Durable State Handoff run on
+pull requests. To compile the iOS device and simulator targets, select the
+branch under **Actions → CI → Run workflow** and check `run_ios`. This is
+a Linux cross-compile, not a simulator test or a signed iOS build.
+
 ## GH-600 Domain Status
 
 | Domain | Status | Repository evidence |
