@@ -48,7 +48,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
@@ -124,24 +123,6 @@ private fun AppContent(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val closeLocalAi: () -> Unit = {
-        val onAi = navController.currentDestination
-            ?.hasRoute<AppDestination.AiTest>() == true
-        if (onAi && navController.popBackStack()) {
-            val previous = navController.currentDestination
-            val route = when {
-                previous?.hasRoute<AppDestination.Quiz>() == true ->
-                    AppDestination.Quiz.browserPath()
-                previous?.hasRoute<AppDestination.Invoice>() == true ->
-                    navController.currentBackStackEntry
-                        ?.toRoute<AppDestination.Invoice>()
-                        ?.browserPath()
-                        .orEmpty()
-                else -> ""
-            }
-            homeLinks?.replaceRoute?.invoke(route)
-        }
-    }
     val openLocalAi: () -> Unit = {
         scope.launch { drawerState.close() }
         navController.navigate(AppDestination.AiTest) { launchSingleTop = true }
@@ -323,18 +304,6 @@ private fun AppContent(
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
-                        if (homeLinks != null && drawerSelection == DrawerSelection.AI) {
-                            Box(
-                                Modifier.matchParentSize().clickable(
-                                    interactionSource = remember {
-                                        MutableInteractionSource()
-                                    },
-                                    indication = null,
-                                    onClickLabel = "Volver desde el chat",
-                                    onClick = closeLocalAi
-                                )
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -434,7 +403,7 @@ private fun AppContent(
                                     LocalInferenceScreen(
                                         uiState = aiState,
                                         actions = LocalInferenceActions(
-                                            onBack = closeLocalAi,
+                                            onBack = { navController.popBackStack() },
                                             onPromptChange = localInferenceViewModel::updatePrompt,
                                             onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
