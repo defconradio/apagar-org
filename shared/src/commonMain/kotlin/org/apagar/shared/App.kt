@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
@@ -122,6 +124,24 @@ private fun AppContent(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val closeLocalAi: () -> Unit = {
+        val onAi = navController.currentDestination
+            ?.hasRoute<AppDestination.AiTest>() == true
+        if (onAi && navController.popBackStack()) {
+            val previous = navController.currentDestination
+            val route = when {
+                previous?.hasRoute<AppDestination.Quiz>() == true ->
+                    AppDestination.Quiz.browserPath()
+                previous?.hasRoute<AppDestination.Invoice>() == true ->
+                    navController.currentBackStackEntry
+                        ?.toRoute<AppDestination.Invoice>()
+                        ?.browserPath()
+                        .orEmpty()
+                else -> ""
+            }
+            homeLinks?.replaceRoute?.invoke(route)
+        }
+    }
     val openLocalAi: () -> Unit = {
         scope.launch { drawerState.close() }
         navController.navigate(AppDestination.AiTest) { launchSingleTop = true }
@@ -153,6 +173,13 @@ private fun AppContent(
     val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
     val invoiceSaveState by invoiceViewModel.saveState.collectAsStateWithLifecycle()
     var dismissedInvoiceId by remember(signedInUser?.id) { mutableStateOf<String?>(null) }
+    val showInvoice = latestInvoice.let { it != null && it.invoiceId != dismissedInvoiceId }
+    val returnFromInvoice: () -> Unit = {
+        dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
+            ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
+        viewModel.resetQuiz()
+        navController.popBackStack<AppDestination.Home>(inclusive = false)
+    }
     LaunchedEffect(uiState.step, backStackEntry) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
@@ -172,10 +199,7 @@ private fun AppContent(
             when {
                 showAuth -> showAuth = false
                 navController.currentDestination?.hasRoute<AppDestination.Invoice>() == true -> {
-                    dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
-                        ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
-                    viewModel.resetQuiz()
-                    navController.popBackStack<AppDestination.Home>(inclusive = false)
+                    returnFromInvoice()
                 }
                 navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true -> {
                     val currentStep = uiState.step
@@ -190,6 +214,7 @@ private fun AppContent(
                         navController.popBackStack()
                     }
                 }
+                navController.currentDestination?.hasRoute<AppDestination.Home>() == true -> Unit
                 else -> navController.popBackStack()
             }
         }
@@ -284,9 +309,32 @@ private fun AppContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
+                            .clickable(
+                                enabled = homeLinks != null &&
+                                    backStackEntry?.destination
+                                        ?.hasRoute<AppDestination.Home>() == true &&
+                                    showInvoice,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {
+                                    dismissedInvoiceId = latestInvoice?.invoiceId
+                                }
+                            )
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
+                        if (homeLinks != null && drawerSelection == DrawerSelection.AI) {
+                            Box(
+                                Modifier.matchParentSize().clickable(
+                                    interactionSource = remember {
+                                        MutableInteractionSource()
+                                    },
+                                    indication = null,
+                                    onClickLabel = "Volver desde el chat",
+                                    onClick = closeLocalAi
+                                )
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -334,14 +382,11 @@ private fun AppContent(
                                             onDismissSavedInvoice = {
                                                 dismissedInvoiceId = latestInvoice?.invoiceId
                                             },
-                                            showSavedInvoiceCard =
-                                                latestInvoice.let {
-                                                    it != null && it.invoiceId != dismissedInvoiceId
-                                                },
+                                            showSavedInvoiceCard = showInvoice,
                                             isPrimaryActionLoading = authState is AuthUiState.Loading ||
                                                 isLoadingLatestInvoice
                                         )
-                                        if (homeLinks != null) {
+                                        if (homeLinks != null && !showInvoice) {
                                             Box(
                                                 Modifier
                                                     .align(Alignment.BottomEnd)
@@ -389,7 +434,7 @@ private fun AppContent(
                                     LocalInferenceScreen(
                                         uiState = aiState,
                                         actions = LocalInferenceActions(
-                                            onBack = { navController.popBackStack() },
+                                            onBack = closeLocalAi,
                                             onPromptChange = localInferenceViewModel::updatePrompt,
                                             onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
@@ -441,7 +486,12 @@ private fun AppContent(
                                                         AppDestination.Quiz.browserPath()
                                                     )
                                             },
-                                            onDismiss = homeLinks?.onDismissReceipt
+                                            onDismiss = homeLinks?.let { web ->
+                                                {
+                                                    returnFromInvoice()
+                                                    web.replaceRoute("")
+                                                }
+                                            }
                                         )
                                     }
                                 }

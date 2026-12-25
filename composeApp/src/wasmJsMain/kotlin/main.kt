@@ -19,8 +19,17 @@ fun main() {
             homeLinks = WebHomeActions(
                 links = { WebHomeLinks() },
                 launcher = { WebChatLauncher(it) },
-                onDismissReceipt = { window.history.back() },
-                replaceRoute = { route -> window.history.replaceState(null, "", "#$route") },
+                replaceRoute = { route ->
+                    window.history.replaceState(
+                        null,
+                        "",
+                        if (route.isEmpty()) {
+                            window.location.pathname + window.location.search
+                        } else {
+                            "#$route"
+                        }
+                    )
+                },
             )
         )
     }

@@ -2,6 +2,7 @@ package org.apagar.shared.presentation.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -61,9 +63,14 @@ fun InvoiceReceiptScreen(
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null
 ) {
+    val receiptModifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
     val receipt: @Composable () -> Unit = {
         Card(
-            modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+            modifier = if (onDismiss == null) {
+                receiptModifier
+            } else {
+                receiptModifier.pointerInput(Unit) { detectTapGestures(onTap = {}) }
+            },
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = HeroCream),
             border = BorderStroke(2.dp, HeroInk),
