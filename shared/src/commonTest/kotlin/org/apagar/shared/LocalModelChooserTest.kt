@@ -275,4 +275,43 @@ class LocalModelChooserTest {
         assertEquals(1, engine.deleteCalls)
         assertFalse(viewModel.uiState.value.isDownloading)
     }
+
+    @Test
+    fun aPreviouslySavedQwenChoiceOpensOnAGoogleModel() = runTest(testDispatcher) {
+        val engine = FakeModelEngine(effective = "qwen3-0.6b")
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+
+        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, viewModel.uiState.value.modelMenu.effectiveId)
+    }
+
+    @Test
+    fun aManualQwenChoiceSurvivesARefresh() = runTest(testDispatcher) {
+        val engine = FakeModelEngine()
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+
+        viewModel.selectModel("qwen3-0.6b")
+        advanceUntilIdle()
+        viewModel.refreshSupport()
+        advanceUntilIdle()
+
+        assertEquals("qwen3-0.6b", viewModel.uiState.value.modelMenu.effectiveId)
+    }
+
+    @Test
+    fun aNewViewModelOnTheSameEngineOpensGoogleAgain() = runTest(testDispatcher) {
+        val engine = FakeModelEngine()
+        val first = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+
+        first.selectModel("qwen3-0.6b")
+        advanceUntilIdle()
+        assertEquals("qwen3-0.6b", first.uiState.value.modelMenu.effectiveId)
+
+        val reopened = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+
+        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, reopened.uiState.value.modelMenu.effectiveId)
+    }
 }

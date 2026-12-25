@@ -94,7 +94,7 @@ object LocalModelCatalogue {
     )
 
     /** Every known option, best first. */
-    val all: List<LocalModelOption> = listOf(GEMMA_4_E2B, QWEN3_0_6B, GEMMA_3_270M)
+    val all: List<LocalModelOption> = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_0_6B)
 
     /** The option with [id], or null when the id is unknown. */
     fun byId(id: String): LocalModelOption? = all.firstOrNull { it.id == id }

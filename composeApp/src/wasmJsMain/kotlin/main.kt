@@ -1,8 +1,10 @@
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
 import org.apagar.shared.App
+import org.apagar.shared.WebHomeActions
 import org.apagar.shared.di.initKoin
 import org.apagar.shared.di.initLogger
+import org.apagar.shared.presentation.ui.WebChatLauncher
 import org.apagar.shared.presentation.ui.WebHomeLinks
 import kotlinx.browser.document
 
@@ -12,6 +14,11 @@ fun main() {
     initKoin()
 
     ComposeViewport(document.body!!) {
-        App(homeLinks = { openAi -> WebHomeLinks(openAi) })
+        App(
+            homeLinks = WebHomeActions(
+                links = { WebHomeLinks() },
+                launcher = { WebChatLauncher(it) },
+            )
+        )
     }
 }
