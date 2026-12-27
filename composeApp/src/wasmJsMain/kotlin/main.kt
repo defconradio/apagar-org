@@ -1,3 +1,4 @@
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
 import org.apagar.shared.App
@@ -23,5 +24,8 @@ fun main() {
                 replaceRoute = { route -> window.history.replaceState(null, "", "#$route") },
             )
         )
+        LaunchedEffect(Unit) {
+            document.getElementById("startup")?.remove()
+        }
     }
 }
