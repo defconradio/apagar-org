@@ -1,0 +1,24 @@
+# Apagar
+
+> Prueba un chat de IA local y una calculadora de deuda pública en esta demo de Kotlin Multiplatform. Las facturas son simbólicas y no implican pagos.
+
+## ¿Tengo que pagar la factura?
+
+No. La calculadora y la factura son ejemplos para probar la interfaz. No representan deudas personales ni ofrecen asesoramiento financiero.
+
+## ¿Dónde se ejecuta el chat?
+
+La inferencia se ejecuta en tu dispositivo. La disponibilidad depende del navegador, la memoria y el modelo. La primera descarga puede consumir datos y almacenamiento.
+
+## Compatibilidad
+
+La aplicación web necesita JavaScript y WebAssembly con WasmGC y manejo de excepciones. En iPhone y iPad se recomienda Safari con el sistema 18.2 o posterior. La información del proyecto y las páginas legales se pueden leer sin JavaScript.
+
+## Fuentes públicas
+
+- [Inicio](https://apagar.org/)
+- [Información](https://apagar.org/about.html)
+- [Privacidad](https://apagar.org/privacy.html)
+- [Términos](https://apagar.org/terms.html)
+- [Eliminar mis datos](https://apagar.org/delete-account.html)
+- [Código fuente](https://github.com/defconradio/apagar-org)

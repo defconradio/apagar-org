@@ -1,0 +1,16 @@
+# Apagar
+
+> Prueba un chat de IA local y una calculadora de deuda pública en esta demo de Kotlin Multiplatform. Las facturas son simbólicas y no implican pagos.
+
+## Documentación pública
+
+- [Inicio](https://apagar.org/): IA local y deuda simbólica
+- [Información](https://apagar.org/about.html): Cómo funciona la IA local y qué representa la factura simbólica de Apagar. Consulta los requisitos y el acceso a la prueba cerrada de Android.
+- [Privacidad](https://apagar.org/privacy.html)
+- [Términos](https://apagar.org/terms.html)
+- [Eliminar mis datos](https://apagar.org/delete-account.html)
+
+## Optional
+
+- [Guía para agentes](https://apagar.org/llms-full.txt)
+- [Código fuente](https://github.com/defconradio/apagar-org)
