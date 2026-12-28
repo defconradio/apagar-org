@@ -3,34 +3,46 @@ package org.apagar.shared.presentation.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -46,10 +58,16 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
 import org.apagar.shared.resources.Res
+import org.apagar.shared.resources.receipt_check
+import org.apagar.shared.resources.receipt_home
+import org.apagar.shared.resources.receipt_reload
+import org.apagar.shared.resources.receipt_share
 import org.apagar.shared.resources.ar
 import org.apagar.shared.resources.es
 import org.apagar.shared.resources.us
 import org.apagar.shared.resources.ve
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 @Suppress("FunctionNaming")
@@ -58,41 +76,38 @@ fun InvoiceReceiptScreen(
     invoice: DebtInvoice,
     saveState: InvoiceSaveState,
     onReset: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    onDismiss: (() -> Unit)? = null
 ) {
-    val receipt: @Composable () -> Unit = {
+    InvoiceDialog(onDismiss = onDismiss, modifier = modifier, scrollContent = false) {
         Card(
-            modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 540.dp)
+                .fillMaxWidth()
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) },
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = HeroCream),
             border = BorderStroke(2.dp, HeroInk),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                ReceiptHeader(invoice)
-                ReceiptBase(invoice)
-                ReceiptItems(invoice)
-                ReceiptTotal(invoice)
-                ReceiptSaveStatus(saveState)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+                val compact = maxHeight < 280.dp
+                val outerScroll = Modifier.verticalScroll(rememberScrollState())
+                val innerScroll = Modifier.verticalScroll(rememberScrollState())
+                Column(Modifier.fillMaxWidth().then(if (compact) outerScroll else Modifier)) {
+                    Column(if (compact) Modifier else Modifier.weight(1f, fill = false).then(innerScroll)) {
+                        ReceiptHeader(invoice)
+                        ReceiptBase(invoice)
+                        ReceiptItems(invoice)
+                        ReceiptTotal(invoice)
+                        ReceiptSaveStatus(saveState)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    ReceiptPayment(invoice.invoiceId)
+                    Spacer(Modifier.height(10.dp))
+                    ReceiptActions(invoice, onReset, onDismiss)
+                }
             }
-        }
-        Spacer(modifier = Modifier.height(20.dp))
-        ReceiptPayment(invoice.invoiceId)
-        Spacer(modifier = Modifier.height(10.dp))
-        ReceiptActions(invoice, onReset)
-    }
-    if (onDismiss != null) {
-        InvoiceDialog(onDismiss = onDismiss) { receipt() }
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            receipt()
         }
     }
 }
@@ -289,7 +304,7 @@ private fun ReceiptPayment(invoiceId: String) {
             contentColor = HeroCream
         )
     ) {
-        Text("Pagar deuda", fontWeight = FontWeight.Bold)
+        Text("Pagar", fontWeight = FontWeight.Bold)
     }
 
     if (paymentRequested) {
@@ -304,47 +319,45 @@ private fun ReceiptPayment(invoiceId: String) {
     }
 }
 
+private const val COPY_CONFIRMATION_MS = 1800L
+
 @Suppress("FunctionNaming")
 @Composable
-private fun ReceiptActions(invoice: DebtInvoice, onReset: () -> Unit) {
+private fun ReceiptActions(invoice: DebtInvoice, onReset: () -> Unit, onDismiss: () -> Unit) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
-    var copied by remember(invoice.invoiceId) { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OutlinedButton(
-            onClick = {
-                clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
-                copied = true
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-            border = BorderStroke(1.dp, HeroInk)
-        ) {
-            Text(
-                text = if (copied) "Copiado" else "Compartir",
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+    var copyCount by remember(invoice.invoiceId) { mutableIntStateOf(0) }
+    val copied = copyCount > 0
+    if (copied) {
+        LaunchedEffect(invoice.invoiceId, copyCount) {
+            delay(COPY_CONFIRMATION_MS)
+            copyCount = 0
         }
-
-        OutlinedButton(
-            onClick = onReset,
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = HeroInk),
-            border = BorderStroke(1.dp, HeroInk)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        ReceiptActionIcon(
+            label = if (copied) "Copiado" else "Compartir",
+            icon = if (copied) Res.drawable.receipt_check else Res.drawable.receipt_share,
         ) {
-            Text(
-                text = "Disputar",
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+            clipboardManager.setText(AnnotatedString(buildShareSummary(invoice)))
+            copyCount++
+        }
+        ReceiptActionIcon("Inicio", Res.drawable.receipt_home, onDismiss)
+        ReceiptActionIcon("Disputar", Res.drawable.receipt_reload, onReset)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun ReceiptActionIcon(label: String, icon: DrawableResource, onClick: () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        state = rememberTooltipState(),
+        tooltip = { PlainTooltip { Text(label) } },
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(24.dp), tint = HeroInk)
         }
     }
 }

@@ -21,39 +21,45 @@ import androidx.compose.ui.window.DialogProperties
 
 private const val INVOICE_DIALOG_MAX_WIDTH = 540
 
+// 36dp reserves ticker on top of safe drawing insets
+private val ReceiptBottomPadding = 16.dp + 36.dp
+
 /**
- * Full-screen web overlay for invoice content. Tapping the backdrop or the
- * "Volver al inicio" arrow dismisses it; clicks inside the sheet are consumed
- * by a shield so they never reach the backdrop, while real controls still work.
+ * Full-screen overlay for invoice content. Tapping the backdrop or the
+ * "Volver al inicio" arrow dismisses it; interactive content shields itself.
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun InvoiceDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun InvoiceDialog(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrollContent: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(
-                Modifier.matchParentSize().clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = "Volver al inicio",
-                    onClick = onDismiss,
-                ),
-            )
+        Box(
+            modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = "Volver al inicio",
+                onClick = onDismiss,
+            ),
+            contentAlignment = Alignment.TopCenter
+        ) {
             Column(
-                Modifier
-                    .safeDrawingPadding()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                Modifier.safeDrawingPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = if (scrollContent) 16.dp else ReceiptBottomPadding,
+                    )
                     .widthIn(max = INVOICE_DIALOG_MAX_WIDTH.dp)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             ) {
                 BackArrowButton("Volver al inicio", onDismiss)
                 content()
