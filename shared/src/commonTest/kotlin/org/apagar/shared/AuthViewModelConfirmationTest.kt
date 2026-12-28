@@ -1,5 +1,9 @@
 package org.apagar.shared
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -40,6 +44,19 @@ import kotlin.test.assertTrue
 class AuthViewModelConfirmationTest {
 
     private val testDispatcher = StandardTestDispatcher()
+    private val store = ViewModelStore()
+
+    private fun createViewModel(
+        repository: AuthRepository,
+        pkceChallengeFactory: suspend () -> PkceChallenge? = testPkce,
+        initialAccounts: AccountStoreState = AccountStoreState(),
+        openProvider: (String) -> Boolean = { false },
+    ): AuthViewModel = ViewModelProvider.create(
+        store,
+        viewModelFactory {
+            initializer { AuthViewModel(repository, pkceChallengeFactory, initialAccounts, openProvider) }
+        },
+    )[AuthViewModel::class]
 
     @BeforeTest
     fun setUp() {
@@ -48,7 +65,12 @@ class AuthViewModelConfirmationTest {
 
     @AfterTest
     fun tearDown() {
-        Dispatchers.resetMain()
+        // Unregister platform callbacks before removing the dispatcher used by viewModelScope.
+        try {
+            store.clear()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     /** Deterministic stand-in for the wasm factory, which awaits a real `crypto.subtle` promise. */
@@ -135,7 +157,7 @@ class AuthViewModelConfirmationTest {
     fun providerCallbackSignsInWithoutASecondClick() = runTest(testDispatcher) {
         val repository = FakeAuthRepository()
         var launches = 0
-        val viewModel = AuthViewModel(repository, testPkce) {
+        val viewModel = createViewModel(repository, testPkce) {
             launches++
             true
         }
@@ -153,7 +175,7 @@ class AuthViewModelConfirmationTest {
 
     @Test
     fun providerLaunchFailureDoesNotLeaveAStuckSpinner() = runTest(testDispatcher) {
-        val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) { false }
+        val viewModel = createViewModel(FakeAuthRepository(), testPkce) { false }
         viewModel.launchOAuth(AuthProvider.GOOGLE)
         advanceUntilIdle()
         assertIs<AuthUiState.Error>(viewModel.uiState.value)
@@ -162,7 +184,7 @@ class AuthViewModelConfirmationTest {
     @Test
     fun signupNeedingConfirmationParksUiOnConfirmationScreen() = runTest {
         val repository = FakeAuthRepository()
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
 
         viewModel.signUp("pending@apagar.org", "password123")
         advanceUntilIdle()
@@ -177,7 +199,7 @@ class AuthViewModelConfirmationTest {
     @Test
     fun signUpNeverSendsABlankPkceChallenge() = runTest {
         val repository = FakeAuthRepository()
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
 
         viewModel.signUp("pending@apagar.org", "password123")
         advanceUntilIdle()
@@ -191,7 +213,7 @@ class AuthViewModelConfirmationTest {
     fun resendConfirmationEmailReportsSuccessAndTargetsTheSameAddress() = runTest {
         val repository = FakeAuthRepository()
         var challenges = 0
-        val viewModel = AuthViewModel(repository, pkceChallengeFactory = {
+        val viewModel = createViewModel(repository, pkceChallengeFactory = {
             challenges++
             testPkce()
         })
@@ -215,7 +237,7 @@ class AuthViewModelConfirmationTest {
     @Test
     fun resendConfirmationEmailSurfacesRateLimitWithoutLeavingTheScreen() = runTest {
         val repository = FakeAuthRepository(resendResult = ResendConfirmationResult.RateLimited)
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
 
         viewModel.signUp("pending@apagar.org", "password123")
         advanceUntilIdle()
@@ -235,7 +257,7 @@ class AuthViewModelConfirmationTest {
         val repository = FakeAuthRepository(
             signInResult = AuthResult.ConfirmationRequired("pending@apagar.org"),
         )
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
 
         viewModel.signIn("pending@apagar.org", "password123")
         advanceUntilIdle()
@@ -252,7 +274,7 @@ class AuthViewModelConfirmationTest {
             signUpResult = AuthResult.ConfirmationRequired(email),
             signInResult = AuthResult.ConfirmationRequired(email),
         )
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
         viewModel.signUp(email, "password123")
         advanceUntilIdle()
         viewModel.signIn(email, "password123")
@@ -275,7 +297,7 @@ class AuthViewModelConfirmationTest {
             signInResult = AuthResult.Success(AuthSession("google-session", "", null)),
         )
         var launches = 0
-        val viewModel = AuthViewModel(repository, testPkce) {
+        val viewModel = createViewModel(repository, testPkce) {
             launches++
             true
         }
@@ -295,7 +317,7 @@ class AuthViewModelConfirmationTest {
     fun nativeGoogleCancellationReturnsToSignedOutWithoutOpeningTheBrowser() =
         runTest(testDispatcher) {
             var launches = 0
-            val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) {
+            val viewModel = createViewModel(FakeAuthRepository(), testPkce) {
                 launches++
                 true
             }
@@ -312,7 +334,7 @@ class AuthViewModelConfirmationTest {
     fun nativeGoogleFailureSurfacesTheMessageWithoutOpeningTheBrowser() =
         runTest(testDispatcher) {
             var launches = 0
-            val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) {
+            val viewModel = createViewModel(FakeAuthRepository(), testPkce) {
                 launches++
                 true
             }
@@ -328,7 +350,7 @@ class AuthViewModelConfirmationTest {
     @Test
     fun nativeGoogleUnavailableFallsBackToTheBrowserPkceFlow() = runTest(testDispatcher) {
         var launches = 0
-        val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) {
+        val viewModel = createViewModel(FakeAuthRepository(), testPkce) {
             launches++
             true
         }
@@ -348,7 +370,7 @@ class AuthViewModelConfirmationTest {
                 AuthSession("test-token", "", AuthUser("a", "a@example.org")),
             ),
         )
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
         viewModel.signIn("a@example.org", "password123")
         advanceUntilIdle()
         assertIs<AuthUiState.SignedIn>(viewModel.uiState.value)
@@ -371,7 +393,7 @@ class AuthViewModelConfirmationTest {
                 AuthSession("test-token", "", AuthUser("a", "a@example.org")),
             ),
         )
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
         viewModel.signIn("a@example.org", "password123")
         advanceUntilIdle()
 
@@ -390,7 +412,7 @@ class AuthViewModelConfirmationTest {
             ),
         )
         repository.deleteResult = Result.failure(IllegalStateException("HTTP 403"))
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
         viewModel.signIn("a@example.org", "password123")
         advanceUntilIdle()
 
@@ -428,7 +450,7 @@ class AuthViewModelConfirmationTest {
             restoreFailure = AuthResult.Failure("denied", sessionRejected = true)
         }
         val initial = AccountStoreState("u", listOf(SavedAccount("u", "u@example.org", "stale")))
-        val viewModel = AuthViewModel(repository, initialAccounts = initial)
+        val viewModel = createViewModel(repository, initialAccounts = initial)
         advanceUntilIdle()
         assertIs<AuthUiState.SignedOut>(viewModel.uiState.value)
         assertNull(viewModel.accountStore.value.activeUserId)
@@ -440,7 +462,7 @@ class AuthViewModelConfirmationTest {
             restoreFailure = AuthResult.Failure("offline")
         }
         val initial = AccountStoreState("u", listOf(SavedAccount("u", "u@example.org", "stale")))
-        val viewModel = AuthViewModel(repository, initialAccounts = initial)
+        val viewModel = createViewModel(repository, initialAccounts = initial)
         advanceUntilIdle()
         assertIs<AuthUiState.Error>(viewModel.uiState.value)
         assertEquals(initial, viewModel.accountStore.value)
@@ -449,7 +471,7 @@ class AuthViewModelConfirmationTest {
     @Test
     fun dismissEmailConfirmationReturnsToSignedOut() = runTest {
         val repository = FakeAuthRepository()
-        val viewModel = AuthViewModel(repository, testPkce)
+        val viewModel = createViewModel(repository, testPkce)
 
         viewModel.signUp("pending@apagar.org", "password123")
         advanceUntilIdle()
