@@ -15,6 +15,7 @@ expect fun signOutActiveAccount(): AccountStoreState
 expect fun removeSavedAccount(userId: String): AccountStoreState
 expect fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit
 expect fun pushBrowserHistoryState(route: String)
+expect fun replaceBrowserHistoryState(route: String)
 
 /** Reads a Supabase confirmation-link error (`#error_code=otp_expired`) and clears it from the URL. */
 expect fun readAuthCallbackError(): AuthCallbackError?

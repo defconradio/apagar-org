@@ -279,3 +279,8 @@ actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit {
 actual fun pushBrowserHistoryState(route: String) {
     window.history.pushState(null, "", "#$route")
 }
+
+actual fun replaceBrowserHistoryState(route: String) {
+    val url = if (route.isEmpty()) window.location.pathname + window.location.search else "#$route"
+    window.history.replaceState(null, "", url)
+}

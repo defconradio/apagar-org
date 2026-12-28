@@ -54,7 +54,8 @@ a Linux cross-compile, not a simulator test or a signed iOS build.
 
 ## AI local
 
-Open **AI local** in the drawer and tap the model name to see **Modelos locales**.
+Tap the floating chat bubble on the home screen or open **AI local** in the
+drawer. Both shortcuts open the same shared chat. Tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
 why others are disabled. Selecting a model does not download its weights. Tap
 the download arrow to start. To remove a downloaded model, select it, reopen the

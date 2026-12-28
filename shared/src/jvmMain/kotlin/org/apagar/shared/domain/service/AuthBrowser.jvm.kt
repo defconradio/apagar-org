@@ -16,6 +16,7 @@ actual fun signOutActiveAccount(): AccountStoreState = AccountStoreState()
 actual fun removeSavedAccount(userId: String): AccountStoreState = AccountStoreState()
 actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit = {}
 actual fun pushBrowserHistoryState(route: String) = Unit
+actual fun replaceBrowserHistoryState(route: String) = Unit
 actual fun readAuthCallbackError(): AuthCallbackError? = null
 actual suspend fun createPkceChallenge(): PkceChallenge? = null
 actual fun readAuthCallbackPkceCode(): PkceCallback? = null

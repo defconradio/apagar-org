@@ -95,7 +95,6 @@ fun IntroScreen(
     onDismissSavedInvoice: (() -> Unit)? = null,
     showSavedInvoiceCard: Boolean = savedInvoice != null,
     isPrimaryActionLoading: Boolean = false,
-    homeLinks: (@Composable () -> Unit)? = null,
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "hero_cta_shimmer")
     val shimmerPosition by shimmerTransition.animateFloat(
@@ -144,7 +143,7 @@ fun IntroScreen(
             }
         }
 
-        HomeLayout(bannerWidth, homeLinks) {
+        HomeLayout(bannerWidth) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,7 +199,7 @@ fun IntroScreen(
                                 end = ctaEndPadding,
                                 bottom = ctaBottomPadding
                             )
-                            .width(ctaWidth)
+                            .widthIn(min = ctaWidth)
                             .height(ctaHeight)
                             .clip(RoundedCornerShape(if (isMobileBanner) 4.dp else 6.dp))
                             .background(HeroInk.copy(alpha = 0.28f))
@@ -225,6 +224,8 @@ fun IntroScreen(
 
                         Text(
                             text = "60 segundos",
+                            maxLines = 1,
+                            softWrap = false,
                             style = TextStyle(
                                 brush = shimmerBrush,
                                 fontSize = if (isMobileBanner) {
@@ -242,7 +243,7 @@ fun IntroScreen(
             }
 
             if (showSavedInvoiceCard && savedInvoice != null) {
-                val savedInvoiceCard: @Composable () -> Unit = {
+                InvoiceDialog(onDismiss = { onDismissSavedInvoice?.invoke() }) {
                     Card(
                         modifier = Modifier
                             .widthIn(max = 540.dp)
@@ -332,30 +333,6 @@ fun IntroScreen(
                         }
                     }
                 }
-                if (homeLinks != null) {
-                    InvoiceDialog(onDismiss = { onDismissSavedInvoice?.invoke() }) {
-                        savedInvoiceCard()
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxSize()
-                            .padding(
-                                top = topBannerPadding + bannerHeight - if (isMobileBanner) 16.dp else 44.dp,
-                                start = if (isMobileBanner) 4.dp else 16.dp,
-                                end = if (isMobileBanner) 4.dp else 16.dp
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onDismissSavedInvoice?.invoke() }
-                            ),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        savedInvoiceCard()
-                    }
-                }
             }
         }
     }
@@ -365,19 +342,14 @@ fun IntroScreen(
 @Composable
 private fun HomeLayout(
     bannerWidth: Dp,
-    homeLinks: (@Composable () -> Unit)?,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    if (homeLinks == null) {
-        Box(Modifier.fillMaxSize(), content = content)
-        return
-    }
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.fillMaxWidth(), content = content)
-        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) { homeLinks() }
+        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) { HomeLinks() }
     }
 }
 

@@ -2,6 +2,8 @@
 
 ## v0.1.0-alpha.5 - 2026-12-28
 
+- Open local chat from the floating home-screen button on Android and web, or use the existing drawer shortcut.
+- Android and web share the same home buttons and invoice dialogs. Tap outside the chat or an invoice to dismiss it.
 - Android reports expired sign-in links and missing confirmation information, including when returning to an open app. Cancelling the Google account picker still returns to sign-in.
 - Google sign-in now distinguishes an interrupted request, a network issue and a rejected sign-in. The browser remains available when native Google sign-in is unavailable.
 - Local chat prefers an available Google model over a saved Qwen selection when opened. Manual model selection remains available. The ticker keeps moving while chat is open.

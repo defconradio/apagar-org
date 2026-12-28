@@ -204,6 +204,7 @@ actual fun removeSavedAccount(userId: String): AccountStoreState {
 
 actual fun addBrowserPopStateListener(onPopState: () -> Unit): () -> Unit = {}
 actual fun pushBrowserHistoryState(route: String) = Unit
+actual fun replaceBrowserHistoryState(route: String) = Unit
 actual fun readAuthCallbackError(): AuthCallbackError? =
     AndroidAuthBrowserBridge.consumePendingError()?.takeIf { loadAccountStore().activeUserId == null }
 

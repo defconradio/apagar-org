@@ -2,6 +2,7 @@ package org.apagar.shared
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ import kotlinx.coroutines.launch
 import org.apagar.shared.domain.model.QuizActivity
 import org.apagar.shared.domain.service.addBrowserPopStateListener
 import org.apagar.shared.domain.service.pushBrowserHistoryState
+import org.apagar.shared.domain.service.replaceBrowserHistoryState
 import org.apagar.shared.presentation.AuthUiState
 import org.apagar.shared.presentation.AuthViewModel
 import org.apagar.shared.presentation.DebtQuizViewModel
@@ -65,6 +67,7 @@ import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
+import org.apagar.shared.presentation.navigation.syncBrowserRoute
 import org.apagar.shared.presentation.ui.AccountAvatarButton
 import org.apagar.shared.presentation.ui.AccountDeletedDialog
 import org.apagar.shared.presentation.ui.DeleteAccountDialog
@@ -73,6 +76,7 @@ import org.apagar.shared.presentation.ui.AppDrawerSheet
 import org.apagar.shared.presentation.ui.AuthScreen
 import org.apagar.shared.presentation.ui.AuthActions
 import org.apagar.shared.presentation.ui.CalculatingScreen
+import org.apagar.shared.presentation.ui.ChatLauncher
 import org.apagar.shared.presentation.ui.DrawerSelection
 import org.apagar.shared.presentation.ui.IntroScreen
 import org.apagar.shared.presentation.ui.InvoiceReceiptScreen
@@ -91,15 +95,13 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun App(
     modifier: Modifier = Modifier,
-    homeLinks: WebHomeActions? = null,
 ) {
-    AppContent(modifier = modifier, homeLinks = homeLinks)
+    AppContent(modifier = modifier)
 }
 
 @Composable
 private fun AppContent(
     modifier: Modifier = Modifier,
-    homeLinks: WebHomeActions?,
     viewModel: DebtQuizViewModel = koinViewModel(),
     authViewModel: AuthViewModel = koinViewModel(),
     invoiceViewModel: InvoiceReceiptViewModel = koinViewModel(),
@@ -122,10 +124,19 @@ private fun AppContent(
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val closeLocalAi: () -> Unit = {
+        if (navController.currentDestination?.hasRoute<AppDestination.AiTest>() == true &&
+            navController.popBackStack()
+        ) {
+            navController.syncBrowserRoute()
+        }
+    }
     val openLocalAi: () -> Unit = {
         scope.launch { drawerState.close() }
-        navController.navigate(AppDestination.AiTest) { launchSingleTop = true }
-        pushBrowserHistoryState(AppDestination.AiTest.browserPath())
+        if (navController.currentDestination?.hasRoute<AppDestination.AiTest>() != true) {
+            navController.navigate(AppDestination.AiTest) { launchSingleTop = true }
+            pushBrowserHistoryState(AppDestination.AiTest.browserPath())
+        }
     }
     LaunchedEffect(authState) {
         when (authState) {
@@ -153,6 +164,13 @@ private fun AppContent(
     val isLoadingLatestInvoice by invoiceViewModel.isLoadingLatestInvoice.collectAsStateWithLifecycle()
     val invoiceSaveState by invoiceViewModel.saveState.collectAsStateWithLifecycle()
     var dismissedInvoiceId by remember(signedInUser?.id) { mutableStateOf<String?>(null) }
+    val returnFromInvoice: () -> Unit = {
+        dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)?.invoice?.invoiceId
+            ?: latestInvoice?.invoiceId
+        viewModel.resetQuiz()
+        navController.popBackStack<AppDestination.Home>(inclusive = false)
+        replaceBrowserHistoryState("")
+    }
     LaunchedEffect(uiState.step, backStackEntry) {
         val step = uiState.step
         if (step is QuizScreenStep.Result &&
@@ -163,8 +181,7 @@ private fun AppContent(
                 popUpTo<AppDestination.Quiz> { inclusive = true }
                 launchSingleTop = true
             }
-            homeLinks?.replaceRoute?.invoke(destination.browserPath())
-                ?: pushBrowserHistoryState(destination.browserPath())
+            replaceBrowserHistoryState(destination.browserPath())
         }
     }
     DisposableEffect(showAuth, uiState.step, navController) {
@@ -172,10 +189,7 @@ private fun AppContent(
             when {
                 showAuth -> showAuth = false
                 navController.currentDestination?.hasRoute<AppDestination.Invoice>() == true -> {
-                    dismissedInvoiceId = (uiState.step as? QuizScreenStep.Result)
-                        ?.invoice?.invoiceId ?: latestInvoice?.invoiceId
-                    viewModel.resetQuiz()
-                    navController.popBackStack<AppDestination.Home>(inclusive = false)
+                    returnFromInvoice()
                 }
                 navController.currentDestination?.hasRoute<AppDestination.Quiz>() == true -> {
                     val currentStep = uiState.step
@@ -190,6 +204,8 @@ private fun AppContent(
                         navController.popBackStack()
                     }
                 }
+                navController.currentDestination?.hasRoute<AppDestination.AiTest>() == true -> closeLocalAi()
+                navController.currentDestination?.hasRoute<AppDestination.Home>() == true -> Unit
                 else -> navController.popBackStack()
             }
         }
@@ -211,6 +227,7 @@ private fun AppContent(
                                     scope.launch { drawerState.close() }
                                     viewModel.resetQuiz()
                                     navController.popBackStack<AppDestination.Home>(inclusive = false)
+                                    replaceBrowserHistoryState("")
                                 },
                                 onOpenCalculator = {
                                     scope.launch { drawerState.close() }
@@ -277,6 +294,7 @@ private fun AppContent(
                         onLogoClick = {
                             viewModel.resetQuiz()
                             navController.popBackStack<AppDestination.Home>(inclusive = false)
+                            replaceBrowserHistoryState("")
                         },
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                     )
@@ -287,6 +305,16 @@ private fun AppContent(
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
+                        if (drawerSelection == DrawerSelection.AI) {
+                            Box(
+                                Modifier.matchParentSize().clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClickLabel = "Volver desde el chat",
+                                    onClick = closeLocalAi,
+                                )
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -302,7 +330,6 @@ private fun AppContent(
                                 composable<AppDestination.Home> {
                                     Box(Modifier.fillMaxSize()) {
                                         IntroScreen(
-                                            homeLinks = homeLinks?.links,
                                             savedInvoice = latestInvoice,
                                             onOpenSavedInvoice = { invoice ->
                                                 dismissedInvoiceId = invoice.invoiceId
@@ -341,15 +368,10 @@ private fun AppContent(
                                             isPrimaryActionLoading = authState is AuthUiState.Loading ||
                                                 isLoadingLatestInvoice
                                         )
-                                        if (homeLinks != null) {
-                                            Box(
-                                                Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(bottom = 20.dp)
-                                            ) {
-                                                homeLinks.launcher(openLocalAi)
-                                            }
-                                        }
+                                        ChatLauncher(
+                                            onOpenAi = openLocalAi,
+                                            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 20.dp),
+                                        )
                                     }
                                 }
                                 composable<AppDestination.Quiz> {
@@ -389,7 +411,7 @@ private fun AppContent(
                                     LocalInferenceScreen(
                                         uiState = aiState,
                                         actions = LocalInferenceActions(
-                                            onBack = { navController.popBackStack() },
+                                            onBack = closeLocalAi,
                                             onPromptChange = localInferenceViewModel::updatePrompt,
                                             onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
@@ -435,13 +457,11 @@ private fun AppContent(
                                                     popUpTo<AppDestination.Invoice> { inclusive = true }
                                                     launchSingleTop = true
                                                 }
-                                                homeLinks?.replaceRoute
-                                                    ?.invoke(AppDestination.Quiz.browserPath())
-                                                    ?: pushBrowserHistoryState(
-                                                        AppDestination.Quiz.browserPath()
-                                                    )
+                                                replaceBrowserHistoryState(
+                                                    AppDestination.Quiz.browserPath()
+                                                )
                                             },
-                                            onDismiss = homeLinks?.onDismissReceipt
+                                            onDismiss = returnFromInvoice
                                         )
                                     }
                                 }
