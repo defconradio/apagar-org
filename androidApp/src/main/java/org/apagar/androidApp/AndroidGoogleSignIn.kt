@@ -6,6 +6,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -38,12 +39,23 @@ internal class AndroidGoogleSignIn(
             } else {
                 GoogleSignInResult.Unavailable
             }
-        } catch (_: GetCredentialCancellationException) {
-            GoogleSignInResult.Cancelled
-        } catch (_: GetCredentialException) {
-            GoogleSignInResult.Unavailable
+        } catch (error: GetCredentialException) {
+            error.toSignInResult()
         } catch (_: GoogleIdTokenParsingException) {
-            GoogleSignInResult.Unavailable
+            GoogleSignInResult.Failure(
+                "No se pudo leer la respuesta de Google. " +
+                    "Actualiza Servicios de Google Play y vuelve a intentarlo.",
+            )
         }
     }
+}
+
+// Provider exceptions do not establish a root cause (for example a missing SHA registration),
+// so unknown and provider-configuration failures fall back to the browser instead of a message.
+internal fun GetCredentialException.toSignInResult(): GoogleSignInResult = when (this) {
+    is GetCredentialCancellationException -> GoogleSignInResult.Cancelled
+    is GetCredentialInterruptedException -> GoogleSignInResult.Failure(
+        "Se interrumpió el acceso con Google. Vuelve a intentarlo.",
+    )
+    else -> GoogleSignInResult.Unavailable
 }

@@ -218,14 +218,25 @@ class SupabaseAuthRepository(
                 setBody(GoogleTokenRequest(provider = "google", idToken = idToken, nonce = nonce))
             }
             if (!httpResponse.status.isSuccess()) {
-                AuthResult.Failure("No se pudo iniciar sesión con Google")
+                val reason = when (httpResponse.status) {
+                    HttpStatusCode.TooManyRequests ->
+                        "Demasiados intentos. Espera un momento y vuelve a intentarlo."
+                    HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden ->
+                        "El servicio rechazó el acceso con Google. Vuelve a elegir tu cuenta."
+                    else -> "No se pudo iniciar sesión con Google. Inténtalo más tarde."
+                }
+                AuthResult.Failure(reason)
             } else {
                 toAuthResult(true, httpResponse.body<SupabaseAuthResponse>())
             }
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }.getOrElse {
-            AuthResult.Failure("No se pudo iniciar sesión con Google")
+            if (it is io.ktor.utils.io.errors.IOException) {
+                AuthResult.Failure("No se pudo conectar. Revisa tu conexión y vuelve a intentarlo.")
+            } else {
+                AuthResult.Failure("No se pudo iniciar sesión con Google")
+            }
         }
     }
 

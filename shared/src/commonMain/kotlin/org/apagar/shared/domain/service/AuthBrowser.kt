@@ -41,6 +41,7 @@ expect fun addAuthCallbackListener(
     onToken: (String) -> Unit,
 ): () -> Unit
 expect fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit
+expect fun addAuthErrorListener(onError: (AuthCallbackError) -> Unit): () -> Unit
 
 /**
  * Persists the PKCE verifier for an email-confirmation flow so the callback can exchange the

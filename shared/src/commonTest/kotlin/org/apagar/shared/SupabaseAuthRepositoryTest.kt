@@ -333,4 +333,27 @@ class SupabaseAuthRepositoryTest {
         assertEquals("new@example.com", result.email)
         client.close()
     }
+
+    @Test
+    fun googleSignInRejectedHidesTheSupabaseReason() = runTest {
+        val client = clientReturning("""{"msg":"private"}""", HttpStatusCode.Unauthorized)
+        val repository = SupabaseAuthRepository(client, config)
+        val failure = assertIs<AuthResult.Failure>(repository.signInWithGoogle("test", "nonce"))
+        assertTrue(failure.message.contains("rechazó"))
+        assertTrue(!failure.message.contains("private"))
+        client.close()
+    }
+
+    @Test
+    fun googleSignInNetworkFailureReportsConnectionProblem() = runTest {
+        val client = HttpClient(MockEngine {
+            throw io.ktor.utils.io.errors.IOException("private")
+        }) {
+            install(ContentNegotiation) { json(this@SupabaseAuthRepositoryTest.json) }
+        }
+        val repository = SupabaseAuthRepository(client, config)
+        val failure = assertIs<AuthResult.Failure>(repository.signInWithGoogle("test", "nonce"))
+        assertTrue(failure.message.contains("conexión"))
+        client.close()
+    }
 }
