@@ -20,11 +20,11 @@ composeMultiplatform = "1.11.1" # JetBrains Compose plugin version (last AGP 8.x
 jetbrainsNavigation = "2.9.2"
 koin = "4.2.2"
 napier = "2.7.1"
-markdown = "0.7.3"
+markdown = "0.7.18"
 detekt = "1.23.8"
 composeRules = "0.7.0"
 mlkitGenaiPrompt = "1.0.0"
-litertLm = "0.19.1" # Last release built for Java 21; 0.20+ ships class file v69 which AGP 8.10 D8 cannot dex
+litertLm = "0.21.0" # Last release built for Java 21; 0.20+ ships class file v69 which AGP 8.10 D8 cannot dex
 
 [libraries]
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
