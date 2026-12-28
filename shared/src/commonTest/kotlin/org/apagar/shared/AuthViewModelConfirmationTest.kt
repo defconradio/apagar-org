@@ -309,6 +309,23 @@ class AuthViewModelConfirmationTest {
         }
 
     @Test
+    fun nativeGoogleFailureSurfacesTheMessageWithoutOpeningTheBrowser() =
+        runTest(testDispatcher) {
+            var launches = 0
+            val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) {
+                launches++
+                true
+            }
+            viewModel.launchOAuth(
+                AuthProvider.GOOGLE,
+                GoogleSignIn { GoogleSignInResult.Failure("Interrumpido") },
+            )
+            advanceUntilIdle()
+            assertEquals(0, launches)
+            assertEquals(AuthUiState.Error("Interrumpido"), viewModel.uiState.value)
+        }
+
+    @Test
     fun nativeGoogleUnavailableFallsBackToTheBrowserPkceFlow() = runTest(testDispatcher) {
         var launches = 0
         val viewModel = AuthViewModel(FakeAuthRepository(), testPkce) {

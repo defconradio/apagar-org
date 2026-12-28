@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-alpha.5 - 2026-12-28
+
+- Android reports expired sign-in links and missing confirmation information, including when returning to an open app. Cancelling the Google account picker still returns to sign-in.
+- Google sign-in now distinguishes an interrupted request, a network issue and a rejected sign-in. The browser remains available when native Google sign-in is unavailable.
+- Local chat prefers an available Google model over a saved Qwen selection when opened. Manual model selection remains available. The ticker keeps moving while chat is open.
+- Android build `4` (API 36, Android 8.0+). Update through the same channel as your previous installation. Model downloads are optional and not bundled.
+
 ## v0.1.0-alpha.4 - 2026-12-24
 
 - Fixed an Android crash after sign-in when the home screen displayed a saved invoice. All 18 country flags now use PNGs instead of unsupported SVG drawables.

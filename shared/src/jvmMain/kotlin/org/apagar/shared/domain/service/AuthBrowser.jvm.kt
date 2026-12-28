@@ -21,6 +21,7 @@ actual suspend fun createPkceChallenge(): PkceChallenge? = null
 actual fun readAuthCallbackPkceCode(): PkceCallback? = null
 actual fun addAuthCallbackListener(awaitingEmail: () -> String?, onToken: (String) -> Unit): () -> Unit = {}
 actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit = {}
+actual fun addAuthErrorListener(onError: (AuthCallbackError) -> Unit): () -> Unit = {}
 actual fun saveEmailConfirmationVerifier(email: String, codeVerifier: String) = Unit
 actual fun loadEmailConfirmationVerifiers(): List<String> = emptyList()
 actual fun clearEmailConfirmationVerifiers(email: String) = Unit

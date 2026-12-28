@@ -156,6 +156,7 @@ actual fun addAuthCallbackListener(
 }
 
 actual fun addPkceCallbackListener(onCallback: (PkceCallback) -> Unit): () -> Unit = {}
+actual fun addAuthErrorListener(onError: (AuthCallbackError) -> Unit): () -> Unit = {}
 
 actual fun saveEmailConfirmationVerifier(email: String, codeVerifier: String) {
     if (email.isBlank() || codeVerifier.isBlank()) return

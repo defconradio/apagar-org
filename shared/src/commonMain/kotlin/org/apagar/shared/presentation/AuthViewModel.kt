@@ -20,6 +20,7 @@ import org.apagar.shared.domain.service.clearAuthAccessToken
 import org.apagar.shared.domain.service.clearEmailConfirmationVerifiers
 import org.apagar.shared.domain.service.PkceChallenge
 import org.apagar.shared.domain.service.addAuthCallbackListener
+import org.apagar.shared.domain.service.addAuthErrorListener
 import org.apagar.shared.domain.service.addPkceCallbackListener
 import org.apagar.shared.domain.service.createPkceChallenge
 import org.apagar.shared.domain.service.getBrowserOrigin
@@ -82,6 +83,7 @@ class AuthViewModel(
 
     private val removeCallbackListener: () -> Unit
     private val removePkceListener: () -> Unit
+    private val removeErrorListener: () -> Unit
 
     init {
         removeCallbackListener = addAuthCallbackListener(
@@ -90,6 +92,11 @@ class AuthViewModel(
             completeCallbackAuth { repository.getUser(token) }
         }
         removePkceListener = addPkceCallbackListener(::handleCallback)
+        removeErrorListener = addAuthErrorListener { error ->
+            _uiState.update { state ->
+                if (state is AuthUiState.SignedIn) state else AuthUiState.Error(error.userMessage())
+            }
+        }
         val pkceCallback = readAuthCallbackPkceCode()
         val callbackError = if (pkceCallback == null) readAuthCallbackError() else null
         val callbackToken = if (pkceCallback == null && callbackError == null) readAuthCallbackAccessToken() else null
@@ -116,6 +123,7 @@ class AuthViewModel(
     override fun onCleared() {
         removeCallbackListener()
         removePkceListener()
+        removeErrorListener()
         super.onCleared()
     }
 
@@ -245,19 +253,7 @@ class AuthViewModel(
             if (provider == AuthProvider.GOOGLE && googleSignIn != null) {
                 val result = googleSignIn.request()
                 if (_uiState.value !== pending) return@launch
-                when (result) {
-                    GoogleSignInResult.Cancelled -> {
-                        _uiState.value = AuthUiState.SignedOut
-                        return@launch
-                    }
-                    is GoogleSignInResult.Token -> {
-                        completeCallbackAuth {
-                            repository.signInWithGoogle(result.idToken, result.nonce)
-                        }
-                        return@launch
-                    }
-                    GoogleSignInResult.Unavailable -> Unit
-                }
+                if (handleNativeGoogleResult(result)) return@launch
             }
             val launched = runCatching {
                 val pkce = pkceChallengeFactory() ?: return@runCatching false
@@ -269,6 +265,25 @@ class AuthViewModel(
                 _uiState.value = AuthUiState.Error("No se pudo abrir el proveedor. Inténtalo en el navegador.")
             }
         }
+    }
+
+    /** Applies a finished native Google request; returns false when the browser flow must run. */
+    private fun handleNativeGoogleResult(result: GoogleSignInResult): Boolean = when (result) {
+        GoogleSignInResult.Cancelled -> {
+            _uiState.value = AuthUiState.SignedOut
+            true
+        }
+        is GoogleSignInResult.Failure -> {
+            _uiState.value = AuthUiState.Error(result.message)
+            true
+        }
+        is GoogleSignInResult.Token -> {
+            completeCallbackAuth {
+                repository.signInWithGoogle(result.idToken, result.nonce)
+            }
+            true
+        }
+        GoogleSignInResult.Unavailable -> false
     }
 
     fun resetDeletion() {
