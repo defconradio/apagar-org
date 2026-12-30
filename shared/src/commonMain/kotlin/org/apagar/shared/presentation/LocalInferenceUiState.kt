@@ -48,6 +48,7 @@ data class LocalInferenceUiState(
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
     val isSwitching: Boolean = false,
+    val pendingModelId: String? = null,
     val isPreparing: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
@@ -55,6 +56,8 @@ data class LocalInferenceUiState(
     val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
     val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || voice?.busy == true
+    val canSelectModel: Boolean get() = !isBusy || pendingModelId != null
+    val selectedModelId: String? get() = pendingModelId ?: modelMenu.effectiveId
     val canChat: Boolean
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
     val canSubmit: Boolean get() = canChat && !isPreparing && !isBusy

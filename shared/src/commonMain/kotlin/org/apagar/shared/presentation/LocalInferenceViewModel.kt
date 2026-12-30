@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
@@ -43,6 +46,7 @@ class LocalInferenceViewModel(
 
     private var generationJob: Job? = null
     private var preparationJob: Job? = null
+    private val preparationLock = Mutex()
     private var nextMessageId: Long = 1L
 
     /** The catalogue of on-device models and the one the user picked. */
@@ -63,24 +67,34 @@ class LocalInferenceViewModel(
         refreshSupport(openingChat = true)
     }
 
-    fun refreshSupport(openingChat: Boolean = false) {
-        val previous = preparationJob
+    fun refreshSupport(openingChat: Boolean = false, modelId: String? = null) {
+        preparationJob?.cancel()
         preparationJob = viewModelScope.launch {
-            previous?.cancelAndJoin()
-            if (openingChat) modelChoice.selectGemma3OnOpen()
-            val support = prepareLocalInference.support()
-            val menu = modelChoice.menu()
-            _uiState.update {
-                it.copy(
-                    support = support,
-                    modelMenu = menu,
-                    activeModelName = menu.effectiveName,
-                    isSwitching = false,
-                )
-            }
-            // Load the model now so the first real request does not pay for it.
-            if (support.availability == EngineAvailability.AVAILABLE) {
-                _uiState.update { it.copy(isPreparing = true) }
+            // A newer selection can replace a queued one, but cannot bypass the old runtime's cleanup.
+            preparationLock.withLock {
+                if (openingChat) modelChoice.selectGemma3OnOpen()
+                if (modelId != null && !modelChoice.select(modelId)) {
+                    ensureActive()
+                    _uiState.update {
+                        it.copy(isSwitching = false, pendingModelId = null, notice = MODEL_NOT_AVAILABLE)
+                    }
+                    return@withLock
+                }
+                val support = prepareLocalInference.support()
+                val menu = modelChoice.menu()
+                val load = support.availability == EngineAvailability.AVAILABLE
+                ensureActive()
+                _uiState.update {
+                    it.copy(
+                        support = support,
+                        modelMenu = menu,
+                        activeModelName = menu.effectiveName,
+                        isSwitching = false,
+                        pendingModelId = null,
+                        isPreparing = load,
+                    )
+                }
+                if (!load) return@withLock
                 try {
                     prepareLocalInference.warmUp()
                 } finally {
@@ -98,16 +112,10 @@ class LocalInferenceViewModel(
      * deleted.
      */
     fun selectModel(modelId: String) {
-        if (_uiState.value.isBusy || modelId == _uiState.value.modelMenu.effectiveId) return
-        _uiState.update { it.copy(isSwitching = true, notice = null) }
-        viewModelScope.launch {
-            preparationJob?.cancelAndJoin()
-            if (!modelChoice.select(modelId)) {
-                _uiState.update { it.copy(isSwitching = false, notice = MODEL_NOT_AVAILABLE) }
-                return@launch
-            }
-            refreshSupport()
-        }
+        val current = _uiState.value
+        if (!current.canSelectModel || modelId == current.selectedModelId) return
+        _uiState.update { it.copy(isSwitching = true, pendingModelId = modelId, notice = null) }
+        refreshSupport(modelId = modelId)
     }
 
     fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null) {

@@ -112,9 +112,9 @@ private fun ModelChoices(
                     UnavailableModelRow(choice)
                     return@forEach
                 }
-                val selected = choice.id == menu.effectiveId
+                val selected = choice.id == state.selectedModelId
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModelRow(choice, selected, state.isBusy, Modifier.weight(1f)) {
+                    ModelRow(choice, selected, !state.canSelectModel, Modifier.weight(1f)) {
                         if (!selected) actions.onSelectModel(choice.id)
                         onDismiss()
                     }
