@@ -97,7 +97,8 @@ internal class ChatVoice(
             }
             state.update { it.copy(notice = message) }
         } finally {
-            state.update { it.copy(voice = voice.copy(ready = installed)) }
+            val idle = voice.copy(ready = installed, language = engine.language)
+            state.update { it.copy(voice = idle) }
         }
         // Release the recording busy state before entering the normal send path.
         if (submit && state.value.canSend) sendPrompt()
@@ -109,6 +110,10 @@ internal class ChatVoice(
                 val phase = if (it.voice?.phase == VoicePhase.FINISHING) VoicePhase.FINISHING else VoicePhase.LISTENING
                 it.copy(voice = it.voice?.copy(phase = phase, preview = preview))
             }
+        }
+        // Save only a completed, nonempty dictation, never a provisional guess or a cancelled recording.
+        if (result.text.isNotBlank() && engine.language == VoiceLanguage.AUTO) {
+            VoiceLanguage.entries.firstOrNull { it.code == result.language }?.let { engine.language = it }
         }
         state.update {
             if (result.text.isBlank()) it.copy(notice = "No se detectó voz. Inténtalo de nuevo.")

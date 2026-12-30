@@ -44,6 +44,7 @@ class ChatVoiceTest {
         voice.act(VoiceAction.CANCEL)
         runCurrent()
         assertEquals("My draft", state.value.prompt)
+        assertEquals(VoiceLanguage.AUTO, state.value.voice?.language)
         assertFalse(state.value.isBusy)
         voice.act(VoiceAction.RECORD)
         runCurrent()
@@ -52,6 +53,38 @@ class ChatVoiceTest {
         assertEquals("My draft final", state.value.prompt)
         assertTrue(state.value.messages.isEmpty())
         assertFalse(state.value.isBusy)
+    }
+
+    @Test
+    fun remembersTheFirstLanguageUntilAnExplicitChangeOrRedetection() = runTest {
+        val engine = FakeVoice()
+        val state = MutableStateFlow(LocalInferenceUiState())
+        val voice = ChatVoice(this, engine, state) { error("No model available") }
+        runCurrent()
+        fun dictate() {
+            voice.act(VoiceAction.RECORD)
+            runCurrent()
+            voice.act(VoiceAction.SEND)
+            runCurrent()
+        }
+
+        engine.finalDictation = Dictation("", "en")
+        dictate()
+        assertEquals(VoiceLanguage.AUTO, engine.language)
+        engine.finalDictation = Dictation("Hola", "es")
+        dictate()
+        assertEquals(VoiceLanguage.ES, state.value.voice?.language)
+        dictate()
+        assertEquals(VoiceLanguage.ES, engine.lastRecordingLanguage)
+        voice.select(VoiceLanguage.EN)
+        dictate()
+        assertEquals(VoiceLanguage.EN, engine.lastRecordingLanguage)
+        assertEquals(VoiceLanguage.EN, state.value.voice?.language)
+        voice.select(VoiceLanguage.AUTO)
+        engine.finalDictation = Dictation("Hello", "en")
+        dictate()
+        assertEquals(VoiceLanguage.AUTO, engine.lastRecordingLanguage)
+        assertEquals(VoiceLanguage.EN, state.value.voice?.language)
     }
 
     @Test
@@ -73,17 +106,21 @@ class ChatVoiceTest {
     }
 
     private class FakeVoice : SpeechRecognitionEngine {
-        private val result = CompletableDeferred<Dictation>()
+        private var result = CompletableDeferred<Dictation>()
+        var finalDictation = Dictation("final", "es")
+        var lastRecordingLanguage = VoiceLanguage.AUTO
         override var language = VoiceLanguage.AUTO
         override suspend fun ready() = true
         override suspend fun download(progress: (Int) -> Unit) = Unit
         override suspend fun delete() = Unit
         override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
-            onUpdate(Dictation("partial"))
+            result = CompletableDeferred()
+            lastRecordingLanguage = language
+            onUpdate(Dictation("partial", "es"))
             return result.await()
         }
         override fun finish() {
-            result.complete(Dictation("final"))
+            result.complete(finalDictation)
         }
     }
 }

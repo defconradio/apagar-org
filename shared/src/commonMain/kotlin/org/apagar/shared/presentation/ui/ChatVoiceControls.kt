@@ -2,8 +2,7 @@
 
 package org.apagar.shared.presentation.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,11 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -37,8 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -46,15 +41,15 @@ import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.VoiceState
-import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
-import org.apagar.shared.presentation.ui.theme.HeroIceBlue
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.StampRed
 
 @Composable
 internal expect fun rememberMicRequest(onResult: (Boolean) -> Unit): () -> Unit
 
 private const val VOICE_INFO = "TinyASR · 68,2 MiB. El audio se procesa en este dispositivo y no se guarda."
+private const val MIC_HINT = "Toca el micrófono para dictar. Mantén pulsado para cambiar el idioma."
 
 @Composable
 internal fun VoiceButton(
@@ -64,11 +59,35 @@ internal fun VoiceButton(
     select: (VoiceLanguage) -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
+    var showLanguages by remember(enabled) { mutableStateOf(false) }
     val request = rememberMicRequest { act(if (it) VoiceAction.RECORD else VoiceAction.DENIED) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (voice.ready) VoiceLanguagePicker(voice.language, enabled, select)
-        ChatIconButton(ChatGlyph.MIC, "Dictar mensaje", enabled = enabled) {
-            if (voice.ready) request() else confirm = true
+    Box(
+        Modifier.size(48.dp).combinedClickable(
+            enabled = enabled,
+            role = Role.Button,
+            onLongClickLabel = "Cambiar idioma del dictado",
+            onLongClick = { showLanguages = true },
+            onClick = { if (voice.ready) request() else confirm = true },
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        ChatIcon(
+            ChatGlyph.MIC,
+            "Dictar mensaje: ${voice.language.label}",
+            if (enabled) HeroDeepBlue else HeroDeepBlue.copy(alpha = 0.4f),
+        )
+        DropdownMenu(
+            expanded = showLanguages,
+            onDismissRequest = { showLanguages = false },
+            containerColor = HeroCream,
+        ) {
+            VoiceLanguage.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    leadingIcon = { RadioButton(selected = option == voice.language, onClick = null) },
+                    onClick = { showLanguages = false; select(option) },
+                )
+            }
         }
     }
     if (confirm) {
@@ -76,7 +95,7 @@ internal fun VoiceButton(
             onDismissRequest = { confirm = false },
             containerColor = HeroCream,
             title = { Text("Reconocimiento de voz") },
-            text = { Text("$VOICE_INFO\n\nEspañol e inglés. Tras la descarga, toca el micrófono para dictar.") },
+            text = { Text("$VOICE_INFO\n\nEspañol e inglés. $MIC_HINT") },
             confirmButton = {
                 TextButton(onClick = { confirm = false; act(VoiceAction.DOWNLOAD) }) { Text("Descargar") }
             },
@@ -87,43 +106,10 @@ internal fun VoiceButton(
 
 private val VoiceLanguage.label: String
     get() = when (this) {
-        VoiceLanguage.AUTO -> "Automático (ES / EN)"
+        VoiceLanguage.AUTO -> "Detectar y recordar (ES / EN)"
         VoiceLanguage.ES -> "Español"
         VoiceLanguage.EN -> "English"
     }
-
-@Composable
-private fun VoiceLanguagePicker(language: VoiceLanguage, enabled: Boolean, select: (VoiceLanguage) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { contentDescription = "Idioma del dictado: ${language.label}" }
-            .clickable(enabled = enabled, role = Role.Button) { open = true },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier.background(HeroIceBlue, CircleShape).padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (language == VoiceLanguage.AUTO) "Auto" else language.code.uppercase(),
-                color = ChatActionBlue,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
-            DropdownChevronIcon(Modifier.padding(start = 3.dp).size(14.dp))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = HeroCream) {
-            VoiceLanguage.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    leadingIcon = { RadioButton(selected = option == language, onClick = null) },
-                    onClick = { open = false; select(option) },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun VoiceOptions(
@@ -135,7 +121,7 @@ internal fun VoiceOptions(
 ) {
     var confirming by remember { mutableStateOf(false) }
     Text("Reconocimiento de voz", style = MaterialTheme.typography.titleSmall)
-    Text(VOICE_INFO, style = MaterialTheme.typography.bodySmall)
+    Text("$VOICE_INFO $MIC_HINT", style = MaterialTheme.typography.bodySmall)
     Column(Modifier.selectableGroup()) {
         VoiceLanguage.entries.forEach { language ->
             Row(
