@@ -53,10 +53,11 @@ private fun outdatedChrome(): DeviceSupport = DeviceSupport(
 @Suppress("TooGenericExceptionCaught")
 private suspend fun availabilitySupport(): DeviceSupport =
     try {
-        val availability = toAvailability(jsStringToKotlin(LanguageModel.availability().await()))
+        val status = jsStringToKotlin(nanoAvailability().await())
+        val availability = toAvailability(status)
         DeviceSupport(
             availability = availability,
-            summary = summaryFor(availability),
+            summary = summaryFor(status),
             canDownload = availability == EngineAvailability.DOWNLOADABLE,
         )
     } catch (e: Throwable) {
@@ -78,31 +79,35 @@ private suspend fun CoroutineScope.downloadAndWait(onProgress: (Float?) -> Unit)
                 delay(POLL_INTERVAL_MS)
             }
         }
-        beginModelDownload().await()
-        monitor.cancel()
+        try {
+            beginModelDownload().await()
+        } finally {
+            monitor.cancel()
+        }
         onProgress(1f)
         DownloadOutcome.Completed
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (e: Throwable) {
         Napier.w("Descarga del modelo local falló", e)
         DownloadOutcome.Failed(e.message ?: "Falló la descarga del modelo local")
     }
 
-private fun summaryFor(availability: EngineAvailability): String = when (availability) {
-    EngineAvailability.AVAILABLE ->
+private fun summaryFor(status: String): String = when (status) {
+    STATUS_AVAILABLE ->
         "Modelo Gemini Nano disponible en el navegador."
-    EngineAvailability.DOWNLOADABLE ->
-        "El modelo Gemini Nano aún no está descargado. Pulsa el botón para descargarlo " +
-            "(requiere un gesto del usuario)."
-    EngineAvailability.DOWNLOADING ->
-        "El modelo Gemini Nano se está descargando."
-    EngineAvailability.UNAVAILABLE ->
+    STATUS_DOWNLOADABLE ->
+        "Pulsa el botón de descarga para que Chrome descargue Gemini Nano."
+    STATUS_DOWNLOADING ->
+        "Chrome ya está descargando Gemini Nano. Pulsa el botón de descarga para ver el progreso."
+    else ->
         "Este equipo no puede ejecutar Gemini Nano (revisa RAM, núcleos de CPU y espacio libre)."
 }
 
 private fun toAvailability(status: String): EngineAvailability = when (status) {
     STATUS_AVAILABLE -> EngineAvailability.AVAILABLE
-    STATUS_DOWNLOADABLE -> EngineAvailability.DOWNLOADABLE
-    STATUS_DOWNLOADING -> EngineAvailability.DOWNLOADING
+    // A browser-wide download is not an app download. Only the user's button starts our progress UI.
+    STATUS_DOWNLOADABLE, STATUS_DOWNLOADING -> EngineAvailability.DOWNLOADABLE
     else -> EngineAvailability.UNAVAILABLE
 }
 
@@ -145,9 +150,7 @@ class ChromePromptLlmEngine : LlmEngine {
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {
             val availability = support().availability
-            if (availability != EngineAvailability.DOWNLOADABLE &&
-                availability != EngineAvailability.DOWNLOADING
-            ) {
+            if (availability != EngineAvailability.DOWNLOADABLE) {
                 return@coroutineScope DownloadOutcome.NotAvailable
             }
             downloadAndWait(onProgress)
