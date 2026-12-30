@@ -3,6 +3,7 @@ package org.apagar.shared.di
 import android.content.Context
 import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
 import org.apagar.shared.data.repository.LocalModelSelectionRepository
+import org.apagar.shared.data.service.AndroidSpeechEngine
 import org.apagar.shared.data.service.LiteRtLlmEngine
 import org.apagar.shared.data.service.MlKitLlmEngine
 import org.apagar.shared.data.service.StubLlmEngine
@@ -10,6 +11,7 @@ import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository as SelectionRepository
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -20,6 +22,11 @@ private val geminiNanoEngine = named("geminiNano")
 /** Qualifier for the Gemma fallback engine. */
 private val gemmaEngine = named("gemma")
 private const val GLOBAL_PROMPT = "global_prompt"
+
+// Only the Android application host has a microphone and a storage Context.
+val androidSpeechModule = module {
+    factory<SpeechRecognitionEngine> { AndroidSpeechEngine(get()) }
+}
 
 actual val platformModule: Module = module {
     // On-device Gemini Nano via ML Kit GenAI Prompt API (AICore). Only runs on devices whose

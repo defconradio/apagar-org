@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -410,6 +412,12 @@ private fun AppContent(
                                         .collectAsStateWithLifecycle()
                                     LocalInferenceScreen(
                                         uiState = aiState,
+                                        // The chat already ends above the ticker and navigation bar.
+                                        modifier = Modifier.consumeWindowInsets(
+                                            PaddingValues(
+                                                bottom = paddingValues.calculateBottomPadding() + TICKER_HEIGHT,
+                                            ),
+                                        ),
                                         actions = LocalInferenceActions(
                                             onBack = closeLocalAi,
                                             onPromptChange = localInferenceViewModel::updatePrompt,
@@ -417,9 +425,10 @@ private fun AppContent(
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,
                                             onClear = localInferenceViewModel::clearConversation,
-                                            onDownloadModel = {
+                                            onDownloadModel = { includeVoice ->
                                                 localInferenceViewModel.manageModelFile(
                                                     ModelFileAction.DOWNLOAD,
+                                                    includeVoice = includeVoice,
                                                 )
                                             },
                                             onDeleteModel = {
@@ -430,6 +439,7 @@ private fun AppContent(
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
                                             onSaveSettings = localInferenceViewModel::saveSettings,
+                                            onVoice = localInferenceViewModel.voiceAction,
                                         ),
                                     )
                                 }
@@ -471,7 +481,7 @@ private fun AppContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(TICKER_HEIGHT)
                             .background(HeroInk.copy(alpha = 0.88f))
                             .clipToBounds(),
                         contentAlignment = Alignment.CenterStart
@@ -649,6 +659,7 @@ private fun AppTopBar(
 }
 
 private const val TOP_BAR_HEIGHT_DP = 68
+private val TICKER_HEIGHT = 36.dp
 private const val HEADER_TOP_PADDING_DP = 12
 private const val HEADER_LOGO_HEIGHT_DP = 48
 

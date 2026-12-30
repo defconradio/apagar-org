@@ -107,6 +107,17 @@ class HybridLlmEngineTest {
     }
 
     @Test
+    fun preselectsGemma270mWhenNanoAlsoNeedsADownload() = runTest {
+        val gemma = ModelChoice("gemma-3-270m", "Gemma 3 270M", "", enabled = true, isAppOwned = true)
+        val primary = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMINI_NANO)
+        val fallback = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMMA_LITERT, menu = listOf(gemma))
+        val hybrid = HybridLlmEngine(primary, fallback)
+        assertEquals(gemma.id, hybrid.modelMenu().effectiveId)
+        assertFalse(primary.downloadCalled)
+        assertFalse(fallback.downloadCalled)
+    }
+
+    @Test
     fun keepsThePrimaryWhenItOnlyNeedsTheModelDownloaded() = runTest {
         // A downloadable primary is still the better runtime: the user should get Gemini Nano.
         val primary = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMINI_NANO)

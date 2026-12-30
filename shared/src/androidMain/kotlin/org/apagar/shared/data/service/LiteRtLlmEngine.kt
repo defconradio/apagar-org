@@ -43,8 +43,7 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  * afterwards. [LlmEngine.downloadModel] performs that download and [LlmEngine.deleteModel] removes
  * it again, so a user who no longer wants on-device inference can reclaim the space.
  *
- * Which model is used depends on the device: the catalogue is ordered best-first and the first
- * option whose RAM requirement the device meets is chosen. Inference prefers the GPU backend and
+ * [LocalModelResolver] chooses a model independently of the menu order. Inference prefers the GPU and
  * falls back to the CPU when the GPU cannot run the model — some devices advertise a GPU that the
  * runtime cannot use.
  */
@@ -109,7 +108,7 @@ class LiteRtLlmEngine(
             DownloadOutcome.NotAvailable
         } else {
             withContext(Dispatchers.IO) {
-                ModelDownloader.download(storage.url(), storage.file, onProgress)
+                ModelDownloader.download(storage.url(), storage.file, storage.option, onProgress)
             }
         }
     }
@@ -124,7 +123,9 @@ class LiteRtLlmEngine(
         val effective = resolver.option()?.id
         val storage = resolver.store()
         return LocalModelMenu(
-            choices = LocalModelChooser.choices(deviceCapabilities.totalMemoryBytes),
+            choices = LocalModelChooser.choices(
+                deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
+            ),
             effectiveId = effective,
             // The menu describes the file that is actually on disk, so the action row can offer to
             // fetch or delete the right one.
@@ -136,7 +137,9 @@ class LiteRtLlmEngine(
         val option = LocalModelCatalogue.byId(modelId) ?: return false
         // A model the device cannot hold would be killed by the kernel mid-generation, so it is
         // refused here rather than after a multi-gigabyte download.
-        val fits = LocalModelChooser.fits(option, deviceCapabilities.totalMemoryBytes)
+        val fits = LocalModelChooser.fits(
+            option, deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
+        )
         return if (fits) {
             // Switching models invalidates the loaded runtime, so it is released and the next
             // generation loads the new one.
@@ -166,17 +169,17 @@ class LiteRtLlmEngine(
         }
     }
 
-    override fun generateStreamWithUsage(
-        prompt: String,
-        tokenBudget: Int,
-    ): Flow<GenerationChunk> = flow {
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         // Keep the native conversation alive until streaming finishes or is cancelled.
         runtimeMutex.withLock {
             // Reuse the loaded engine, not the native conversation containing the last reply.
             runtime.resetConversation()
-            val (active, option) = ensureConversation() ?: return@withLock
+            val (active, option) = ensureConversation() ?: run {
+                emit(GenerationChunk.Failure("No se pudo abrir el modelo local. Revisa la memoria disponible."))
+                return@withLock
+            }
             val last = StringBuilder()
-            active.sendMessageAsync(prompt, extraContext = promptExtras(option))
+            active.sendMessageStream(prompt, extraContext = promptExtras(option))
                 .cancelNativeOnStop(active::cancelProcess)
                 .collect { message ->
                     val text = message.textOrEmpty()
@@ -224,11 +227,10 @@ class LiteRtLlmEngine(
 }
 
 /**
- * Per-model entries for the Jinja chat template, sent with every prompt. The Qwen3 LiteRT-LM
- * conversion exposes `enable_thinking` there; disabling it keeps replies free of reasoning blocks.
+ * Request direct replies rather than spending device time generating hidden reasoning tokens.
  */
 internal fun promptExtras(option: LocalModelOption): Map<String, Any> =
-    if (option == LocalModelCatalogue.QWEN3_0_6B) {
+    if (option == LocalModelCatalogue.QWEN3_0_6B || option == LocalModelCatalogue.MEDGEMMA_2_E4B) {
         mapOf("enable_thinking" to false)
     } else {
         emptyMap()

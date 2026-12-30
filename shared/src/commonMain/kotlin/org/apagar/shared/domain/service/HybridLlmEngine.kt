@@ -8,6 +8,7 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.PlatformModel
@@ -16,10 +17,8 @@ import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 /**
  * Routes a request to the best on-device runtime available.
  *
- * The primary engine is preferred whenever it can run — on a device with the AICore service, Gemini
- * Nano is faster and costs nothing to ship. The fallback only takes over when the primary is
- * *incapable*, never when it merely failed: a transient error in the primary is reported to the user
- * instead of being silently masked by a slower model that would hide the real problem.
+ * Prefer an installed platform engine over an automatic file selection. When both need downloads,
+ * start with the lightweight Gemma option. Never switch engines to mask a generation failure.
  *
  * This class is pure Kotlin so the routing rules can be unit tested without a device.
  */
@@ -132,19 +131,26 @@ class HybridLlmEngine(
         fallback.close()
     }
 
-    /**
-     * Without an explicit file selection, the primary wins whenever it reports itself as available, as
-     * downloadable, or as currently downloading; the fallback is used only when the primary cannot
-     * run here at all.
-     */
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
         // The fallback knows its own catalogue, including browser-only ONNX models.
         val pinned = selection?.load()?.modelId
         val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned
-        val candidates = if (preferFile) listOf(fallback, primary) else listOf(primary, fallback)
-        val engine = candidates.firstOrNull {
-            it.support().availability != EngineAvailability.UNAVAILABLE
+        val engine = if (preferFile && fallback.support().availability != EngineAvailability.UNAVAILABLE) {
+            fallback
+        } else {
+            when (primary.support().availability) {
+                EngineAvailability.UNAVAILABLE -> fallback.takeUnless {
+                    it.support().availability == EngineAvailability.UNAVAILABLE
+                }
+                EngineAvailability.DOWNLOADABLE -> {
+                    val menu = fallback.modelMenu()
+                    if (menu.effectiveId == LocalModelCatalogue.GEMMA_3_270M.id || menu.effectiveModelBytes != null) {
+                        fallback
+                    } else primary
+                }
+                else -> primary
+            }
         }
         resolved = engine
         return engine

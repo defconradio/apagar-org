@@ -49,8 +49,9 @@ internal class BrowserModel private constructor(
         gpuReason = when {
             !hasWebGpu() -> "Tu navegador no ofrece WebGPU. Actualízalo y comprueba la aceleración por hardware."
             result == null -> "No se pudo iniciar WebGPU. Revisa el almacenamiento y los permisos del navegador."
-            result.unsupported -> "WebGPU no encontró una GPU compatible. Revisa los controladores gráficos."
-            result.bufferMiB != null -> "La GPU debe admitir búferes de al menos ${result.bufferMiB} MiB."
+            result.unsupported -> "El navegador no ofrece una GPU para WebGPU. Revisa la aceleración gráfica."
+            result.failure == "features" -> "La GPU no admite shader-f16."
+            (result.bufferMiB ?: 0) > 0 -> "La GPU debe admitir búferes de al menos ${result.bufferMiB} MiB."
             else -> null
         }
         blockedReason = gpuReason
@@ -72,7 +73,7 @@ internal class BrowserModel private constructor(
         val state = when {
             cached -> "$runtime · Descargado en este navegador"
             cpu -> requirements
-            else -> "$runtime · $requirements"
+            else -> "$runtime · ${weights.description}"
         }
         return if (cpu && gpuReason != null) "$state. $gpuReason" else state
     }
@@ -87,9 +88,16 @@ internal class BrowserModel private constructor(
         requirements = buildList {
             add("HTTPS o localhost, procesos web en segundo plano y almacenamiento local habilitado.")
             gpuWeights?.let {
-                add("WebGPU con aceleración por hardware. ${it.description} (memoria estimada).")
+                add("WebGPU con aceleración por hardware. ${it.description}.")
                 if (id == LocalModelCatalogue.GEMMA_4_E2B.id) {
                     add("La GPU debe admitir búferes de almacenamiento de al menos 192 MiB.")
+                }
+                if (id == LocalModelCatalogue.MEDGEMMA_2_E4B.id) {
+                    add("WebGPU con shader-f16 y búferes de al menos 320 MiB. Se recomiendan 8 GB de memoria gráfica.")
+                }
+                if (cpuWeights == null) {
+                    add("Este modelo requiere WebGPU. Para usar la CPU, elige Gemma 3 o Qwen.")
+                    add("En Chrome, revisa chrome://gpu. En Linux, comprueba también si Vulkan está habilitado.")
                 }
             }
             cpuWeights?.let {
@@ -103,6 +111,7 @@ internal class BrowserModel private constructor(
         private const val QWEN_GPU_BYTES = 335_372_288L
         private const val QWEN_CPU_BYTES = 617_687_478L
         private const val GEMMA_4_BYTES = 2_797_577_798L
+        private const val MEDGEMMA_BYTES = 4_458_180_626L
         private const val GEMMA_270M_BYTES = 323_175_770L
         private const val GEMMA_1B_BYTES = 859_454_179L
 
@@ -125,6 +134,14 @@ internal class BrowserModel private constructor(
                 LocalModelCatalogue.QWEN3_0_6B.displayName,
                 gpuWeights = Weights(QWEN_GPU_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
                 cpuWeights = Weights(QWEN_CPU_BYTES, "~630 MB de descarga · Más lento que WebGPU"),
+            ),
+            BrowserModel(
+                LocalModelCatalogue.MEDGEMMA_2_E4B.id,
+                LocalModelCatalogue.MEDGEMMA_2_E4B.displayName,
+                gpuWeights = Weights(
+                    MEDGEMMA_BYTES,
+                    "4,46 GB · Conversión experimental de adrboaventura · Solo texto",
+                ),
             ),
         )
     }

@@ -1,0 +1,95 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package org.apagar.shared.data.service
+
+import kotlinx.browser.localStorage
+import kotlinx.coroutines.channels.Channel
+import kotlinx.serialization.json.Json
+import org.apagar.shared.domain.service.Dictation
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceLanguage
+import kotlin.js.JsAny
+import kotlin.js.js
+
+private const val LANGUAGE = "apagar.voice.language"
+
+private external interface VoiceSession : JsAny {
+    fun stop()
+    fun close()
+}
+
+private external interface VoiceEvent : JsAny {
+    val done: Boolean
+    val failed: Boolean
+    val ready: Boolean
+    val progress: Int?
+    val seconds: Int?
+    val lang: String?
+    val events: String?
+}
+
+@Suppress("UnusedParameter")
+private fun startVoice(
+    command: String,
+    language: String,
+    base: String,
+    hashes: String,
+    reply: (VoiceEvent) -> Unit,
+): VoiceSession = js("globalThis.apagarVoice(command, language, base, JSON.parse(hashes), reply)")
+
+internal class BrowserSpeechEngine : SpeechRecognitionEngine {
+    private var active: VoiceSession? = null
+    override var language = VoiceLanguage.entries.firstOrNull {
+        it.code == runCatching { localStorage.getItem(LANGUAGE) }.getOrNull()
+    } ?: VoiceLanguage.AUTO
+        set(value) {
+            field = value
+            runCatching { localStorage.setItem(LANGUAGE, value.code) }
+        }
+
+    override suspend fun ready() = run("check") {}.ready
+    override suspend fun download(progress: (Int) -> Unit) {
+        check(run("download") { it.progress?.let(progress) }.ready)
+    }
+    override suspend fun delete() {
+        run("delete") {}
+    }
+
+    override fun finish() {
+        active?.stop()
+    }
+
+    override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
+        val transcript = TinyTranscript()
+        var preview = Dictation()
+        run("record") { reply ->
+            preview = Dictation(
+                reply.events?.let(transcript::accept) ?: preview.text,
+                reply.lang ?: preview.language,
+                reply.seconds ?: preview.seconds,
+            )
+            onUpdate(preview)
+        }
+        return preview
+    }
+
+    private suspend fun run(command: String, update: (VoiceEvent) -> Unit): VoiceEvent {
+        val events = Channel<VoiceEvent>(Channel.UNLIMITED)
+        val session = startVoice(command, language.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes)) {
+            events.trySend(it)
+        }
+        active = session
+        try {
+            while (true) {
+                val event = events.receive()
+                check(!event.failed)
+                update(event)
+                if (event.done) return event
+            }
+        } finally {
+            events.close()
+            session.close()
+            active = null
+        }
+    }
+}

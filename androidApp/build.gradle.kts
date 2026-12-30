@@ -18,6 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "org.apagar.androidApp"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26 // Matches shared: ML Kit GenAI Prompt API (AICore) requires API 26+
         targetSdk = 36
         versionCode = 4
@@ -98,6 +99,7 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.core)
     androidTestImplementation(libs.androidx.espresso.core)
 
     // Static Analysis

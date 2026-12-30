@@ -28,15 +28,19 @@ class LocalModelFiles(
      *
      * The progress is reported as a fraction, so the UI does not have to know the file size.
      */
-    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String) {
+    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String, onDownloaded: () -> Unit) {
         if (isBusy) return
         scope.launch {
             isBusy = true
             onStateChange(true, 0f)
-            val outcome = useCase.downloadModel { fraction -> onProgress(fraction) }
-            onStateChange(false, null)
-            isBusy = false
+            val outcome = try {
+                useCase.downloadModel(onProgress)
+            } finally {
+                onStateChange(false, null)
+                isBusy = false
+            }
             report(outcome, unavailableMessage)
+            if (outcome == DownloadOutcome.Completed) onDownloaded()
         }
     }
 

@@ -20,6 +20,8 @@ data class LocalModelOption(
     val sizeBytes: Long,
     /** Total device RAM required for the model to run without being killed. */
     val minTotalMemoryBytes: Long,
+    /** When present, both the digest and size are exact and checked before installation. */
+    val sha256: String? = null,
 ) {
     /** The download size in megabytes, rounded, for display. */
     val sizeMegabytes: Long get() = sizeBytes / BYTES_PER_MEGABYTE
@@ -39,7 +41,7 @@ data class LocalModelOption(
 /**
  * The models this app knows how to run.
  *
- * Three tiers, so the app has something to offer on every device:
+ * Three general-purpose tiers and a separate, opt-in medical research model:
  *
  * * **Gemma 4 E2B** — Google's current open-weights small model. The LiteRT-LM conversion is
  *   published by Google's own AI Edge organisation and is ungated, so it downloads with no token
@@ -52,8 +54,7 @@ data class LocalModelOption(
  *   LiteRT-LM conversion comes from a third-party Hugging Face mirror, pinned to a fixed commit
  *   so the file the app downloads cannot silently change under it.
  *
- * The device picks the best option it can run; the choice can be overridden through configuration
- * when a deployment wants to pin a specific model.
+ * Menu order is independent of the default selection in [LocalModelChooser].
  */
 object LocalModelCatalogue {
 
@@ -93,8 +94,21 @@ object LocalModelCatalogue {
         minTotalMemoryBytes = 3L * 1024 * 1024 * 1024,
     )
 
-    /** Every known option, best first. */
-    val all: List<LocalModelOption> = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_0_6B)
+    // Public mirror of LiteRT Community revision 077ef7b1dcf9f25bc846966d45fbe7f9264a3ddc.
+    val MEDGEMMA_2_E4B = LocalModelOption(
+        id = "medgemma-2-e4b",
+        displayName = "MedGemma 2 E4B",
+        downloadUrl =
+            "https://huggingface.co/fidele007/medgemma-2-e4b-it-litert-lm/resolve/" +
+                "6cd80e31f8208cdd13d04706355911b1a3f15553/medgemma-2-e4b-it.litertlm",
+        fileName = "medgemma-2-e4b-it.litertlm",
+        sizeBytes = 4_692_606_976L,
+        minTotalMemoryBytes = 12L * 1024 * 1024 * 1024,
+        sha256 = "559f7104cf562b26d201019879ab3f122b5566817915bdb3b86099c3e6f4d793",
+    )
+
+    val general = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_0_6B)
+    val all = general + MEDGEMMA_2_E4B
 
     /** The option with [id], or null when the id is unknown. */
     fun byId(id: String): LocalModelOption? = all.firstOrNull { it.id == id }

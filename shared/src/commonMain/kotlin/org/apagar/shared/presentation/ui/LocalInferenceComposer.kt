@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.VoiceAction
+import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
@@ -56,11 +58,9 @@ private const val DISABLED_CONTENT_ALPHA = 0.55f
 internal fun ChatComposer(
     uiState: LocalInferenceUiState,
     showMetrics: Boolean,
-    onPromptChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
+    actions: LocalInferenceActions,
 ) {
-    val canSend = uiState.prompt.isNotBlank() && !uiState.isRunning && !uiState.isOverBudget
+    val canSend = uiState.canSend
     val borderColor = if (uiState.isOverBudget) StampRed else HeroInk
 
     Column(
@@ -82,17 +82,24 @@ internal fun ChatComposer(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ComposerTextInput(
-                    prompt = uiState.prompt,
-                    onPromptChange = onPromptChange,
-                    onSubmit = if (canSend) onSend else null,
-                    modifier = Modifier.weight(1f),
-                )
+                val voice = uiState.voice
+                if (voice != null && voice.recording) {
+                    VoiceRecording(voice, uiState.prompt, actions.onVoice)
+                } else {
+                    ComposerTextInput(
+                        prompt = uiState.prompt,
+                        onPromptChange = actions.onPromptChange,
+                        onSubmit = if (canSend) actions.onRun else null,
+                        modifier = Modifier.weight(1f),
+                    )
+                    voice?.let { VoiceButton(it, !uiState.isBusy, actions.onVoice) }
+                }
+                val listening = voice?.phase == VoicePhase.LISTENING
                 ComposerActionButton(
                     isRunning = uiState.isRunning,
-                    canSend = canSend,
-                    onSend = onSend,
-                    onStop = onStop,
+                    canSend = canSend || listening,
+                    onSend = { if (listening) actions.onVoice(VoiceAction.SEND) else actions.onRun() },
+                    onStop = actions.onStop,
                 )
             }
         }

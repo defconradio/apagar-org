@@ -57,9 +57,30 @@ a Linux cross-compile, not a simulator test or a signed iOS build.
 Tap the floating chat bubble on the home screen or open **AI local** in the
 drawer. Both shortcuts open the same shared chat. Tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
-why others are disabled. Selecting a model does not download its weights. Tap
-the download arrow to start. To remove a downloaded model, select it, reopen the
+why others are disabled. On a fresh installation without a ready model, the
+picker defaults to Gemma 3 270M where supported. Selection never starts a download.
+If voice is missing, check **Incluir dictado por voz** to also download it after
+the chat model succeeds. The box starts unchecked and does not request microphone
+access. Tap the download arrow to start. To remove a downloaded model, select it, reopen the
 picker, tap the red trash icon beside its name and confirm.
+
+**Voice dictation (Wasm and 64-bit Android):** tap the microphone to download
+TinyASR, TinyLID and Silero VAD (~68.2 MiB of weights). Tap again to allow
+microphone access and start dictating. Auto detects Spanish or English once per
+recording; choose a fixed language under **Ajustes del chat** for faster starts.
+Tap the send arrow to finish dictation and send the final text to the local
+model, or the trash icon to cancel. Audio stays in memory on the device.
+If no chat model is ready or the prompt is too long, the text stays in the draft.
+Remove the speech models separately in chat settings. Web capture needs
+HTTPS or localhost and browser storage.
+
+The bundled Android JNI libraries are built from the same
+[TinyASR revision](https://github.com/defconradio/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84)
+as the browser runtime (Apache-2.0; Silero VAD is MIT). To rebuild on Linux
+with Rust 1.101 and Android NDK r27d, set `ANDROID_NDK_HOME`, run
+`rustup target add aarch64-linux-android x86_64-linux-android` and then
+`scripts/build_voice_android.sh`. Normal debug builds need neither toolchain.
+
 **Prompts stay on the device**: the app downloads
 runtime files and weights, but never falls back to a cloud inference service.
 
@@ -86,10 +107,13 @@ AI local
 │   └── Android → ML Kit → AICore
 │
 ├── Android · LiteRT-LM
+│   ├── Gemma 3 270M · CPU
+│   ├── MedGemma 2 E4B
 │   ├── Qwen3 0.6B
 │   └── Gemma 4 E2B
 │
 ├── Browser GPU · WebLLM → WebGPU
+│   ├── MedGemma 2 E4B · experimental community conversion
 │   ├── Qwen3 0.6B
 │   └── Gemma 4 E2B
 │
@@ -108,10 +132,11 @@ browser settings. Each worker runs on the device displaying the page, not the we
 | Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
 |---|---|---|---|---|---|
 | Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
-| Gemma 3 270M | No | CPU | CPU | CPU | No |
+| Gemma 3 270M | CPU | CPU | CPU | CPU | No |
 | Qwen3 0.6B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
 | Gemma 3 1B | No | CPU | CPU | CPU | No |
 | Gemma 4 E2B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
+| MedGemma 2 E4B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
 Each cell names the runtime the app can use, **not a guarantee that a particular
 device can run the model**. **No** means this scaffold has no implementation for
@@ -128,6 +153,25 @@ you can compare across Android and the browser.
 | Qwen3 0.6B | ~328 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
 | Gemma 3 1B | — | — | ~880 MB | CPU only |
 | Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
+| MedGemma 2 E4B | ~4.69 GB | 12 GB | ~4.46 GB | 8 GB recommended |
+
+**MedGemma 2 E4B** is an optional text-only research model in this app, not a medical
+device or a substitute for professional advice. It is subject to the
+[HAI-DEF terms and section 3.2 restrictions](https://developers.google.com/health-ai-developer-foundations/terms).
+No model weights or Hugging Face credentials ship in the app.
+
+- Select the model and tap the same download arrow as for other models.
+  Android downloads directly into private storage from a
+  [pinned public mirror](https://huggingface.co/fidele007/medgemma-2-e4b-it-litert-lm/tree/6cd80e31f8208cdd13d04706355911b1a3f15553).
+  It checks the entire file against the [LiteRT Community bundle](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm)'s
+  size and SHA-256 before installation, including after a resumed download.
+  Like Gemma 4 and Qwen, it tries GPU first and falls back to CPU if initialization fails.
+- Web: the [community WebLLM conversion by adrboaventura](https://huggingface.co/adrboaventura/medgemma-2-E4B-it-q4f16_1-MLC/tree/860afc12874d10a79bb8b6967c9f87668cbec0bc)
+  uses the same WebGPU worker as Qwen and Gemma 4. It requires `shader-f16`
+  and buffers of at least 320 MiB. There is no CPU fallback for browser MedGemma.
+  The previous experimental `.litertlm` browser cache cannot be reused or
+  automatically removed. Android does not need another download.
+- TinyASR dictation supplies text to the selected model, just like typing.
 
 Qwen3 was upgraded on Android from the old INT8 build: the new file is a fresh
 download, it does not reuse the previous cache. To reclaim the space taken by the
@@ -156,8 +200,9 @@ old file, delete the model in the previous version of the app before upgrading.
 ### How the scaffold works
 
 1. Koin binds the shared `LlmEngine` interface to platform implementations.
-   `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
-   Nano and then the device fallback. The browser defaults to Qwen before Gemma.
+   `HybridLlmEngine` honors a supported saved file selection, otherwise prefers
+   ready Gemini Nano, installed general-purpose models and then Gemma 3 270M.
+   A saved Qwen selection without weights still resets to a compatible Google model.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
    `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
    [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or

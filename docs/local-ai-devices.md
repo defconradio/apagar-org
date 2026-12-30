@@ -14,10 +14,10 @@ in the Android app, not an app-maintained device allowlist.
 | Test environment | What to check |
 | --- | --- |
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
-| Android without AICore | LiteRT-LM offers Gemma 4 E2B (10 GB total RAM) or Qwen3 0.6B (4 GB). Unknown RAM is not treated as zero. Look for the required RAM on disabled rows. |
-| Firefox with WebGPU | Without a saved choice, Qwen is the default. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. Gemma 3 uses the CPU. |
+| Android without AICore | A fresh install defaults to Gemma 3 270M (3 GB RAM). Look for the required RAM on disabled rows. No download should start on opening chat. |
+| Firefox with WebGPU | Without a saved or installed model, Gemma 3 270M is the CPU default. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
 | Firefox without WebGPU | Look for **CPU (WASM)** on Qwen and both Gemma 3 models. Gemma 4 should explain why WebGPU is unavailable. |
-| Chrome with Gemini Nano but no WebGPU | Nano remains the default unless you saved a different choice. Select Qwen to try the CPU runtime. |
+| Chrome with Gemini Nano but no WebGPU | Ready Nano remains the default unless you saved a different choice. If Nano needs a download, expect Gemma 3 270M instead. |
 | Chrome with both APIs | Choose Qwen, reload and check the selection. Switching to Nano restores the default route. |
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
 | iOS native / desktop JVM | The stub lists the missing runtimes. Safari in a browser is the Wasm target, not the native iOS target. |
@@ -307,6 +307,28 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
 
 ## Follow the WebGPU path
 
+MedGemma uses the same WebLLM worker as Qwen and Gemma 4. Its text-only Q4F16
+conversion requires `shader-f16` and both GPU buffer limits to reach 320 MiB.
+Without a WebGPU adapter, MedGemma should explain the limitation, Qwen should probe its CPU export,
+and the Gemma 3 models should remain available where Wasm SIMD and storage work.
+Support for Chrome's built-in Nano model does not imply WebGPU availability.
+
+On Linux, `chrome://gpu` can report WebGPU enabled while `requestAdapter()`
+returns no adapter. The menu checks the same `high-performance` preference
+as WebLLM. If both Gemma 4 and MedGemma report no GPU and Vulkan is disabled,
+try an isolated Chrome profile on Vulkan-capable hardware. This leaves your
+normal profile unchanged:
+
+```sh
+google-chrome --user-data-dir="$HOME/.config/apagar-chrome-vulkan" --enable-features=Vulkan http://localhost:8188/
+```
+
+Reuse the same profile, host and port to keep using downloaded models. Browser
+storage is not shared between profiles or between localhost and 127.0.0.1.
+If you used the experimental browser LiteRT build, its separate `litertlm-models`
+storage bucket is not a WebLLM installation. The new build leaves it untouched.
+Use the previous build's model delete action before switching if you need that space.
+
 1. Open **AI local** and compare the disabled rows and download sizes in Firefox
    and Chrome. Each browser keeps a separate cache, even at the same URL.
 2. The Wasm Koin module wires `ChromePromptLlmEngine` and `BrowserLlmEngine` into
@@ -315,6 +337,7 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
 3. Click the download arrow. WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)
    or `gemma-4-E2B-it-q4f32_1-MLC` (roughly 2.8 GB) from Hugging Face and the compiled
    model library from MLC's GitHub repository. Both variants avoid requiring `shader-f16`.
+   MedGemma (~4.46 GB) uses a pinned community package on Hugging Face for both weights and library.
    Budget about 2 GB of graphics memory for Qwen and 4 GB for Gemma.
    An adapter is not a guarantee of sufficient memory. Private browsing, storage quotas
    and site data eviction can prevent reuse.

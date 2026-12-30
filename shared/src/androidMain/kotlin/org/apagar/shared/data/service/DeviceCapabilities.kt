@@ -2,6 +2,7 @@ package org.apagar.shared.data.service
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 
 /**
  * What the device can realistically run.
@@ -14,6 +15,7 @@ import android.content.Context
  */
 data class DeviceCapabilities(
     val totalMemoryBytes: Long,
+    val installedMemoryBytes: Long = totalMemoryBytes,
 ) {
     /**
      * True when the device has enough RAM to host the model. [MIN_TOTAL_MEMORY_BYTES] is the total
@@ -36,7 +38,11 @@ data class DeviceCapabilities(
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val info = ActivityManager.MemoryInfo()
             manager?.getMemoryInfo(info)
-            return DeviceCapabilities(totalMemoryBytes = info.totalMem)
+            // The advertised figure includes RAM reserved by the kernel on 12 GB phones.
+            val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                maxOf(info.advertisedMem, info.totalMem)
+            } else info.totalMem
+            return DeviceCapabilities(info.totalMem, installed)
         }
     }
 }

@@ -1,6 +1,8 @@
 package org.apagar.shared.presentation.ui
 
 import androidx.compose.runtime.Immutable
+import org.apagar.shared.domain.service.VoiceLanguage
+import org.apagar.shared.presentation.VoiceAction
 
 /** Callbacks for [LocalInferenceScreen]. */
 @Immutable
@@ -11,9 +13,10 @@ data class LocalInferenceActions(
     val onSelectStarter: (String) -> Unit,
     val onStop: () -> Unit,
     val onClear: () -> Unit,
-    val onDownloadModel: () -> Unit,
+    val onDownloadModel: (includeVoice: Boolean) -> Unit,
     val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
     val onSelectModel: (String) -> Unit,
-    val onSaveSettings: (String, Int?) -> Unit,
+    val onSaveSettings: (String, Int?, VoiceLanguage?) -> Unit,
+    val onVoice: (VoiceAction) -> Unit,
 )

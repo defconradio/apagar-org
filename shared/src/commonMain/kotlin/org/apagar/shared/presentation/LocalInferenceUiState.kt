@@ -39,6 +39,7 @@ data class LocalInferenceUiState(
         summary = "Comprobando disponibilidad del modelo local…",
     ),
     val prompt: String = "",
+    val voice: VoiceState? = null,
     val globalPrompt: String = "",
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
@@ -53,9 +54,10 @@ data class LocalInferenceUiState(
     /** The models the user can choose from, and the one that is pinned. */
     val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
-    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning
+    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || voice?.busy == true
     val canChat: Boolean
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
+    val canSend: Boolean get() = canChat && prompt.isNotBlank() && !isBusy && !isOverBudget
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
     val canStartDeletion: Boolean

@@ -13,6 +13,8 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /**
@@ -24,6 +26,7 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
  */
 class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
+    speech: SpeechRecognitionEngine? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -33,6 +36,9 @@ class LocalInferenceViewModel(
         ),
     )
     val uiState: StateFlow<LocalInferenceUiState> = _uiState.asStateFlow()
+    private val voice = speech?.let { ChatVoice(viewModelScope, it, _uiState) { sendPrompt() } }
+
+    val voiceAction: (VoiceAction) -> Unit = { voice?.act(it) }
 
     private var generationJob: Job? = null
     private var preparationJob: Job? = null
@@ -103,7 +109,8 @@ class LocalInferenceViewModel(
         }
     }
 
-    fun saveSettings(prompt: String, count: Int?) {
+    fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null) {
+        if (language != null) voice?.select(language)
         if (prompt.trim() != _uiState.value.globalPrompt) {
             val saved = prepareLocalInference.saveGlobalPrompt(prompt)
             _uiState.update {
@@ -132,9 +139,9 @@ class LocalInferenceViewModel(
 
     /** Sends the current composer text or the selected starter. */
     fun sendPrompt(rawPrompt: String = _uiState.value.prompt) {
-        val trimmed = rawPrompt.trim()
         val current = _uiState.value
-        if (trimmed.isEmpty() || current.isRunning || !current.canChat) return
+        val trimmed = rawPrompt.trim()
+        if (trimmed.isEmpty() || current.isBusy || !current.canChat) return
 
         val userMsgId = nextMessageId++
         val assistantMsgId = nextMessageId++
@@ -166,17 +173,7 @@ class LocalInferenceViewModel(
             preparationJob?.join()
             prepareLocalInference(trimmed).collect { event ->
                 when (event) {
-                    is LocalGenerationEvent.Partial -> _uiState.update { state ->
-                        state.copy(
-                            messages = replaceMessage(
-                                messages = state.messages,
-                                id = assistantMsgId,
-                                text = event.text,
-                                isStreaming = true,
-                                metrics = event.metrics,
-                            ),
-                        )
-                    }
+                    is LocalGenerationEvent.Partial -> _uiState.update { it.streamingReply(assistantMsgId, event) }
                     is LocalGenerationEvent.Done -> {
                         applyResult(
                             state = _uiState,
@@ -227,7 +224,7 @@ class LocalInferenceViewModel(
      * Both are long-running operations on a multi-gigabyte file, so they share one entry point and
      * share the busy state that stops a second operation from starting on top of the first.
      */
-    fun manageModelFile(action: ModelFileAction) {
+    fun manageModelFile(action: ModelFileAction, includeVoice: Boolean = false) {
         val state = _uiState.value
         val allowed = when (action) {
             ModelFileAction.DELETE -> state.canStartDeletion
@@ -239,6 +236,9 @@ class LocalInferenceViewModel(
             ModelFileAction.DOWNLOAD -> modelFiles.download(
                 onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
                 unavailableMessage = DOWNLOAD_UNAVAILABLE,
+                onDownloaded = {
+                    if (includeVoice && _uiState.value.voice?.ready == false) voice?.act(VoiceAction.DOWNLOAD)
+                },
             )
 
             ModelFileAction.DELETE -> modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
@@ -310,6 +310,9 @@ private fun applyResult(
         }
     }
 }
+
+private fun LocalInferenceUiState.streamingReply(id: Long, event: LocalGenerationEvent.Partial) =
+    copy(messages = replaceMessage(messages, id, event.text, isStreaming = true, metrics = event.metrics))
 
 private fun failedTurnState(
     state: LocalInferenceUiState,

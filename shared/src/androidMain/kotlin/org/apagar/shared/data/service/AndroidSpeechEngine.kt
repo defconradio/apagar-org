@@ -1,0 +1,200 @@
+package org.apagar.shared.data.service
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import java.io.File
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.service.Dictation
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceLanguage
+
+private const val SAMPLE_RATE = 16_000
+private const val BLOCK = SAMPLE_RATE / 10
+private const val MAX_PENDING = SAMPLE_RATE * 10
+private const val PCM_SCALE = 32768f
+private const val CAPTURE_BUFFER_BYTES = BLOCK * 4
+private const val PERCENT = 100
+private const val LANGUAGE = "voice_language"
+
+private object TinyNative {
+    external fun detect(lid: ByteArray, vad: ByteArray, pcm: FloatArray, size: Int, final: Boolean): String?
+    external fun open(model: String, vad: String, english: Boolean): Long
+    external fun push(handle: Long, pcm: FloatArray?, size: Int): ByteArray?
+    external fun close(handle: Long)
+}
+
+internal class AndroidSpeechEngine(private val context: Context) : SpeechRecognitionEngine {
+    private val files = File(context.noBackupFilesDir, "tinyasr-v1")
+    private val prefs = context.getSharedPreferences("local_ai", Context.MODE_PRIVATE)
+    override var language: VoiceLanguage
+        get() = VoiceLanguage.entries.firstOrNull { it.code == prefs.getString(LANGUAGE, null) } ?: VoiceLanguage.AUTO
+        set(value) = prefs.edit().putString(LANGUAGE, value.code).apply()
+
+    @Volatile private var stopping = false
+
+    override suspend fun ready() = withContext(Dispatchers.IO) {
+        VoiceFiles.hashes.keys.all { File(files, it).length() > 0 }
+    }
+
+    override suspend fun download(progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        check(files.isDirectory || files.mkdirs())
+        val count = VoiceFiles.hashes.size
+        VoiceFiles.hashes.entries.forEachIndexed { index, (name, hash) ->
+            val target = File(files, name)
+            if (target.length() > 0) return@forEachIndexed
+            val archive = File(files, "$name.gz")
+            val result = ModelDownloader.download(VoiceFiles.BASE + archive.name, archive) { fraction ->
+                ensureActive()
+                progress(((index + (fraction ?: 0f)) * PERCENT / count).toInt())
+            }
+            check(result == DownloadOutcome.Completed)
+            unpack(archive, target, hash)
+        }
+    }
+
+    private suspend fun unpack(archive: File, target: File, hash: String) {
+        val temp = File(files, "${target.name}.tmp")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val source = DigestInputStream(archive.inputStream().buffered(), digest)
+            source.use {
+                GZIPInputStream(it).use { gzip -> inflate(gzip, temp) }
+            }
+            currentCoroutineContext().ensureActive()
+            check(digest.digest().toHexString() == hash && temp.renameTo(target))
+        } finally {
+            archive.delete()
+            temp.delete()
+        }
+    }
+
+    private fun inflate(input: GZIPInputStream, file: File) {
+        file.outputStream().use { input.copyTo(it) }
+    }
+
+    override suspend fun delete() = withContext(Dispatchers.IO) {
+        check(!files.exists() || files.deleteRecursively())
+    }
+
+    override fun finish() {
+        stopping = true
+    }
+
+    override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
+        stopping = false
+        return withContext(Dispatchers.IO) {
+            try {
+                System.loadLibrary("tinyasr")
+            } catch (missing: UnsatisfiedLinkError) {
+                throw IllegalStateException("TinyASR ABI", missing)
+            }
+            val queue = Channel<FloatArray>(capacity = 100)
+            // Keep reading the microphone while the decoder opens the selected language model.
+            val capture = launch { capture(queue) }
+            val decoder = VoiceDecoder(files, language)
+            try {
+                for (block in queue) {
+                    ensureActive()
+                    onUpdate(decoder.accept(block))
+                }
+                decoder.accept(null)
+            } finally {
+                capture.cancel()
+                decoder.close()
+            }
+        }
+    }
+
+    private suspend fun capture(queue: Channel<FloatArray>) {
+        check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        val mono = AudioFormat.CHANNEL_IN_MONO
+        val format = AudioFormat.ENCODING_PCM_16BIT
+        val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, mono, format)
+        check(min > 0)
+        val bufferSize = maxOf(min, CAPTURE_BUFFER_BYTES)
+        val mic = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, mono, format, bufferSize)
+        try {
+            mic.startRecording()
+            check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            val buffer = ShortArray(BLOCK)
+            while (!stopping && currentCoroutineContext().isActive) {
+                val size = mic.read(buffer, 0, BLOCK)
+                check(size > 0)
+                queue.send(FloatArray(size) { buffer[it] / PCM_SCALE })
+            }
+        } finally {
+            mic.release()
+            queue.close()
+        }
+    }
+}
+
+private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
+    private val transcript = TinyTranscript()
+    private val pending = FloatArray(MAX_PENDING + BLOCK)
+    private var buffered = 0
+    private var nextDetection = SAMPLE_RATE * 2
+    private var elapsed = 0
+    private var lang = if (language == VoiceLanguage.AUTO) "" else language.code
+    private var handle = 0L
+    private var text = ""
+
+    fun accept(block: FloatArray?): Dictation {
+        elapsed += block?.size ?: 0
+        if (handle == 0L) {
+            if (block != null) {
+                block.copyInto(pending, buffered)
+                buffered += block.size
+            }
+            val shouldDetect = buffered >= nextDetection || block == null
+            if (lang.isEmpty() && buffered > 0 && shouldDetect) {
+                detect(block == null)
+            }
+            if (lang.isNotEmpty() && buffered > 0) {
+                val name = if (lang == "en") VoiceFiles.EN else VoiceFiles.ES
+                handle = TinyNative.open(File(files, name).path, File(files, VoiceFiles.VAD).path, lang == "en")
+                check(handle != 0L)
+                push(pending, buffered)
+            }
+        } else if (block != null) {
+            push(block, block.size)
+        }
+        if (block == null && handle != 0L) push(null, 0)
+        return Dictation(text, lang, elapsed / SAMPLE_RATE)
+    }
+
+    private fun detect(final: Boolean) {
+        lang = checkNotNull(
+            TinyNative.detect(
+                File(files, VoiceFiles.LID).readBytes(), File(files, VoiceFiles.VAD).readBytes(),
+                pending, buffered, final,
+            ),
+        )
+        if (lang.isEmpty() && buffered >= MAX_PENDING) {
+            pending.copyInto(pending, 0, buffered - SAMPLE_RATE, buffered)
+            buffered = SAMPLE_RATE
+        }
+        nextDetection = minOf(buffered + SAMPLE_RATE, MAX_PENDING)
+    }
+
+    private fun push(block: FloatArray?, size: Int) {
+        val events = checkNotNull(TinyNative.push(handle, block, size))
+        text = transcript.accept(events.decodeToString())
+    }
+
+    fun close() = TinyNative.close(handle)
+}

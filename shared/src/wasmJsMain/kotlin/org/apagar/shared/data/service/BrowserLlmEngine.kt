@@ -9,6 +9,7 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.service.GenerationChunk
@@ -26,7 +27,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         models.forEach { it.probe(worker) }
         val pinned = WebModelSelection.load()?.modelId
         val compatible = models.filter { it.availability != EngineAvailability.UNAVAILABLE }
-        model = compatible.firstOrNull { it.id == pinned } ?: compatible.firstOrNull() ?: models.first()
+        model = compatible.firstOrNull { it.id == pinned }
+            ?: LocalModelChooser.defaultModel(compatible, BrowserModel::id) { it.cached }
+            ?: models.first()
         initialized = true
     }
 
@@ -69,10 +72,15 @@ internal class BrowserLlmEngine : UsageReportingEngine {
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (!support().canDownload) return DownloadOutcome.NotAvailable
-        val result = worker.execute("download", model) { onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f)) }
+        var failure: String? = null
+        val result = worker.execute("download", model, onFailure = { failure = it }) {
+            onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f))
+        }
         return if (result?.cached == true) {
             model.cached = true
             DownloadOutcome.Completed
+        } else if (failure == "quota") {
+            DownloadOutcome.Failed("No hay espacio en el navegador. Libera espacio y vuelve a intentarlo.")
         } else {
             val memory = if (model.cpu) "RAM" else "gráfica"
             DownloadOutcome.Failed(

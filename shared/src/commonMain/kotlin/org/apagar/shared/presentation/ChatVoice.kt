@@ -1,0 +1,119 @@
+package org.apagar.shared.presentation
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.apagar.shared.domain.service.Dictation
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceLanguage
+
+enum class VoiceAction { DOWNLOAD, DELETE, RECORD, SEND, CANCEL, DENIED }
+enum class VoicePhase { IDLE, DOWNLOADING, DELETING, STARTING, LISTENING, FINISHING }
+
+data class VoiceState(
+    val ready: Boolean = false,
+    val language: VoiceLanguage = VoiceLanguage.AUTO,
+    val phase: VoicePhase = VoicePhase.IDLE,
+    val progress: Int = 0,
+    val preview: Dictation = Dictation(),
+) {
+    val busy get() = phase != VoicePhase.IDLE
+    val recording get() = phase == VoicePhase.STARTING || phase == VoicePhase.LISTENING || phase == VoicePhase.FINISHING
+}
+
+internal class ChatVoice(
+    private val scope: CoroutineScope,
+    private val engine: SpeechRecognitionEngine,
+    private val state: MutableStateFlow<LocalInferenceUiState>,
+    private val sendPrompt: () -> Unit,
+) {
+    private var job: Job? = null
+
+    init {
+        scope.launch {
+            val installed = runCatching { engine.ready() }.getOrDefault(false)
+            ensureActive()
+            state.update { it.copy(voice = VoiceState(installed, engine.language)) }
+        }
+    }
+
+    fun select(language: VoiceLanguage) {
+        val voice = state.value.voice ?: return
+        if (voice.busy) return
+        engine.language = language
+        state.update { it.copy(voice = voice.copy(language = language)) }
+    }
+
+    fun act(action: VoiceAction) {
+        val voice = state.value.voice ?: return
+        when (action) {
+            VoiceAction.CANCEL -> job?.cancel()
+            VoiceAction.DENIED -> state.update { it.copy(notice = "Permite el acceso al micrófono para dictar.") }
+            VoiceAction.SEND -> if (voice.phase == VoicePhase.LISTENING) {
+                state.update { it.copy(voice = voice.copy(phase = VoicePhase.FINISHING)) }
+                engine.finish()
+            }
+            else -> if (!state.value.isBusy && job?.isActive != true) {
+                job = scope.launch { execute(action, voice) }
+            }
+        }
+    }
+
+    private suspend fun execute(action: VoiceAction, voice: VoiceState) {
+        val phase = when (action) {
+            VoiceAction.DOWNLOAD -> VoicePhase.DOWNLOADING
+            VoiceAction.DELETE -> VoicePhase.DELETING
+            else -> VoicePhase.STARTING
+        }
+        state.update { it.copy(voice = voice.copy(phase = phase), notice = null) }
+        var installed = voice.ready
+        var submit = false
+        try {
+            when (action) {
+                VoiceAction.DOWNLOAD -> {
+                    engine.download { percent ->
+                        state.update { it.copy(voice = it.voice?.copy(progress = percent)) }
+                    }
+                    installed = true
+                }
+                VoiceAction.DELETE -> {
+                    engine.delete()
+                    installed = false
+                }
+                else -> submit = dictate()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            installed = runCatching { engine.ready() }.getOrDefault(false)
+            val message = if (action == VoiceAction.RECORD && installed) {
+                "No se pudo dictar. Comprueba el micrófono y sus permisos."
+            } else {
+                "No se pudo preparar TinyASR. Comprueba la conexión y el espacio disponible."
+            }
+            state.update { it.copy(notice = message) }
+        } finally {
+            state.update { it.copy(voice = voice.copy(ready = installed)) }
+        }
+        // Release the recording busy state before entering the normal send path.
+        if (submit && state.value.canSend) sendPrompt()
+    }
+
+    private suspend fun dictate(): Boolean {
+        val result = engine.record { preview ->
+            state.update {
+                val phase = if (it.voice?.phase == VoicePhase.FINISHING) VoicePhase.FINISHING else VoicePhase.LISTENING
+                it.copy(voice = it.voice?.copy(phase = phase, preview = preview))
+            }
+        }
+        state.update {
+            if (result.text.isBlank()) it.copy(notice = "No se detectó voz. Inténtalo de nuevo.")
+            else it.copy(prompt = listOf(it.prompt.trimEnd(), result.text).filter(String::isNotEmpty).joinToString(" "))
+        }
+        return result.text.isNotBlank() && state.value.voice?.phase == VoicePhase.FINISHING
+    }
+}

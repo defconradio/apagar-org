@@ -59,11 +59,12 @@ class LiteRtRuntimeGuardsTest {
     }
 
     @Test
-    fun onlyQwenDisablesThinkingInThePromptExtras() {
+    fun qwenAndMedGemmaRequestDirectAnswers() {
         assertEquals(
             mapOf("enable_thinking" to false),
             promptExtras(LocalModelCatalogue.QWEN3_0_6B),
         )
+        assertEquals(false, promptExtras(LocalModelCatalogue.MEDGEMMA_2_E4B)["enable_thinking"])
         assertEquals(emptyMap(), promptExtras(LocalModelCatalogue.GEMMA_4_E2B))
         assertEquals(emptyMap(), promptExtras(LocalModelCatalogue.GEMMA_3_270M))
     }

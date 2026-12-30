@@ -22,6 +22,7 @@ private const val GLYPH_VIEWPORT = 24f
 
 /** Stroked paths avoid missing icon-font glyphs on Wasm. */
 internal enum class ChatGlyph(data: String) {
+    MIC("M9 5A3 3 0 0 1 15 5V11A3 3 0 0 1 9 11Z M5 10V11A7 7 0 0 0 19 11V10 M12 18V22 M9 22H15"),
     DELETE("M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"),
     DOWNLOAD("M12 3V15 M7 10L12 15L17 10 M4 16V21H20V16"),
     BOTTOM("M12 3V16 M6 10L12 16L18 10 M5 21H19"),

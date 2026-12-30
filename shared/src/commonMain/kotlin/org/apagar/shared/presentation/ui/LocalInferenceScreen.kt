@@ -49,21 +49,19 @@ fun LocalInferenceScreen(
                     )
                 }
                 uiState.notice?.let { NoticeBanner(it, actions.onDismissNotice) }
-                if (uiState.canChat) {
-                    ChatComposer(
-                        uiState = uiState,
-                        showMetrics = showMetrics,
-                        onPromptChange = actions.onPromptChange,
-                        onSend = actions.onRun,
-                        onStop = actions.onStop,
-                    )
-                } else {
+                if (!uiState.canChat) {
                     ModelSetup(
                         uiState, actions.onDownloadModel,
                         modifier = if (uiState.messages.isEmpty()) Modifier.weight(1f) else Modifier,
                     )
                 }
+                // Dictation is independent of the chat model; only sending needs the LLM.
+                val canDictate = uiState.voice != null && !uiState.isDownloading && !uiState.isSwitching
+                if (uiState.canChat || canDictate) {
+                    ChatComposer(uiState, showMetrics, actions)
+                }
             }
         }
+        uiState.voice?.takeIf { it.busy && !it.recording }?.let { VoiceDialog(it, actions.onVoice) }
     }
 }

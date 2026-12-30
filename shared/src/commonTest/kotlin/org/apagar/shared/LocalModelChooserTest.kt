@@ -282,7 +282,16 @@ class LocalModelChooserTest {
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
-        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, viewModel.uiState.value.modelMenu.effectiveId)
+        assertEquals(LocalModelCatalogue.GEMMA_3_270M.id, viewModel.uiState.value.modelMenu.effectiveId)
+    }
+
+    @Test
+    fun downloadedQwenDoesNotRequireANewDownloadOnOpen() = runTest(testDispatcher) {
+        val engine = FakeModelEngine(effective = "qwen3-0.6b", downloadedBytes = 345_000_000L)
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        assertEquals("qwen3-0.6b", viewModel.uiState.value.modelMenu.effectiveId)
+        assertTrue(viewModel.uiState.value.canChat)
     }
 
     @Test
@@ -312,6 +321,6 @@ class LocalModelChooserTest {
         val reopened = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
-        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, reopened.uiState.value.modelMenu.effectiveId)
+        assertEquals(LocalModelCatalogue.GEMMA_3_270M.id, reopened.uiState.value.modelMenu.effectiveId)
     }
 }

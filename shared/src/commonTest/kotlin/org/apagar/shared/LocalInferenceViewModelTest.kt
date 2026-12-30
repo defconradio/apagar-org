@@ -15,10 +15,14 @@ import kotlinx.coroutines.test.setMain
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.LocalInferenceViewModel
+import org.apagar.shared.presentation.ModelFileAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -34,9 +38,10 @@ class LocalInferenceViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private class FakeLlmEngine(
-        private val support: DeviceSupport = DeviceSupport(EngineAvailability.AVAILABLE, "Listo"),
+        private var support: DeviceSupport = DeviceSupport(EngineAvailability.AVAILABLE, "Listo"),
         private val chunks: List<String> = listOf("Hola", "Hola mundo"),
         private val delayMs: Long = 0L,
+        private val download: DownloadOutcome = DownloadOutcome.Completed,
     ) : LlmEngine {
         var resetCalls = 0
             private set
@@ -56,8 +61,11 @@ class LocalInferenceViewModelTest {
             loads++
         }
 
-        override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
-            DownloadOutcome.Completed
+        override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
+            delay(delayMs)
+            if (download == DownloadOutcome.Completed) support = DeviceSupport(EngineAvailability.AVAILABLE, "Listo")
+            return download
+        }
 
         override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
             chunks.forEach { chunk ->
@@ -65,6 +73,53 @@ class LocalInferenceViewModelTest {
                 emit(chunk)
             }
         }
+    }
+
+    private class TestSpeech(private var installed: Boolean = false) : SpeechRecognitionEngine {
+        var downloads = 0
+        override var language = VoiceLanguage.AUTO
+        override suspend fun ready() = installed
+        override suspend fun download(progress: (Int) -> Unit) {
+            downloads++
+            installed = true
+        }
+        override suspend fun delete() = Unit
+        override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation = error("Unexpected microphone request")
+        override fun finish() = Unit
+    }
+
+    private val downloadable = DeviceSupport(EngineAvailability.DOWNLOADABLE, "Descarga", canDownload = true)
+
+    @Test
+    fun optInDownloadsVoiceOnlyAfterTheChatModelCompletes() = runTest(testDispatcher) {
+        val speech = TestSpeech()
+        val model = FakeLlmEngine(downloadable, delayMs = 500)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), speech)
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = true)
+        runCurrent()
+        assertTrue(vm.uiState.value.isDownloading)
+        assertEquals(0, speech.downloads)
+        advanceUntilIdle()
+        assertEquals(1, speech.downloads)
+        assertTrue(vm.uiState.value.canChat)
+        assertTrue(vm.uiState.value.voice?.ready == true)
+    }
+
+    @Test
+    fun skipsVoiceWhenUncheckedAlreadyInstalledOrChatDownloadFailed() = runTest(testDispatcher) {
+        suspend fun checkSkipped(include: Boolean, ready: Boolean, result: DownloadOutcome) {
+            val speech = TestSpeech(ready)
+            val model = FakeLlmEngine(downloadable, download = result)
+            val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), speech)
+            advanceUntilIdle()
+            vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = include)
+            advanceUntilIdle()
+            assertEquals(0, speech.downloads)
+        }
+        checkSkipped(false, false, DownloadOutcome.Completed)
+        checkSkipped(true, true, DownloadOutcome.Completed)
+        checkSkipped(true, false, DownloadOutcome.Failed("failed"))
     }
 
     @BeforeTest

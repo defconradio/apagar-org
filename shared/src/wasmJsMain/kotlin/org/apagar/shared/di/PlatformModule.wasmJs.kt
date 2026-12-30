@@ -1,15 +1,18 @@
 package org.apagar.shared.di
 
 import org.apagar.shared.data.service.BrowserLlmEngine
+import org.apagar.shared.data.service.BrowserSpeechEngine
 import org.apagar.shared.data.service.ChromePromptLlmEngine
 import org.apagar.shared.data.service.WebModelSelection
 import org.apagar.shared.data.service.isSecureContext
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
 actual val platformModule: Module = module {
+    factory<SpeechRecognitionEngine> { BrowserSpeechEngine() }
     factory<LlmEngine> {
         HybridLlmEngine(
             primary = ChromePromptLlmEngine(),

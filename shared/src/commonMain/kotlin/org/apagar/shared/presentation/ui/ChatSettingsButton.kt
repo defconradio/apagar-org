@@ -42,13 +42,16 @@ internal fun ChatSettingsButton(
     onMetricsChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    ChatIconButton(ChatGlyph.SETTINGS, "Ajustes del chat", tint = ChatActionBlue) { open = true }
+    ChatIconButton(
+        ChatGlyph.SETTINGS, "Ajustes del chat", tint = ChatActionBlue, enabled = state.voice?.recording != true,
+    ) { open = true }
     if (!open) return
     val settings = state.modelMenu.cpuSettings
     val busy = state.isBusy
     var choice by remember(settings) { mutableStateOf(settings?.requested ?: 0) }
     var stats by remember { mutableStateOf(showMetrics) }
     var draft by remember { mutableStateOf(state.globalPrompt) }
+    var language by remember { mutableStateOf(state.voice?.language) }
     val tooLong = PrepareLocalInferenceUseCase.estimateTokens(draft.trim() + "\n\n") >=
         PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET
     AlertDialog(
@@ -58,6 +61,11 @@ internal fun ChatSettingsButton(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GlobalPromptField(draft, tooLong) { draft = it }
+                state.voice?.let { voice ->
+                    VoiceOptions(voice, language ?: voice.language, !busy, { language = it }) {
+                        actions.onVoice(it)
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().toggleable(stats, role = Role.Switch) { stats = it },
                     verticalAlignment = Alignment.CenterVertically,
@@ -72,7 +80,7 @@ internal fun ChatSettingsButton(
         },
         confirmButton = {
             TextButton(enabled = !tooLong, onClick = {
-                actions.onSaveSettings(draft, settings?.let { choice })
+                actions.onSaveSettings(draft, settings?.let { choice }, language)
                 onMetricsChange(stats)
                 open = false
             }) { Text("Guardar") }

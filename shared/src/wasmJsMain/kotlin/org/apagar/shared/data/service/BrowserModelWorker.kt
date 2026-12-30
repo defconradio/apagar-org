@@ -62,7 +62,12 @@ private fun payload(command: String, modelId: String, prompt: String, threads: I
 @Suppress("UnusedParameter")
 private fun request(worker: WorkerHandle, data: JsAny, reply: (WorkerReply) -> Unit): Unit = js(
     """(() => {
-        worker.onmessage = ({data}) => reply(data);
+        // Wasm numeric interop coerces undefined to zero, e.g. a missing GPU limit becomes 0 MiB.
+        worker.onmessage = ({data}) => reply({
+            bufferMiB: null, progress: null, output: null, input: null, threads: null,
+            loadMs: null, firstMs: null, encodeMs: null, prefillMs: null, decodeRate: null,
+            text: null, delta: null, failure: null, ...data
+        });
         worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
         worker.postMessage(data);
     })()""",
@@ -125,7 +130,7 @@ internal class BrowserModelWorker : CpuThreadControl {
     ): WorkerReply? {
         if (backend != model.backend) close()
         backend = model.backend
-        val handle = worker ?: createWorker(backend == InferenceBackend.WASM_CPU)?.also { worker = it } ?: return null
+        val handle = worker ?: createWorker(model.cpu)?.also { worker = it } ?: return null
         val channel = Channel<WorkerReply>(Channel.UNLIMITED)
         replies = channel
         var result: WorkerReply? = null

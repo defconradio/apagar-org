@@ -6,7 +6,11 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.LocalModelOption
 
 /**
  * Fetches a large model file into app storage.
@@ -32,9 +36,19 @@ internal object ModelDownloader {
     suspend fun download(
         url: String,
         target: File,
+        option: LocalModelOption? = null,
         onProgress: (Float?) -> Unit,
     ): DownloadOutcome = try {
-        transfer(url, partialFileFor(target), onProgress)
+        val partial = partialFileFor(target)
+        val pinned = option?.takeIf { it.sha256 != null }
+        val existing = partial.lengthIfPresent()
+        val directory = checkNotNull(partial.absoluteFile.parentFile)
+        when {
+            pinned != null && existing >= pinned.sizeBytes -> verifyAndPromote(partial, pinned, onProgress)
+            pinned != null && directory.usableSpace < pinned.sizeBytes - existing ->
+                DownloadOutcome.Failed("No hay espacio suficiente para descargar ${pinned.displayName}.")
+            else -> transfer(url, partial, pinned, onProgress)
+        }
     } catch (e: IOException) {
         Napier.w("La descarga del modelo falló", e)
         DownloadOutcome.Failed(e.message ?: "Falló la descarga del modelo")
@@ -43,13 +57,19 @@ internal object ModelDownloader {
     private fun partialFileFor(target: File): File =
         File(target.parentFile, target.name + PARTIAL_SUFFIX)
 
-    private fun transfer(url: String, partial: File, onProgress: (Float?) -> Unit): DownloadOutcome {
+    private suspend fun transfer(
+        url: String,
+        partial: File,
+        pinned: LocalModelOption?,
+        onProgress: (Float?) -> Unit,
+    ): DownloadOutcome {
         val alreadyWritten = partial.lengthIfPresent()
         val connection = openConnection(url, alreadyWritten)
         return try {
             val code = connection.responseCode
             if (code == HTTP_OK || code == HTTP_PARTIAL) {
-                writeBody(connection, partial, alreadyWritten, onProgress)
+                writeBody(connection, partial, alreadyWritten, pinned?.sizeBytes, onProgress)
+                verifyAndPromote(partial, pinned, onProgress)
             } else {
                 Napier.w("La descarga del modelo falló con HTTP $code")
                 DownloadOutcome.Failed("El servidor respondió HTTP $code")
@@ -68,47 +88,81 @@ internal object ModelDownloader {
         }
 
     /**
-     * Streams the response body into [partial] and promotes it on success.
+     * Streams the response body into [partial] before verification.
      *
      * A server that ignores the `Range` header answers 200 and resends the whole body, so any bytes
      * already on disk are discarded first — appending them would produce a corrupt file.
      */
-    private fun writeBody(
+    private suspend fun writeBody(
         connection: HttpURLConnection,
         partial: File,
         alreadyWritten: Long,
+        expectedSize: Long?,
         onProgress: (Float?) -> Unit,
-    ): DownloadOutcome {
+    ) {
         val resuming = connection.responseCode == HTTP_PARTIAL && alreadyWritten > 0L
-        if (!resuming && partial.isFile) partial.delete()
-
-        val remaining = connection.contentLengthLong
-        val total = if (remaining <= 0L) -1L else remaining + (if (resuming) alreadyWritten else 0L)
         var written = if (resuming) alreadyWritten else 0L
+        val total = expectedSize ?: connection.contentLengthLong.takeIf { it > 0L }?.plus(written)
+        val context = currentCoroutineContext()
 
         connection.inputStream.use { source ->
             FileOutputStream(partial, resuming).use { sink ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 var read = source.read(buffer)
                 while (read >= 0) {
+                    context.ensureActive()
+                    checkSize(written + read, expectedSize)
                     sink.write(buffer, 0, read)
                     written += read
-                    onProgress(if (total > 0L) written.toFloat() / total.toFloat() else null)
+                    onProgress(total?.let { written.toFloat() / it })
                     read = source.read(buffer)
                 }
             }
         }
-        return promote(partial, onProgress)
     }
 
-    private fun promote(partial: File, onProgress: (Float?) -> Unit): DownloadOutcome {
-        val target = File(partial.parentFile, partial.name.removeSuffix(PARTIAL_SUFFIX))
-        return if (partial.renameTo(target)) {
-            onProgress(1f)
-            DownloadOutcome.Completed
-        } else {
-            DownloadOutcome.Failed("No se pudo guardar el modelo descargado")
+    private fun checkSize(written: Long, expectedSize: Long?) {
+        if (expectedSize != null && written > expectedSize) {
+            throw IOException("La descarga supera el tamaño esperado.")
         }
+    }
+
+    private suspend fun verifyAndPromote(
+        partial: File,
+        pinned: LocalModelOption?,
+        onProgress: (Float?) -> Unit,
+    ): DownloadOutcome {
+        val target = File(partial.parentFile, partial.name.removeSuffix(PARTIAL_SUFFIX))
+        if (pinned != null) onProgress(null)
+        return when {
+            pinned != null && partial.length() < pinned.sizeBytes ->
+                DownloadOutcome.Failed("Descarga incompleta. Vuelve a pulsar para reanudarla.")
+            // Verify the complete file, including any bytes saved by earlier attempts.
+            pinned != null && (partial.length() != pinned.sizeBytes || sha256(partial) != pinned.sha256) -> {
+                partial.delete()
+                DownloadOutcome.Failed("El modelo no coincide con el original. Vuelve a descargarlo.")
+            }
+            !partial.renameTo(target) -> DownloadOutcome.Failed("No se pudo guardar el modelo descargado")
+            else -> {
+                onProgress(1f)
+                DownloadOutcome.Completed
+            }
+        }
+    }
+
+    private suspend fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val context = currentCoroutineContext()
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            var read = input.read(buffer)
+            while (read >= 0) {
+                context.ensureActive()
+                digest.update(buffer, 0, read)
+                read = input.read(buffer)
+            }
+        }
+        return digest.digest().toHexString()
     }
 
     private fun File.lengthIfPresent(): Long = if (isFile) length() else 0L

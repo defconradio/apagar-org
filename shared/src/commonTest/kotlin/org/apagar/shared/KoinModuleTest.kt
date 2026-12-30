@@ -1,5 +1,9 @@
 package org.apagar.shared
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +31,7 @@ import kotlin.test.assertTrue
 class KoinModuleTest {
 
     private val testDispatcher = StandardTestDispatcher()
+    private val store = ViewModelStore()
 
     @BeforeTest
     fun setUp() {
@@ -35,6 +40,8 @@ class KoinModuleTest {
 
     @AfterTest
     fun tearDown() {
+        // Koin alone does not clear the ViewModel's process-wide auth callback listeners.
+        store.clear()
         stopKoin()
         Dispatchers.resetMain()
     }
@@ -57,7 +64,10 @@ class KoinModuleTest {
         val repository: DebtDataRepository = koinApp.koin.get()
         val useCase: CalculateDebtInvoiceUseCase = koinApp.koin.get()
         val viewModel: DebtQuizViewModel = koinApp.koin.get()
-        val authViewModel: AuthViewModel = koinApp.koin.get()
+        val authViewModel = ViewModelProvider.create(
+            store,
+            viewModelFactory { initializer { koinApp.koin.get<AuthViewModel>() } },
+        )[AuthViewModel::class]
         val invoiceViewModel: InvoiceReceiptViewModel = koinApp.koin.get()
         val localInferenceViewModel: LocalInferenceViewModel = koinApp.koin.get()
 
@@ -74,4 +84,3 @@ class KoinModuleTest {
         httpClient.close()
     }
 }
-

@@ -5,7 +5,7 @@ package org.apagar.shared.domain.model
  *
  * The choice survives restarts, because re-downloading a multi-gigabyte model because a preference
  * was lost would be a poor trade. A null [modelId] means "let the device decide": the catalogue is
- * walked best-first and the first option the device can run is used.
+ * checked for installed models before defaulting to Gemma 3 270M.
  */
 data class LocalModelSelection(
     val modelId: String? = null,

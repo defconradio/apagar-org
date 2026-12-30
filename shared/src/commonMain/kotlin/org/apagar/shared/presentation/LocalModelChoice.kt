@@ -30,15 +30,16 @@ class LocalModelChoice(private val useCase: PrepareLocalInferenceUseCase) {
     suspend fun select(modelId: String): Boolean = useCase.selectModel(modelId)
 
     /**
-     * Opening the chat always starts on a Google model: a previously saved Qwen pin is only kept
-     * for the current session, never re-armed on a fresh open. Switching back manually still works.
+     * Keep a usable local file. For a stale Qwen choice without weights, prefer the lightweight
+     * Google model instead of opening a multi-gigabyte download.
      */
     suspend fun preferGoogleOnOpen() {
         val current = menu()
-        if (current.effectiveId != LocalModelCatalogue.QWEN3_0_6B.id) return
-        val google = current.choices.firstOrNull {
+        if (current.effectiveId != LocalModelCatalogue.QWEN3_0_6B.id || current.effectiveModelBytes != null) return
+        val google = current.choices.filter {
             it.enabled && (it.id == PlatformModel.ID || it.id.startsWith("gemma-"))
         }
-        if (google != null) select(google.id)
+        val initial = google.firstOrNull { it.id == LocalModelCatalogue.GEMMA_3_270M.id } ?: google.firstOrNull()
+        if (initial != null) select(initial.id)
     }
 }

@@ -2,6 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:name="org.apagar.androidApp.AndroidApp"
@@ -34,6 +36,7 @@
             android:name="org.apagar.androidApp.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Aguacate.Launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -124,9 +124,15 @@ android {
     }
 }
 
-// Configure JVM and Android Unit Tests to run across 8 cores
+// LiteRT-LM 0.21 ships Java 25 bytecode. Only host-side Android tests load it
+// directly; D8 handles it for the APK, and the rest of the project stays on 21.
+val androidTestLauncher = extensions.getByType<JavaToolchainService>().launcherFor {
+    languageVersion.set(JavaLanguageVersion.of(25))
+}
+
 tasks.withType<Test>().configureEach {
     maxParallelForks = 6
+    if (name.endsWith("UnitTest")) javaLauncher.set(androidTestLauncher)
 }
 
 // GH-600 Domain 4 lint signal: generic detekt + Compose ruleset.
