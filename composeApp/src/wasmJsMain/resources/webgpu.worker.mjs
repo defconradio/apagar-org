@@ -83,6 +83,10 @@ async function run({ command, modelId, messages }) {
     switch (command) {
         case "status":
             return status(model);
+        case "warmup":
+            if (!engine && !(await hasModelInCache(model, appConfig))) return { cached: false };
+            await load(model);
+            return { cached: true };
         case "download":
             await load(model);
             return { cached: true };
