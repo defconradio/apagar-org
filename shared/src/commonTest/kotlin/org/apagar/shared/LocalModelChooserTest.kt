@@ -49,6 +49,11 @@ class LocalModelChooserTest {
     ) : LlmEngine {
         var deleteCalls = 0
             private set
+        val warmedModels = mutableListOf<String?>()
+
+        override suspend fun warmUp() {
+            warmedModels.add(effective)
+        }
 
         override suspend fun deleteModel(): DownloadOutcome {
             deleteCalls++
@@ -286,12 +291,21 @@ class LocalModelChooserTest {
     }
 
     @Test
-    fun downloadedQwenDoesNotRequireANewDownloadOnOpen() = runTest(testDispatcher) {
-        val engine = FakeModelEngine(effective = "qwen3-0.6b", downloadedBytes = 345_000_000L)
+    fun openingChatWarmsOnlyGemma3EvenAfterUsingMedGemma() = runTest(testDispatcher) {
+        val gemma = LocalModelCatalogue.GEMMA_3_270M.id
+        val medical = LocalModelCatalogue.MEDGEMMA_2_E4B.id
+        val engine = FakeModelEngine(effective = medical, downloadedBytes = 345_000_000L)
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
-        assertEquals("qwen3-0.6b", viewModel.uiState.value.modelMenu.effectiveId)
-        assertTrue(viewModel.uiState.value.canChat)
+        assertEquals(listOf<String?>(gemma), engine.warmedModels)
+
+        viewModel.selectModel(medical)
+        advanceUntilIdle()
+        assertEquals(medical, viewModel.uiState.value.modelMenu.effectiveId)
+        val reopened = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        assertEquals(gemma, reopened.uiState.value.modelMenu.effectiveId)
+        assertEquals(listOf<String?>(gemma, medical, gemma), engine.warmedModels)
     }
 
     @Test
@@ -309,8 +323,8 @@ class LocalModelChooserTest {
     }
 
     @Test
-    fun aNewViewModelOnTheSameEngineOpensGoogleAgain() = runTest(testDispatcher) {
-        val engine = FakeModelEngine()
+    fun reopeningChatDoesNotRestoreDownloadedQwen() = runTest(testDispatcher) {
+        val engine = FakeModelEngine(downloadedBytes = 613_630_000L)
         val first = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 

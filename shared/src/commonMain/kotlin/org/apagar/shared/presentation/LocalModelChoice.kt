@@ -2,7 +2,6 @@ package org.apagar.shared.presentation
 
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
-import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /**
@@ -29,17 +28,12 @@ class LocalModelChoice(private val useCase: PrepareLocalInferenceUseCase) {
      */
     suspend fun select(modelId: String): Boolean = useCase.selectModel(modelId)
 
-    /**
-     * Keep a usable local file. For a stale Qwen choice without weights, prefer the lightweight
-     * Google model instead of opening a multi-gigabyte download.
-     */
-    suspend fun preferGoogleOnOpen() {
+    /** Start each chat on the small model before warm-up, never on the last manual choice. */
+    suspend fun selectGemma3OnOpen() {
         val current = menu()
-        if (current.effectiveId != LocalModelCatalogue.QWEN3_0_6B.id || current.effectiveModelBytes != null) return
-        val google = current.choices.filter {
-            it.enabled && (it.id == PlatformModel.ID || it.id.startsWith("gemma-"))
+        val initial = LocalModelCatalogue.GEMMA_3_270M.id
+        if (current.effectiveId != initial && current.choices.any { it.id == initial && it.enabled }) {
+            select(initial)
         }
-        val initial = google.firstOrNull { it.id == LocalModelCatalogue.GEMMA_3_270M.id } ?: google.firstOrNull()
-        if (initial != null) select(initial.id)
     }
 }

@@ -57,8 +57,8 @@ a Linux cross-compile, not a simulator test or a signed iOS build.
 Tap the floating chat bubble on the home screen or open **AI local** in the
 drawer. Both shortcuts open the same shared chat. Tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
-why others are disabled. On a fresh installation without a ready model, the
-picker defaults to Gemma 3 270M where supported. Selection never starts a download.
+why others are disabled. Each time you open chat, it starts on Gemma 3 270M
+where supported, regardless of the last model used. Selection never starts a download.
 If voice is missing, check **Incluir dictado por voz** to also download it after
 the chat model succeeds. The box starts unchecked and does not request microphone
 access. Tap the download arrow to start. To remove a downloaded model, select it, reopen the
@@ -202,9 +202,8 @@ old file, delete the model in the previous version of the app before upgrading.
 ### How the scaffold works
 
 1. Koin binds the shared `LlmEngine` interface to platform implementations.
-   `HybridLlmEngine` honors a supported saved file selection, otherwise prefers
-   ready Gemini Nano, installed general-purpose models and then Gemma 3 270M.
-   A saved Qwen selection without weights still resets to a compatible Google model.
+   Before loading a model, the shared chat selects Gemma 3 270M where supported.
+   Manual choices last until you leave the chat.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
    `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
    [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or

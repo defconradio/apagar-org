@@ -14,11 +14,11 @@ in the Android app, not an app-maintained device allowlist.
 | Test environment | What to check |
 | --- | --- |
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
-| Android without AICore | A fresh install defaults to Gemma 3 270M (3 GB RAM). Look for the required RAM on disabled rows. No download should start on opening chat. |
-| Firefox with WebGPU | Without a saved or installed model, Gemma 3 270M is the CPU default. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
+| Android without AICore | Reopen chat after using MedGemma. Expect Gemma 3 270M (3 GB RAM) without an automatic download. |
+| Firefox with WebGPU | Each chat opens on Gemma 3 270M where supported. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
 | Firefox without WebGPU | Look for **CPU (WASM)** on Qwen and both Gemma 3 models. Gemma 4 should explain why WebGPU is unavailable. |
-| Chrome with Gemini Nano but no WebGPU | Ready Nano remains the default unless you saved a different choice. If Nano needs a download, expect Gemma 3 270M instead. |
-| Chrome with both APIs | Choose Qwen, reload and check the selection. Switching to Nano restores the default route. |
+| Chrome with Gemini Nano but no WebGPU | Expect Gemma 3 270M where supported. Ready Nano is still selectable. |
+| Chrome with both APIs | Choose Qwen, reload and check that chat starts on Gemma 3 270M. |
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
 | iOS native / desktop JVM | The stub lists the missing runtimes. Safari in a browser is the Wasm target, not the native iOS target. |
 

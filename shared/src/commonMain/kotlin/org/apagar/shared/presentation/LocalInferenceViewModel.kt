@@ -67,7 +67,7 @@ class LocalInferenceViewModel(
         val previous = preparationJob
         preparationJob = viewModelScope.launch {
             previous?.cancelAndJoin()
-            if (openingChat) modelChoice.preferGoogleOnOpen()
+            if (openingChat) modelChoice.selectGemma3OnOpen()
             val support = prepareLocalInference.support()
             val menu = modelChoice.menu()
             _uiState.update {
