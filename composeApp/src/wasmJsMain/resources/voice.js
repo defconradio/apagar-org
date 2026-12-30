@@ -127,7 +127,9 @@ function voiceProcessor() {
 
 // One worker per recording: terminating it releases Wasm linear memory, including the model.
 function voiceWorker() {
-    let cache, base, x, vad, lid, lang, session, samples = 0, pending = [], nextCheck = 32000;
+    const sampleRate = 16000, detectionStep = sampleRate / 2;
+    let cache, base, x, vad, lid, lang, session, samples = 0, pending = [];
+    let candidate = "", nextCheck = sampleRate + detectionStep;
     const decoder = new TextDecoder();
     function str(ptr) {
         const bytes = new Uint8Array(x.memory.buffer);
@@ -169,19 +171,22 @@ function voiceWorker() {
         const out = x.tinyasr_alloc(32), probability = x.tinyasr_alloc(4);
         const candidates = string("es,en");
         const status = x.tinylid_detect(lid, pcm, samples, candidates, out, 32, probability);
+        const guess = status === 1 ? str(out) : "";
         const confidence = new Float32Array(x.memory.buffer, probability, 1)[0];
-        if (status === 1 && (final || samples >= 48000 || confidence >= 0.7)) lang = str(out);
         x.tinyasr_dealloc(pcm, samples * 4);
         x.tinyasr_dealloc(out, 32);
         x.tinyasr_dealloc(probability, 4);
         x.tinyasr_dealloc(candidates, 6);
         if (status < 0) throw Error("Language detection");
-        // Don't accumulate unbounded silence before speech starts.
-        if (!lang && samples >= 160000) {
+        // Match Android: keep one second of pre-roll, then require a strong or repeated guess.
+        if (!guess && !final) {
             pending = pending.slice(-10);
             samples = pending.reduce((n, chunk) => n + chunk.length, 0);
+        } else if (final || confidence >= 0.7 || guess === candidate || samples >= 3 * sampleRate) {
+            lang = guess;
         }
-        nextCheck = samples + 16000;
+        candidate = guess;
+        nextCheck = Math.min(samples + detectionStep, 3 * sampleRate);
     }
     async function open() {
         if (lid) x.tinylid_free(lid);
@@ -202,7 +207,7 @@ function voiceWorker() {
             samples += data.length;
             elapsed += data.length;
         }
-        const seconds = Math.floor(elapsed / 16000);
+        const seconds = Math.floor(elapsed / sampleRate);
         if (!lang && samples && (final || samples >= nextCheck)) detect(final);
         if (lang && !session) await open();
         if (session) {

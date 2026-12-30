@@ -24,14 +24,19 @@ import org.apagar.shared.domain.service.VoiceLanguage
 
 private const val SAMPLE_RATE = 16_000
 private const val BLOCK = SAMPLE_RATE / 10
-private const val MAX_PENDING = SAMPLE_RATE * 10
+private const val DETECTION_STEP = SAMPLE_RATE / 2
+private const val FIRST_CHECK = SAMPLE_RATE + DETECTION_STEP
+private const val MAX_PENDING = SAMPLE_RATE * 3
+private const val CONFIDENT = 0.7f
 private const val PCM_SCALE = 32768f
 private const val CAPTURE_BUFFER_BYTES = BLOCK * 4
 private const val PERCENT = 100
 private const val LANGUAGE = "voice_language"
 
 private object TinyNative {
-    external fun detect(lid: ByteArray, vad: ByteArray, pcm: FloatArray, size: Int, final: Boolean): String?
+    external fun openDetector(lid: ByteArray, vad: ByteArray): Long
+    external fun detect(handle: Long, pcm: FloatArray, size: Int, confidence: FloatArray): String?
+    external fun closeDetector(handle: Long)
     external fun open(model: String, vad: String, english: Boolean): Long
     external fun push(handle: Long, pcm: FloatArray?, size: Int): ByteArray?
     external fun close(handle: Long)
@@ -145,9 +150,12 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
 
 private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
     private val transcript = TinyTranscript()
-    private val pending = FloatArray(MAX_PENDING + BLOCK)
+    private val pending = if (language == VoiceLanguage.AUTO) FloatArray(MAX_PENDING + BLOCK) else FloatArray(0)
     private var buffered = 0
-    private var nextDetection = SAMPLE_RATE * 2
+    private var nextDetection = FIRST_CHECK
+    private var detector = 0L
+    private val confidence = FloatArray(1)
+    private var candidate = ""
     private var elapsed = 0
     private var lang = if (language == VoiceLanguage.AUTO) "" else language.code
     private var handle = 0L
@@ -155,21 +163,14 @@ private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
 
     fun accept(block: FloatArray?): Dictation {
         elapsed += block?.size ?: 0
-        if (handle == 0L) {
+        if (lang.isEmpty()) {
             if (block != null) {
                 block.copyInto(pending, buffered)
                 buffered += block.size
             }
             val shouldDetect = buffered >= nextDetection || block == null
-            if (lang.isEmpty() && buffered > 0 && shouldDetect) {
-                detect(block == null)
-            }
-            if (lang.isNotEmpty() && buffered > 0) {
-                val name = if (lang == "en") VoiceFiles.EN else VoiceFiles.ES
-                handle = TinyNative.open(File(files, name).path, File(files, VoiceFiles.VAD).path, lang == "en")
-                check(handle != 0L)
-                push(pending, buffered)
-            }
+            if (buffered > 0 && shouldDetect) detect(block == null)
+            if (lang.isNotEmpty()) push(pending, buffered)
         } else if (block != null) {
             push(block, block.size)
         }
@@ -178,23 +179,43 @@ private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
     }
 
     private fun detect(final: Boolean) {
-        lang = checkNotNull(
-            TinyNative.detect(
+        if (detector == 0L) {
+            detector = TinyNative.openDetector(
                 File(files, VoiceFiles.LID).readBytes(), File(files, VoiceFiles.VAD).readBytes(),
-                pending, buffered, final,
-            ),
-        )
-        if (lang.isEmpty() && buffered >= MAX_PENDING) {
+            )
+            check(detector != 0L)
+        }
+        val guess = checkNotNull(TinyNative.detect(detector, pending, buffered, confidence))
+        val stable = confidence[0] >= CONFIDENT || guess == candidate
+        // Match the browser worker: never let leading silence force a low-confidence first guess.
+        if (guess.isEmpty() && !final) {
             pending.copyInto(pending, 0, buffered - SAMPLE_RATE, buffered)
             buffered = SAMPLE_RATE
+        } else if (stable || final || buffered >= MAX_PENDING) {
+            lang = guess
+            closeDetector()
         }
-        nextDetection = minOf(buffered + SAMPLE_RATE, MAX_PENDING)
+        candidate = guess
+        nextDetection = minOf(buffered + DETECTION_STEP, MAX_PENDING)
     }
 
     private fun push(block: FloatArray?, size: Int) {
+        if (handle == 0L) {
+            val name = if (lang == "en") VoiceFiles.EN else VoiceFiles.ES
+            handle = TinyNative.open(File(files, name).path, File(files, VoiceFiles.VAD).path, lang == "en")
+            check(handle != 0L)
+        }
         val events = checkNotNull(TinyNative.push(handle, block, size))
         text = transcript.accept(events.decodeToString())
     }
 
-    fun close() = TinyNative.close(handle)
+    private fun closeDetector() {
+        if (detector != 0L) TinyNative.closeDetector(detector)
+        detector = 0L
+    }
+
+    fun close() {
+        closeDetector()
+        TinyNative.close(handle)
+    }
 }

@@ -92,7 +92,7 @@ internal fun ChatComposer(
                         onSubmit = if (canSend) actions.onRun else null,
                         modifier = Modifier.weight(1f),
                     )
-                    voice?.let { VoiceButton(it, !uiState.isBusy, actions.onVoice) }
+                    voice?.let { VoiceButton(it, !uiState.isBusy, actions.onVoice, actions.onVoiceLanguage) }
                 }
                 val listening = voice?.phase == VoicePhase.LISTENING
                 ComposerActionButton(

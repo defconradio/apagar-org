@@ -66,8 +66,10 @@ picker, tap the red trash icon beside its name and confirm.
 
 **Voice dictation (Wasm and 64-bit Android):** tap the microphone to download
 TinyASR, TinyLID and Silero VAD (~68.2 MiB of weights). Tap again to allow
-microphone access and start dictating. Auto detects Spanish or English once per
-recording; choose a fixed language under **Ajustes del chat** for faster starts.
+microphone access and start dictating. Tap the **Auto / ES / EN** selector next
+to the mic to change the saved language without opening **Ajustes del chat**.
+ES and EN skip language detection. Auto checks after 1.5 seconds and accepts
+a strong or repeated language prediction. Silence does not choose a language.
 Tap the send arrow to finish dictation and send the final text to the local
 model, or the trash icon to cancel. Audio stays in memory on the device.
 If no chat model is ready or the prompt is too long, the text stays in the draft.

@@ -11,33 +11,40 @@ typedef struct {
     tinyasr_session *session;
 } Recording;
 
-JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jbyteArray model, jbyteArray vad,
-                                      jfloatArray pcm, jint count, jboolean final) {
-    if (count < 1 || count > (*env)->GetArrayLength(env, pcm)) return NULL;
+JNIEXPORT jlong JNICALL JNI(openDetector)(JNIEnv *env, jobject self, jbyteArray model, jbyteArray vad) {
     jbyte *data = (*env)->GetByteArrayElements(env, model, NULL);
-    if (!data) return NULL;
+    if (!data) return 0;
     TinylidModel *lid = tinylid_load((uint8_t *)data, (*env)->GetArrayLength(env, model));
     (*env)->ReleaseByteArrayElements(env, model, data, JNI_ABORT);
-    if (!lid) return NULL;
-    jstring result = NULL;
+    if (!lid) return 0;
     jbyte *v = (*env)->GetByteArrayElements(env, vad, NULL);
-    if (!v) goto end;
-    int status = tinylid_set_vad(lid, (uint8_t *)v, (*env)->GetArrayLength(env, vad));
-    (*env)->ReleaseByteArrayElements(env, vad, v, JNI_ABORT);
-    if (status != 0) goto end;
+    if (v) {
+        int status = tinylid_set_vad(lid, (uint8_t *)v, (*env)->GetArrayLength(env, vad));
+        (*env)->ReleaseByteArrayElements(env, vad, v, JNI_ABORT);
+        if (status == 0) return (jlong)(intptr_t)lid;
+    }
+    tinylid_free(lid);
+    return 0;
+}
+
+JNIEXPORT void JNICALL JNI(closeDetector)(JNIEnv *env, jobject self, jlong handle) {
+    if (handle) tinylid_free((TinylidModel *)(intptr_t)handle);
+}
+
+JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jlong handle, jfloatArray pcm,
+                                     jint count, jfloatArray confidence) {
+    if (!handle || count < 1 || count > (*env)->GetArrayLength(env, pcm) ||
+        (*env)->GetArrayLength(env, confidence) < 1) return NULL;
     jfloat *audio = (*env)->GetFloatArrayElements(env, pcm, NULL);
-    if (!audio) goto end;
+    if (!audio) return NULL;
     char lang[32];
     float probability = 0;
-    status = tinylid_detect(lid, audio, count, "es,en", lang, sizeof lang, &probability);
+    int status = tinylid_detect((TinylidModel *)(intptr_t)handle, audio, count, "es,en",
+                                lang, sizeof lang, &probability);
     (*env)->ReleaseFloatArrayElements(env, pcm, audio, JNI_ABORT);
-    if (status >= 0) {
-        int selected = status == 1 && (final || count >= 48000 || probability >= 0.7f);
-        result = (*env)->NewStringUTF(env, selected ? lang : "");
-    }
-end:
-    tinylid_free(lid);
-    return result;
+    if (status < 0) return NULL;
+    (*env)->SetFloatArrayRegion(env, confidence, 0, 1, &probability);
+    return (*env)->NewStringUTF(env, status == 1 ? lang : "");
 }
 
 JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jobject self, jstring path, jstring vad, jboolean english) {

@@ -19,4 +19,5 @@ data class LocalInferenceActions(
     val onSelectModel: (String) -> Unit,
     val onSaveSettings: (String, Int?, VoiceLanguage?) -> Unit,
     val onVoice: (VoiceAction) -> Unit,
+    val onVoiceLanguage: (VoiceLanguage) -> Unit,
 )

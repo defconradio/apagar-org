@@ -91,6 +91,23 @@ class LocalInferenceViewModelTest {
     private val downloadable = DeviceSupport(EngineAvailability.DOWNLOADABLE, "Descarga", canDownload = true)
 
     @Test
+    fun composerAndSettingsShareLanguageWithoutStartingTheMicrophoneOrChangingTheDraft() = runTest(testDispatcher) {
+        val speech = TestSpeech(installed = true)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine(downloadable)), speech)
+        advanceUntilIdle()
+        vm.updatePrompt("draft")
+        vm.selectVoiceLanguage(VoiceLanguage.ES)
+        assertEquals(VoiceLanguage.ES, speech.language)
+        assertEquals(VoiceLanguage.ES, vm.uiState.value.voice?.language)
+        vm.saveSettings("", null, VoiceLanguage.EN)
+        assertEquals(VoiceLanguage.EN, vm.uiState.value.voice?.language)
+        vm.selectVoiceLanguage(VoiceLanguage.AUTO)
+        assertEquals(VoiceLanguage.AUTO, speech.language)
+        assertEquals("draft", vm.uiState.value.prompt)
+        assertFalse(vm.uiState.value.isBusy)
+    }
+
+    @Test
     fun optInDownloadsVoiceOnlyAfterTheChatModelCompletes() = runTest(testDispatcher) {
         val speech = TestSpeech()
         val model = FakeLlmEngine(downloadable, delayMs = 500)

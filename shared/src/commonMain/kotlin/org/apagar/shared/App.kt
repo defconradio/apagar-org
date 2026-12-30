@@ -440,6 +440,7 @@ private fun AppContent(
                                             onSelectModel = localInferenceViewModel::selectModel,
                                             onSaveSettings = localInferenceViewModel::saveSettings,
                                             onVoice = localInferenceViewModel.voiceAction,
+                                            onVoiceLanguage = localInferenceViewModel.selectVoiceLanguage,
                                         ),
                                     )
                                 }

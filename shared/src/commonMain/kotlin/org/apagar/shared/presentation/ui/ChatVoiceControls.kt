@@ -2,17 +2,25 @@
 
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -29,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -36,7 +46,9 @@ import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.VoiceState
+import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.HeroIceBlue
 import org.apagar.shared.presentation.ui.theme.StampRed
 
 @Composable
@@ -45,11 +57,19 @@ internal expect fun rememberMicRequest(onResult: (Boolean) -> Unit): () -> Unit
 private const val VOICE_INFO = "TinyASR · 68,2 MiB. El audio se procesa en este dispositivo y no se guarda."
 
 @Composable
-internal fun VoiceButton(voice: VoiceState, enabled: Boolean, act: (VoiceAction) -> Unit) {
+internal fun VoiceButton(
+    voice: VoiceState,
+    enabled: Boolean,
+    act: (VoiceAction) -> Unit,
+    select: (VoiceLanguage) -> Unit,
+) {
     var confirm by remember { mutableStateOf(false) }
     val request = rememberMicRequest { act(if (it) VoiceAction.RECORD else VoiceAction.DENIED) }
-    ChatIconButton(ChatGlyph.MIC, "Dictar mensaje", enabled = enabled) {
-        if (voice.ready) request() else confirm = true
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (voice.ready) VoiceLanguagePicker(voice.language, enabled, select)
+        ChatIconButton(ChatGlyph.MIC, "Dictar mensaje", enabled = enabled) {
+            if (voice.ready) request() else confirm = true
+        }
     }
     if (confirm) {
         AlertDialog(
@@ -62,6 +82,46 @@ internal fun VoiceButton(voice: VoiceState, enabled: Boolean, act: (VoiceAction)
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar") } },
         )
+    }
+}
+
+private val VoiceLanguage.label: String
+    get() = when (this) {
+        VoiceLanguage.AUTO -> "Automático (ES / EN)"
+        VoiceLanguage.ES -> "Español"
+        VoiceLanguage.EN -> "English"
+    }
+
+@Composable
+private fun VoiceLanguagePicker(language: VoiceLanguage, enabled: Boolean, select: (VoiceLanguage) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = "Idioma del dictado: ${language.label}" }
+            .clickable(enabled = enabled, role = Role.Button) { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.background(HeroIceBlue, CircleShape).padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (language == VoiceLanguage.AUTO) "Auto" else language.code.uppercase(),
+                color = ChatActionBlue,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+            DropdownChevronIcon(Modifier.padding(start = 3.dp).size(14.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = HeroCream) {
+            VoiceLanguage.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    leadingIcon = { RadioButton(selected = option == language, onClick = null) },
+                    onClick = { open = false; select(option) },
+                )
+            }
+        }
     }
 }
 
@@ -78,11 +138,6 @@ internal fun VoiceOptions(
     Text(VOICE_INFO, style = MaterialTheme.typography.bodySmall)
     Column(Modifier.selectableGroup()) {
         VoiceLanguage.entries.forEach { language ->
-            val label = when (language) {
-                VoiceLanguage.AUTO -> "Automático (ES / EN)"
-                VoiceLanguage.ES -> "Español"
-                VoiceLanguage.EN -> "English"
-            }
             Row(
                 Modifier.fillMaxWidth().selectable(selected == language, enabled, Role.RadioButton) {
                     select(language)
@@ -90,7 +145,7 @@ internal fun VoiceOptions(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected == language, onClick = null, enabled = enabled)
-                Text(label, Modifier.padding(start = 12.dp))
+                Text(language.label, Modifier.padding(start = 12.dp))
             }
         }
     }

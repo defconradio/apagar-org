@@ -39,6 +39,7 @@ class LocalInferenceViewModel(
     private val voice = speech?.let { ChatVoice(viewModelScope, it, _uiState) { sendPrompt() } }
 
     val voiceAction: (VoiceAction) -> Unit = { voice?.act(it) }
+    val selectVoiceLanguage: (VoiceLanguage) -> Unit = { voice?.select(it) }
 
     private var generationJob: Job? = null
     private var preparationJob: Job? = null
@@ -110,7 +111,7 @@ class LocalInferenceViewModel(
     }
 
     fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null) {
-        if (language != null) voice?.select(language)
+        if (language != null) selectVoiceLanguage(language)
         if (prompt.trim() != _uiState.value.globalPrompt) {
             val saved = prepareLocalInference.saveGlobalPrompt(prompt)
             _uiState.update {
