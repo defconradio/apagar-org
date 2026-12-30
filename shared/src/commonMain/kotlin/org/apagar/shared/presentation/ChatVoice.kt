@@ -50,6 +50,7 @@ internal class ChatVoice(
 
     fun act(action: VoiceAction) {
         val voice = state.value.voice ?: return
+        if (state.value.isPreparing && (action == VoiceAction.RECORD || action == VoiceAction.SEND)) return
         when (action) {
             VoiceAction.CANCEL -> job?.cancel()
             VoiceAction.DENIED -> state.update { it.copy(notice = "Permite el acceso al micrófono para dictar.") }

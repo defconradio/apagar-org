@@ -60,7 +60,7 @@ internal fun ChatComposer(
     showMetrics: Boolean,
     actions: LocalInferenceActions,
 ) {
-    val canSend = uiState.canSend
+    val inputEnabled = !uiState.isPreparing
     val borderColor = if (uiState.isOverBudget) StampRed else HeroInk
 
     Column(
@@ -88,16 +88,18 @@ internal fun ChatComposer(
                 } else {
                     ComposerTextInput(
                         prompt = uiState.prompt,
+                        enabled = inputEnabled,
                         onPromptChange = actions.onPromptChange,
-                        onSubmit = if (canSend) actions.onRun else null,
+                        onSubmit = if (uiState.canSend) actions.onRun else null,
                         modifier = Modifier.weight(1f),
                     )
-                    voice?.let { VoiceButton(it, !uiState.isBusy, actions.onVoice, actions.onVoiceLanguage) }
+                    val micEnabled = inputEnabled && !uiState.isBusy
+                    voice?.let { VoiceButton(it, micEnabled, actions.onVoice, actions.onVoiceLanguage) }
                 }
                 val listening = voice?.phase == VoicePhase.LISTENING
                 ComposerActionButton(
                     isRunning = uiState.isRunning,
-                    canSend = canSend || listening,
+                    canSend = uiState.canSend || (listening && inputEnabled),
                     onSend = { if (listening) actions.onVoice(VoiceAction.SEND) else actions.onRun() },
                     onStop = actions.onStop,
                 )
@@ -122,6 +124,7 @@ internal fun ChatComposer(
 @Composable
 private fun ComposerTextInput(
     prompt: String,
+    enabled: Boolean,
     onPromptChange: (String) -> Unit,
     onSubmit: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -129,13 +132,14 @@ private fun ComposerTextInput(
     Box(modifier = modifier.padding(vertical = 8.dp)) {
         if (prompt.isEmpty()) {
             Text(
-                text = "Escribe un mensaje…",
+                text = if (enabled) "Escribe un mensaje…" else "Cargando modelo en memoria…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkMuted,
             )
         }
         BasicTextField(
             value = prompt,
+            enabled = enabled,
             onValueChange = onPromptChange,
             modifier = Modifier
                 .fillMaxWidth()

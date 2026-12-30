@@ -23,6 +23,7 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
+import org.apagar.shared.presentation.VoiceAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -185,6 +186,31 @@ class LocalInferenceViewModelTest {
         assertNotNull(state.notice)
         assertEquals(1, state.messages.size)
         assertEquals(ChatRole.USER, state.messages.single().role)
+    }
+
+    @Test
+    fun preparingModelBlocksTypingDictationAndSendingWithoutLosingTheDraft() = runTest(testDispatcher) {
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine()), TestSpeech(installed = true))
+        advanceUntilIdle()
+        vm.updatePrompt("draft")
+        vm.selectModel("another")
+        runCurrent()
+        assertTrue(vm.uiState.value.isPreparing)
+        assertFalse(vm.uiState.value.canSend)
+        vm.updatePrompt("ignored")
+        vm.voiceAction(VoiceAction.RECORD)
+        vm.sendPrompt()
+        runCurrent()
+        assertNull(vm.uiState.value.notice)
+        assertTrue(vm.uiState.value.messages.isEmpty())
+        assertEquals("draft", vm.uiState.value.prompt)
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canSend)
+        vm.updatePrompt("edited")
+        vm.sendPrompt()
+        advanceUntilIdle()
+        assertEquals("edited", vm.uiState.value.messages.first().text)
     }
 
     @Test

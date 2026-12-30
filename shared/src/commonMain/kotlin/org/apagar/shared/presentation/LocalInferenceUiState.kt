@@ -57,7 +57,8 @@ data class LocalInferenceUiState(
     val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || voice?.busy == true
     val canChat: Boolean
         get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
-    val canSend: Boolean get() = canChat && prompt.isNotBlank() && !isBusy && !isOverBudget
+    val canSubmit: Boolean get() = canChat && !isPreparing && !isBusy
+    val canSend: Boolean get() = canSubmit && prompt.isNotBlank() && !isOverBudget
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
     val canStartDeletion: Boolean

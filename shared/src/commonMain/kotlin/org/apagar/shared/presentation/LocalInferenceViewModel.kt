@@ -21,7 +21,7 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
  * MVVM state holder for on-device inference. Exposes an immutable [StateFlow] and consumes intent
  * events; it never reaches the network for inference because the underlying engine is local-only.
  *
- * The ViewModel pre-warms the model while the user types, streams partial text into the active
+ * The ViewModel loads the selected model, streams partial text into the active
  * assistant message bubble, and supports cancelling or clearing the conversation.
  */
 class LocalInferenceViewModel(
@@ -135,14 +135,14 @@ class LocalInferenceViewModel(
     }
 
     fun updatePrompt(value: String) {
-        _uiState.update { it.copy(prompt = value) }
+        _uiState.update { if (it.isPreparing) it else it.copy(prompt = value) }
     }
 
     /** Sends the current composer text or the selected starter. */
     fun sendPrompt(rawPrompt: String = _uiState.value.prompt) {
         val current = _uiState.value
         val trimmed = rawPrompt.trim()
-        if (trimmed.isEmpty() || current.isBusy || !current.canChat) return
+        if (trimmed.isEmpty() || !current.canSubmit) return
 
         val userMsgId = nextMessageId++
         val assistantMsgId = nextMessageId++
