@@ -293,10 +293,10 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
 1. Start a new chat. Tell Qwen “La palabra clave es AVELLANA.” Wait for a complete
    reply. The message stays visible in the transcript.
 2. Switch to Gemma 3. **Cargando modelo en memoria…** means the cached model is loading.
-   You can type immediately; the first request waits for the same load.
-3. Ask “¿Cuál es el planeta más grande?” Look for the model-change separator.
-   The reply must not mention AVELLANA: only the current question is sent — no
-   previous questions or answers are replayed, even when switching models.
+   Wait until preparation finishes before typing or dictating.
+3. Ask “¿Cuál es la palabra clave?” Look for the model-change separator.
+   The new model receives up to two completed exchanges from this chat, including
+   the keyword, within a 1,024-token history limit. Check whether it recalls AVELLANA.
    **Ajustes del chat → Prompt global** optionally prefixes your own instructions
    to every question. Leave it empty to disable it. WebLLM and LiteRT reset their
    internal chat before generation without reloading the weights.

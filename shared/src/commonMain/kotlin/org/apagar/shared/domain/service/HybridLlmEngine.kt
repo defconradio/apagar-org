@@ -1,7 +1,8 @@
 package org.apagar.shared.domain.service
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -37,6 +38,7 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
+    private val context = ConversationContext()
     override val instructions = LocalInstructions(initialPrompt, persistPrompt)
     override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
 
@@ -113,8 +115,20 @@ class HybridLlmEngine(
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val input = ConversationContext.promptFor(prompt, instructions.prompt)
-        emitAll(engine.generateStreamWithUsage(input, tokenBudget))
+        val input = context.promptFor(prompt, instructions.prompt, tokenBudget)
+        var answer = ""
+        var failed = false
+        engine.generateStreamWithUsage(input, tokenBudget).collect { chunk ->
+            when (chunk) {
+                is GenerationChunk.Text -> answer = chunk.text
+                is GenerationChunk.Failure -> failed = true
+                is GenerationChunk.Usage -> Unit
+            }
+            emit(chunk)
+        }
+        // Text chunks are cumulative snapshots. Only commit the last one after normal completion.
+        currentCoroutineContext().ensureActive()
+        if (!failed) context.remember(prompt, answer)
     }
 
     override suspend fun warmUp() {
@@ -122,11 +136,13 @@ class HybridLlmEngine(
     }
 
     override fun resetConversation() {
+        context.clear()
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
+        context.clear()
         primary.close()
         fallback.close()
     }

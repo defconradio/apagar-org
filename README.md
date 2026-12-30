@@ -218,11 +218,11 @@ old file, delete the model in the previous version of the app before upgrading.
    a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
    for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   sends only the current question, optionally prefixed by your **Prompt global**.
-   Previous questions and answers stay in the transcript — they are never replayed to
-   the engine, even when switching models. Replies remain visible and copyable. If you
-   want a model to use earlier context, paste the relevant passage into your question.
-   **Nuevo chat** in the header clears the transcript without deleting model files.
+   includes up to two recent completed questions and answers, even when switching
+   models in the same chat. History uses at most 1,024 estimated tokens within the
+   4,000-token prompt budget. Your **Prompt global** and current question take priority;
+   older exchanges are dropped first. Stopped and failed replies are not included.
+   **Nuevo chat** clears the transcript and context without deleting model files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.
