@@ -10,9 +10,6 @@ package org.apagar.shared.domain.model
  */
 object LocalModelChooser {
 
-    /** Shown for a catalogue option the device does not have the memory to host. */
-    const val NOT_ENOUGH_RAM = "No cabe en este dispositivo: falta memoria."
-
     /** Keep the picker order independent of the first selection. MedGemma is always opt-in. */
     fun <T> defaultModel(compatible: List<T>, id: (T) -> String, installed: (T) -> Boolean): T? {
         val general = compatible.filter {
@@ -30,9 +27,9 @@ object LocalModelChooser {
             id = PlatformModel.ID,
             displayName = PlatformModel.DISPLAY_NAME,
             subtitle = when (support.availability) {
-                EngineAvailability.DOWNLOADABLE -> "Requiere descarga"
+                EngineAvailability.DOWNLOADABLE -> "Por descargar · Administrado por $manager"
                 EngineAvailability.DOWNLOADING -> "Descargando…"
-                EngineAvailability.AVAILABLE -> "Instalado · Administrado por $manager"
+                EngineAvailability.AVAILABLE -> "Descargado · Administrado por $manager"
                 EngineAvailability.UNAVAILABLE -> support.summary
             },
             enabled = canRun,
@@ -56,8 +53,13 @@ object LocalModelChooser {
     }
 
     /** The catalogue options this device has the memory to run, best first. */
-    fun choices(deviceMemoryBytes: Long, installedBytes: Long = deviceMemoryBytes): List<ModelChoice> =
-        LocalModelCatalogue.all.map { option -> choiceFor(option, fits(option, deviceMemoryBytes, installedBytes)) }
+    fun choices(
+        deviceMemoryBytes: Long,
+        installedBytes: Long = deviceMemoryBytes,
+        downloaded: (LocalModelOption) -> Long? = { null },
+    ): List<ModelChoice> = LocalModelCatalogue.all.map { option ->
+        choiceFor(option, fits(option, deviceMemoryBytes, installedBytes), downloaded(option))
+    }
 
     /**
      * True when the device can host [option].
@@ -70,19 +72,21 @@ object LocalModelChooser {
         return memory <= 0L || memory >= option.minTotalMemoryBytes
     }
 
-    private fun choiceFor(option: LocalModelOption, fits: Boolean): ModelChoice {
+    private fun choiceFor(option: LocalModelOption, fits: Boolean, bytes: Long?): ModelChoice {
         val runtime = if (option == LocalModelCatalogue.GEMMA_3_270M) "CPU" else "GPU"
+        val status = downloadLabel(bytes ?: option.sizeBytes, bytes != null)
         return ModelChoice(
             id = option.id,
             displayName = option.displayName,
-            subtitle = "$runtime · ${option.sizeGigabytes} · necesita ${option.requiredMemoryGigabytes} GB de RAM",
+            subtitle = if (CommunityEdition.byId(option.id) == null) "$status · LiteRT-LM ($runtime)" else status,
+            downloadedBytes = bytes,
             enabled = fits,
-            blockedReason = if (fits) null else "$NOT_ENOUGH_RAM Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
+            blockedReason = if (fits) null else "Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
             isAppOwned = true,
             requirements = listOfNotNull(
                 "App Android con LiteRT-LM. No requiere AICore.",
                 "Al menos ${option.requiredMemoryGigabytes} GB de RAM total.",
-                "Descarga: ${option.sizeGigabytes}. Deja espacio adicional para la instalación.",
+                "Descarga: ${option.sizeLabel}. Deja espacio adicional para la instalación.",
                 // The Gemma 3 build comes from a third-party mirror under the Gemma licence.
                 if (option == LocalModelCatalogue.GEMMA_3_270M) {
                     "Gemma 3 270M (CPU) · apbaxel/gemma-3-270m-it · https://gemma.ai/resources/terms/"

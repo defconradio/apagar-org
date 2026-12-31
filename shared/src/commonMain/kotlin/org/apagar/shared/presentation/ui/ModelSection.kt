@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ModelLoadState
@@ -126,6 +127,7 @@ private val LocalInferenceUiState.modelStatus: String
         val edition = modelMenu.effective?.edition
         return when {
             edition != null -> "Abliterated · ${edition.runtime}"
+            support.backend == InferenceBackend.LLAMA_CPU -> "CPU · llama.cpp"
             modelMenu.effectiveId == LocalModelCatalogue.MEDGEMMA_2_E4B.id -> "Investigación · No es consejo médico"
             else -> "En tu dispositivo"
         }
@@ -259,7 +261,11 @@ private fun ModelDownloadControls(state: LocalInferenceUiState, onDownload: (Boo
             )
             Column {
                 Text("Incluir dictado por voz", style = MaterialTheme.typography.bodyMedium)
-                Text("Español e inglés · +68,2 MiB", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Español e inglés · +$VOICE_DOWNLOAD_SIZE",
+                    color = InkMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -272,7 +278,7 @@ private fun ModelDownloadControls(state: LocalInferenceUiState, onDownload: (Boo
 
 @Suppress("FunctionNaming")
 @Composable
-private fun MedGemmaNotice() {
+internal fun MedGemmaNotice() {
     val uriHandler = LocalUriHandler.current
     val open = LocalOpenExternalUrl.current ?: { url: String -> uriHandler.openUri(url) }
     Text(

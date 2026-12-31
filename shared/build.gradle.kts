@@ -11,6 +11,21 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Bundle the same local catalogue in Wasm Kotlin as in the JS worker and Android assets.
+val wasmGgufCatalogue by tasks.registering {
+    val catalogue = layout.projectDirectory.file("gguf/gguf-models.json")
+    val output = layout.buildDirectory.dir("generated/gguf/wasmJsMain")
+    inputs.file(catalogue)
+    outputs.dir(output)
+    doLast {
+        val json = catalogue.asFile.readText().replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("$", "\\$").replace("\n", "\\n").replace("\r", "\\r")
+        output.get().file("GgufCatalogue.kt").asFile.writeText(
+            "package org.apagar.shared.data.service\n\ninternal const val GGUF_CATALOGUE = \"$json\"\n"
+        )
+    }
+}
+
 kotlin {
     jvmToolchain(21)
 
@@ -101,6 +116,7 @@ kotlin {
             implementation(libs.androidx.datastore.preferences.core)
         }
 
+        wasmJsMain { kotlin.srcDir(wasmGgufCatalogue) }
         wasmJsMain.dependencies {
             implementation(libs.ktor.client.js)
         }
@@ -114,6 +130,7 @@ compose.resources {
 
 android {
     namespace = "org.apagar.shared"
+    sourceSets["main"].assets.srcDir("gguf")
     compileSdk = 36
     defaultConfig {
         minSdk = 26 // ML Kit GenAI Prompt API (AICore) requires API 26+

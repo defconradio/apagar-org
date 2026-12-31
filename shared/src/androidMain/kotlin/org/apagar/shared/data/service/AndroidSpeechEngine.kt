@@ -29,8 +29,10 @@ internal const val SAMPLE_RATE = 16_000
 internal const val BLOCK = SAMPLE_RATE / 10
 private const val DETECTION_STEP = SAMPLE_RATE / 2
 private const val FIRST_CHECK = SAMPLE_RATE + DETECTION_STEP
-private const val MAX_PENDING = SAMPLE_RATE * 3
+private const val FILE_WINDOW = SAMPLE_RATE * 3
+private const val MIC_WINDOW = SAMPLE_RATE * 4 + DETECTION_STEP
 private const val CONFIDENT = 0.7f
+private const val MIN_CANDIDATE = 0.05f
 private const val PCM_SCALE = 32768f
 private const val CAPTURE_BUFFER_BYTES = BLOCK * 4
 private const val PERCENT = 100
@@ -104,7 +106,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
 
     override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
         stopping = false
-        return recognize(language) { decoder ->
+        return recognize(language, fromFile = false) { decoder ->
             val queue = Channel<FloatArray>(capacity = 100)
             // Keep reading the microphone while the decoder opens the selected language model.
             val capture = launch { capture(queue) }
@@ -121,7 +123,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
     }
 
     override suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation =
-        recognize(VoiceLanguage.AUTO) { decoder ->
+        recognize(VoiceLanguage.AUTO, fromFile = true) { decoder ->
             val uri = (file as AndroidVoiceFile).uri
             require(uri.scheme == ContentResolver.SCHEME_CONTENT)
             checkNotNull(context.contentResolver.openAssetFileDescriptor(uri, "r")).use { source ->
@@ -135,6 +137,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
 
     private suspend fun recognize(
         sessionLanguage: VoiceLanguage,
+        fromFile: Boolean,
         run: suspend CoroutineScope.(VoiceDecoder) -> Dictation,
     ) = withContext(Dispatchers.IO) {
         try {
@@ -142,7 +145,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
         } catch (missing: UnsatisfiedLinkError) {
             throw IllegalStateException("TinyASR ABI", missing)
         }
-        val decoder = VoiceDecoder(files, sessionLanguage)
+        val decoder = VoiceDecoder(files, sessionLanguage, fromFile)
         try {
             run(decoder)
         } finally {
@@ -174,9 +177,24 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
     }
 }
 
-private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
+internal class MicLanguageDecision {
+    private var candidate = ""
+    var remember = false
+        private set
+
+    fun confirmed(guess: String, confidence: Float): Boolean {
+        val matches = guess.isNotEmpty() && guess == candidate && confidence >= MIN_CANDIDATE
+        candidate = if (confidence >= MIN_CANDIDATE) guess else ""
+        remember = matches && confidence >= CONFIDENT
+        return matches
+    }
+}
+
+private class VoiceDecoder(private val files: File, language: VoiceLanguage, fromFile: Boolean) {
     private val transcript = TinyTranscript()
-    private val pending = if (language == VoiceLanguage.AUTO) FloatArray(MAX_PENDING + BLOCK) else FloatArray(0)
+    private val mic = if (!fromFile && language == VoiceLanguage.AUTO) MicLanguageDecision() else null
+    private val window = if (fromFile) FILE_WINDOW else MIC_WINDOW
+    private val pending = if (language == VoiceLanguage.AUTO) FloatArray(window + BLOCK) else FloatArray(0)
     private var buffered = 0
     private var nextDetection = FIRST_CHECK
     private var detector = 0L
@@ -186,22 +204,41 @@ private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
     private var lang = if (language == VoiceLanguage.AUTO) "" else language.code
     private var handle = 0L
     private var text = ""
+    private var tentative = false
 
     fun accept(block: FloatArray?): Dictation {
         elapsed += block?.size ?: 0
+        val shortMic = block == null && mic != null && lang.isEmpty()
         if (lang.isEmpty()) {
-            if (block != null) {
-                block.copyInto(pending, buffered)
-                buffered += block.size
-            }
-            val shouldDetect = buffered >= nextDetection || block == null
-            if (buffered > 0 && shouldDetect) detect(block == null)
-            if (lang.isNotEmpty()) push(pending, buffered)
+            bufferUntilDetected(block)
         } else if (block != null) {
             push(block, block.size)
         }
-        if (block == null && handle != 0L) push(null, 0)
-        return Dictation(text, lang, elapsed / SAMPLE_RATE)
+        if (block == null && handle != 0L) {
+            push(null, 0)
+            if (shortMic && text.isBlank()) retryShortClip()
+        }
+        // A tentative language is useful in the live preview, but must not become a preference.
+        val result = if (block == null && mic?.remember == false) "" else lang
+        return Dictation(text, result, elapsed / SAMPLE_RATE)
+    }
+
+    private fun bufferUntilDetected(block: FloatArray?) {
+        if (block != null) {
+            block.copyInto(pending, buffered)
+            buffered += block.size
+        }
+        val shouldDetect = buffered >= nextDetection || block == null
+        if (buffered > 0 && shouldDetect) detect(block == null)
+        if (lang.isNotEmpty()) push(pending, buffered)
+    }
+
+    private fun retryShortClip() {
+        TinyNative.close(handle)
+        handle = 0L
+        lang = if (lang == "en") "es" else "en"
+        push(pending, buffered)
+        push(null, 0)
     }
 
     private fun detect(final: Boolean) {
@@ -212,22 +249,26 @@ private class VoiceDecoder(private val files: File, language: VoiceLanguage) {
             check(detector != 0L)
         }
         val guess = checkNotNull(TinyNative.detect(detector, pending, buffered, confidence))
-        val stable = confidence[0] >= CONFIDENT || guess == candidate
+        // Finish can repeat the last check on identical samples. It is not a second vote.
+        val stable = if (mic == null) confidence[0] >= CONFIDENT || guess == candidate
+        else !final && mic.confirmed(guess, confidence[0])
         // Match the browser worker: never let leading silence force a low-confidence first guess.
         if (guess.isEmpty() && !final) {
             pending.copyInto(pending, 0, buffered - SAMPLE_RATE, buffered)
             buffered = SAMPLE_RATE
-        } else if (stable || final || buffered >= MAX_PENDING) {
+        } else if (stable || final || buffered >= window) {
             lang = guess
+            tentative = mic != null && !stable
             closeDetector()
         }
         candidate = guess
-        nextDetection = minOf(buffered + DETECTION_STEP, MAX_PENDING)
+        nextDetection = minOf(buffered + DETECTION_STEP, window)
     }
 
     private fun push(block: FloatArray?, size: Int) {
         if (handle == 0L) {
-            val name = if (lang == "en") VoiceFiles.EN else VoiceFiles.ES
+            // The Spanish pack also supports English for undecided clips, as in the web worker.
+            val name = if (lang == "en" && !tentative) VoiceFiles.EN else VoiceFiles.ES
             handle = TinyNative.open(File(files, name).path, File(files, VoiceFiles.VAD).path, lang == "en")
             check(handle != 0L)
         }

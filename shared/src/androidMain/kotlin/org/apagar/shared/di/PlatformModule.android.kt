@@ -3,8 +3,8 @@ package org.apagar.shared.di
 import android.content.Context
 import org.apagar.shared.data.repository.InMemoryLocalModelSelectionRepository
 import org.apagar.shared.data.repository.LocalModelSelectionRepository
+import org.apagar.shared.data.service.AndroidFileEngine
 import org.apagar.shared.data.service.AndroidSpeechEngine
-import org.apagar.shared.data.service.LiteRtLlmEngine
 import org.apagar.shared.data.service.MlKitLlmEngine
 import org.apagar.shared.data.service.StubLlmEngine
 import org.apagar.shared.domain.model.GemmaModelConfig
@@ -47,7 +47,7 @@ actual val platformModule: Module = module {
         }
     }
 
-    // On-device Gemma via LiteRT-LM, used when AICore is absent. The model is downloaded on demand.
+    // App-owned LiteRT-LM and llama.cpp models are downloaded only on request.
     // The Android Context comes from the Koin Android host; it is absent in JVM unit tests, where
     // the engine reports itself as unavailable instead of failing the whole graph.
     factory<LlmEngine>(gemmaEngine) {
@@ -55,7 +55,7 @@ actual val platformModule: Module = module {
         if (context == null) {
             StubLlmEngine()
         } else {
-            LiteRtLlmEngine(
+            AndroidFileEngine(
                 context = context,
                 config = get<GemmaModelConfig>(),
                 selectionRepository = get<SelectionRepository>(),

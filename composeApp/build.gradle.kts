@@ -21,6 +21,7 @@ kotlin {
         binaries.executable()
     }
     sourceSets {
+        wasmJsMain { resources.srcDir(rootProject.file("shared/gguf")) }
         wasmJsMain.dependencies {
             implementation(npm("@wllama/wllama", "4.1.0"))
             implementation(npm("@wllama/wllama-compat", "4.1.0"))

@@ -1,6 +1,5 @@
 package org.apagar.shared.data.service
 
-import android.content.Context
 import java.io.File
 import org.apagar.shared.domain.model.LocalModelOption
 
@@ -11,20 +10,22 @@ import org.apagar.shared.domain.model.LocalModelOption
  * fully downloaded and how to reclaim the space are all handled in one place.
  */
 class LocalModelStore(
-    context: Context,
+    directory: File,
     val option: LocalModelOption,
     private val downloadUrl: String,
 ) {
-    private val directory = context.filesDir
-
     /** The model file, once it is fully downloaded. */
     val file: File = File(directory, option.fileName)
 
     /** The in-progress file the download writes to. */
     private val partialFile: File = File(directory, "${option.fileName}.part")
 
+    internal val remainingBytes: Long
+        get() = (option.sizeBytes - partialFile.length()).coerceAtLeast(0L)
+
     /** True when the model is fully downloaded and ready to load. */
-    fun isDownloaded(): Boolean = file.isFile && file.length() > 0L
+    fun isDownloaded(): Boolean = file.isFile &&
+        if (option.isGguf) file.length() == option.sizeBytes else file.length() > 0L
 
     /** The URL the model is fetched from. */
     fun url(): String = downloadUrl

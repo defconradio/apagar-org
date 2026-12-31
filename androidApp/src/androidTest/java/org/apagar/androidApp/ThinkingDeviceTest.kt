@@ -7,7 +7,7 @@ import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.apagar.shared.data.service.LiteRtLlmEngine
+import org.apagar.shared.data.service.AndroidFileEngine
 import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.service.GenerationChunk
@@ -32,7 +32,7 @@ class ThinkingDeviceTest {
         val model = checkNotNull(LocalModelCatalogue.byId(checkNotNull(id)))
         check(File(context.filesDir, model.fileName).isFile) { "Install the selected model first" }
         val config = GemmaModelConfig(modelId = model.id)
-        val engine = LiteRtLlmEngine(context, config)
+        val engine = AndroidFileEngine(context, config)
         runBlocking {
             try {
                 check(engine.modelMenu().thinking != null)
@@ -41,7 +41,7 @@ class ThinkingDeviceTest {
                 for (enabled in listOf(false, true)) {
                     assertTrue(engine.thinkingControl.setThinking(model.id, enabled))
                     assertEquals(enabled, engine.modelMenu().thinking)
-                    val reopened = LiteRtLlmEngine(context, config)
+                    val reopened = AndroidFileEngine(context, config)
                     assertEquals(enabled, reopened.modelMenu().thinking)
                     reopened.releaseForSwitch()
                     engine.measure(enabled)
@@ -52,7 +52,7 @@ class ThinkingDeviceTest {
         }
     }
 
-    private suspend fun LiteRtLlmEngine.measure(enabled: Boolean) {
+    private suspend fun AndroidFileEngine.measure(enabled: Boolean) {
         val prompt = "Un libro cuesta 80 euros. Tiene un descuento del 25 %. ¿Cuánto pagas? Responde en una frase."
         val start = SystemClock.elapsedRealtime()
         var first: Long? = null

@@ -5,7 +5,7 @@ import java.io.File
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
-import org.apagar.shared.data.service.LiteRtLlmEngine
+import org.apagar.shared.data.service.AndroidFileEngine
 import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.service.GenerationChunk
@@ -20,7 +20,7 @@ class MedGemmaTextTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val model = LocalModelCatalogue.MEDGEMMA_2_E4B
         assumeTrue(File(context.filesDir, model.fileName).length() == model.sizeBytes)
-        val engine = LiteRtLlmEngine(context, GemmaModelConfig(modelId = model.id))
+        val engine = AndroidFileEngine(context, GemmaModelConfig(modelId = model.id))
         runBlocking {
             try {
                 val reply = engine.generateStreamWithUsage("What is the capital of France? Answer in one word.", 64)

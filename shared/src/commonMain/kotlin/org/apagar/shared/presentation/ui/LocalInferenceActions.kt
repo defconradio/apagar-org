@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.service.VoiceLanguage
+import org.apagar.shared.presentation.ChatDownloads
 import org.apagar.shared.presentation.VoiceAction
 
 /** Callbacks for [LocalInferenceScreen]. */
@@ -25,4 +26,5 @@ data class LocalInferenceActions(
     val onSaveSettings: (String, Int?, VoiceLanguage?) -> Unit,
     val onVoice: (VoiceAction) -> Unit,
     val onVoiceLanguage: (VoiceLanguage) -> Unit,
+    val downloads: ChatDownloads? = null,
 )

@@ -1,8 +1,8 @@
 package org.apagar.shared.domain.model
 
-enum class BackendPreference { AUTO, CPU, WEBGPU }
+enum class BackendPreference { AUTO, CPU, WEBGPU, LITERT }
 
-/** A single browser model can have two independent files and hardware requirements. */
+/** Independent model files and hardware requirements for each runtime. */
 data class BrowserVariant(
     val backend: InferenceBackend,
     val bytes: Long,
@@ -21,12 +21,15 @@ data class BrowserBackends(
 
     fun resolve(mode: BackendPreference): BrowserVariant? = when (mode) {
         BackendPreference.CPU -> cpu.takeIf { it.blockedReason == null }
-        BackendPreference.WEBGPU -> gpu.takeIf { it.blockedReason == null }
+        BackendPreference.WEBGPU -> gpu.takeIf { it.backend == InferenceBackend.WEBGPU && it.blockedReason == null }
+        BackendPreference.LITERT -> gpu.takeIf {
+            it.backend == InferenceBackend.GEMMA_LITERT && it.blockedReason == null
+        }
         BackendPreference.AUTO -> automatic()
     }
 
     // Never trade an installed model for a new download. Until there are comparable
-    // measurements, retain the browser's previous WebGPU-first policy.
+    // measurements, retain the platform default (WebGPU or LiteRT-LM, including CPU-only LiteRT).
     private fun automatic(): BrowserVariant? = when {
         cpu.blockedReason != null -> gpu.takeIf { it.blockedReason == null }
         gpu.blockedReason != null -> cpu

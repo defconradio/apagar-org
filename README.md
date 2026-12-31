@@ -67,10 +67,12 @@ to switch to that model first.
 
 **Voice dictation (Wasm and 64-bit Android):** tap the microphone to download
 TinyASR, TinyLID and Silero VAD (~68.2 MiB of weights). Tap again to allow
-microphone access and start dictating. Once Spanish or English is detected and
-remembered on this device, later recordings skip language detection. The browser
-does not remember uncertain guesses. For an undecided short clip with no
-transcript, it tries the other language locally before reporting no speech.
+microphone access and start dictating. Automatic mode buffers the opening words
+while TinyLID checks for consistent Spanish or English speech. It can take up
+to 4.5 seconds after initial silence. Finishing early processes the audio right
+away. If a short, undecided recording produces no words, both platforms retry
+the other language locally. Only strong, confirmed guesses with a transcript
+are remembered on this device; later recordings then skip detection.
 Hold the microphone to choose **Español**, **English**, or **Detectar y recordar**
 to detect again. The same choices are available in **Ajustes del chat**.
 Tap the send arrow to finish dictation and send the final text to the local
@@ -135,7 +137,7 @@ AI local
 │   ├── Qwen3 0.6B
 │   └── Gemma 4 E2B
 │
-└── Browser CPU · Wllama → llama.cpp → WebAssembly (GGUF Q4_K_M)
+└── GGUF Q4_K_M · Android CPU (llama.cpp JNI) or browser CPU (Wllama)
     ├── Gemma 3 270M · default where supported
     ├── Qwen3 1.7B
     ├── Qwen3 0.6B
@@ -148,7 +150,11 @@ chat model. The microphone can remember a language, but files always use
 automatic detection. A file adds text to the draft; only pressing Send passes
 that text to the selected chat model. No audio or video goes to the chatbot.
 
-For Gemma 4 E2B and Qwen3 0.6B, open **Modelos locales → Motor** and choose
+On 64-bit Android, open **Modelos locales → Motor** to try **CPU · llama.cpp**
+instead of LiteRT-LM. It runs inside the app, with no Ollama server. The
+[Android CPU guide](docs/local-ai-devices.md#android-cpu) covers downloads and compatibility.
+
+In the browser, for Gemma 4 E2B and Qwen3 0.6B, open **Modelos locales → Motor** and choose
 **Automático**, **CPU** or **WebGPU**. Each model remembers its choice in this
 browser. Changing just the runtime keeps your chat and draft. CPU and GPU
 downloads are separate and always explicit. See [how Automatic chooses](docs/local-ai-devices.md#choose-a-browser-backend).
@@ -160,11 +166,11 @@ Each worker runs on the device displaying the page, not the web server.
 | Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
 |---|---|---|---|---|---|
 | Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
-| Gemma 3 270M | CPU | CPU | CPU | CPU | No |
-| Qwen3 0.6B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
-| Qwen3 1.7B | LiteRT-LM | CPU | CPU | CPU | No |
-| Gemma 3 1B | No | CPU | CPU | CPU | No |
-| Gemma 4 E2B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| Gemma 3 270M | LiteRT-LM CPU or llama.cpp | CPU | CPU | CPU | No |
+| Qwen3 0.6B | LiteRT-LM or llama.cpp | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| Qwen3 1.7B | LiteRT-LM or llama.cpp | CPU | CPU | CPU | No |
+| Gemma 3 1B | llama.cpp | CPU | CPU | CPU | No |
+| Gemma 4 E2B | LiteRT-LM or llama.cpp | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
 | MedGemma 2 E4B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
 Each cell names the runtime the app can use, **not a guarantee that a particular

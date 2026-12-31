@@ -65,4 +65,13 @@ data class LocalModelMenu(
 
     /** The name of the model that will answer, or null when nothing can run. */
     val effectiveName: String? get() = effective?.displayName
+
+    /** One removal per installed file, including inactive runtimes and community editions. */
+    val installedFiles: List<InstalledModelFile>
+        get() = choices.filter { it.canDelete }.flatMap { model ->
+            model.backends?.installed?.map { InstalledModelFile(model.id, it.backend, it.bytes) }
+                ?: listOf(InstalledModelFile(model.id, null, checkNotNull(model.downloadedBytes)))
+        }
 }
+
+data class InstalledModelFile(val id: String, val backend: InferenceBackend?, val bytes: Long)

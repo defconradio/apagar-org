@@ -60,6 +60,20 @@ class LocalInferenceViewModel(
     /** The catalogue of on-device models and the one the user picked. */
     private val modelChoice = LocalModelChoice(prepareLocalInference)
 
+    val chatDownloads = prepareLocalInference.modelDownloads?.let { downloads ->
+        ChatDownloads(viewModelScope, _uiState, downloads, prepareLocalInference::deleteModel) {
+            val menu = modelChoice.menu()
+            val previous = _uiState.value.modelMenu
+            if (previous.effectiveModelBytes != menu.effectiveModelBytes ||
+                previous.effective?.backends?.active != menu.effective?.backends?.active
+            ) {
+                refreshSupport()
+            } else {
+                _uiState.update { it.copy(modelMenu = menu) }
+            }
+        }
+    }
+
     /** Drives the download and the removal of the on-device model file. */
     private val modelFiles = LocalModelFiles(
         scope = viewModelScope,

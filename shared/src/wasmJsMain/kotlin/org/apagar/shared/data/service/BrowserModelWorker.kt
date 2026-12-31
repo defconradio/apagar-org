@@ -149,8 +149,12 @@ internal class BrowserModelWorker {
         return result
     }
 
-    suspend fun fileCommand(command: String, id: String, runtime: InferenceBackend): WorkerReply? =
-        runCommand(runtime, payload(command, id, 1, false), {}, {})
+    suspend fun fileCommand(
+        command: String,
+        id: String,
+        runtime: InferenceBackend,
+        onUpdate: suspend (WorkerReply) -> Unit = {},
+    ): WorkerReply? = runCommand(runtime, payload(command, id, 1, false), {}, onUpdate)
 
     private suspend fun runCommand(
         runtime: InferenceBackend,

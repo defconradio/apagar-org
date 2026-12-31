@@ -452,6 +452,7 @@ private fun AppContent(
                                             onSaveSettings = localInferenceViewModel::saveSettings,
                                             onVoice = localInferenceViewModel.voiceAction,
                                             onVoiceLanguage = localInferenceViewModel.selectVoiceLanguage,
+                                            downloads = localInferenceViewModel.chatDownloads,
                                         ),
                                     )
                                 }

@@ -213,7 +213,7 @@ function voiceWorker() {
     const sampleRate = 16000, detectionStep = sampleRate / 2;
     let cache, base, x, vad, lid, lang, session, samples = 0, pending = [];
     let candidate = "", nextCheck = sampleRate + detectionStep;
-    let tentative = false, recognizer, fromFile, fileSamples = 0;
+    let tentative = false, remember = true, recognizer, fromFile, fileSamples = 0;
     const decoder = new TextDecoder();
     function str(ptr) {
         const bytes = new Uint8Array(x.memory.buffer);
@@ -263,17 +263,20 @@ function voiceWorker() {
         x.tinyasr_dealloc(probability, 4);
         x.tinyasr_dealloc(candidates, 6);
         if (status < 0) throw Error("Language detection");
-        // A winner among ES/EN can still carry almost no probability across TinyLID's languages.
-        const stable = confidence >= 0.7 || (guess === candidate && confidence >= 0.05);
+        // Match Android's MicLanguageDecision. Finishing can repeat the last buffer unchanged.
+        const limit = (fromFile ? 3 : 4.5) * sampleRate;
+        const matches = guess && guess === candidate && confidence >= 0.05;
+        const stable = fromFile ? confidence >= 0.7 || matches : !final && matches;
         if (!guess && !final) {
             pending = pending.slice(-10);
             samples = pending.reduce((n, chunk) => n + chunk.length, 0);
-        } else if (final || stable || samples >= 3 * sampleRate) {
+        } else if (final || stable || samples >= limit) {
             lang = guess;
             tentative = !stable;
+            remember = fromFile || (stable && confidence >= 0.7);
         }
-        candidate = guess;
-        nextCheck = Math.min(samples + detectionStep, 3 * sampleRate);
+        candidate = fromFile || confidence >= 0.05 ? guess : "";
+        nextCheck = Math.min(samples + detectionStep, limit);
     }
     async function open() {
         if (lid) x.tinylid_free(lid);
@@ -370,7 +373,7 @@ function voiceWorker() {
         if (final) {
             const events = session ? finish() : "[]";
             // An empty final language keeps "Detect and remember" armed for the next recording.
-            postMessage({ done: true, events, lang: tentative ? "" : lang, seconds });
+            postMessage({ done: true, events, lang: tentative || !remember ? "" : lang, seconds });
         } else if (elapsed % 16000 === 0) postMessage({ seconds, lang });
     }
     // Serialise chunks even while the first detection is loading the chosen model.

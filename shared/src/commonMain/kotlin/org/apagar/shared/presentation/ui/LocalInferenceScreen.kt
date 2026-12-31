@@ -48,6 +48,9 @@ fun LocalInferenceScreen(
         ) {
             Column {
                 ModelHeader(uiState, actions, showMetrics, onMetricsChange = { showMetrics = it })
+                uiState.batchProgress?.let { progress ->
+                    actions.downloads?.let { BatchProgress(progress, it, Modifier.padding(horizontal = 16.dp)) }
+                }
                 if (uiState.canChat || uiState.messages.isNotEmpty()) {
                     ChatMessageFeed(
                         state = uiState,
@@ -57,7 +60,7 @@ fun LocalInferenceScreen(
                     )
                 }
                 uiState.notice?.let { NoticeBanner(it, actions.onDismissNotice) }
-                if (!uiState.canChat) {
+                if (!uiState.canChat && uiState.batchProgress == null) {
                     ModelSetup(
                         uiState, actions,
                         modifier = if (uiState.messages.isEmpty()) Modifier.weight(1f) else Modifier,

@@ -29,26 +29,34 @@ import org.apagar.shared.domain.model.BrowserBackends
 import org.apagar.shared.domain.model.BrowserVariant
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.ModelFamily
+import org.apagar.shared.domain.model.downloadLabel
+import org.apagar.shared.domain.model.downloadSize
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import kotlin.math.roundToInt
 
-private const val BYTES_PER_MB = 1_000_000
 private const val RATE_TENTHS = 10.0
 private const val HALF_TURN_DEGREES = 180f
 
-internal val InferenceBackend.browserLabel: String
-    get() = if (this == InferenceBackend.WASM_CPU) "CPU" else "WebGPU"
+internal val InferenceBackend.runtimeLabel: String
+    get() = when (this) {
+        InferenceBackend.LLAMA_CPU -> "CPU · llama.cpp"
+        InferenceBackend.GEMMA_LITERT -> "LiteRT-LM"
+        InferenceBackend.WASM_CPU -> "CPU"
+        InferenceBackend.WEBGPU -> "WebGPU"
+        else -> name
+    }
 
-internal fun BrowserVariant.fileSize(): String = "${bytes / BYTES_PER_MB} MB"
+internal fun BrowserVariant.fileSize(): String = downloadSize(bytes)
 
-private fun BrowserVariant.description(): String = when {
-    blockedReason != null -> blockedReason
-    !cached -> "Descarga aparte · ${fileSize()}"
-    decodeRate == null -> "Descargado · Sin medición"
-    else -> "Descargado · ${(decodeRate * RATE_TENTHS).roundToInt() / RATE_TENTHS} tok/s"
+private fun BrowserVariant.description(): String = blockedReason ?: buildString {
+    append(downloadLabel(bytes, cached))
+    if (cached && decodeRate != null) {
+        val rate = ((decodeRate * RATE_TENTHS).roundToInt() / RATE_TENTHS).toString().replace('.', ',')
+        append(" · $rate tok/s")
+    }
 }
 
 @Suppress("FunctionNaming")
@@ -96,8 +104,8 @@ private fun ModelFamily.label(edition: String?): String {
     return when {
         edition != null -> "Abliterated · $edition"
         options == null -> "Versión: Estándar"
-        options.preference == BackendPreference.AUTO -> "Motor: Auto · ${options.active.browserLabel}"
-        else -> "Motor: ${options.active.browserLabel}"
+        options.preference == BackendPreference.AUTO -> "Motor: Automático · ${options.active.runtimeLabel}"
+        else -> "Motor: ${options.active.runtimeLabel}"
     }
 }
 
@@ -131,21 +139,24 @@ private fun StandardBackends(
     enabled: Boolean,
     onSelect: (BackendPreference) -> Unit,
 ) {
-    val recommended = options.resolve(BackendPreference.AUTO)?.backend?.browserLabel ?: return
+    val recommended = options.resolve(BackendPreference.AUTO)?.backend?.runtimeLabel ?: return
     val selected = options.preference.takeIf { standard }
+    val android = options.gpu.backend == InferenceBackend.GEMMA_LITERT
+    val alternative = if (android) BackendPreference.LITERT else BackendPreference.WEBGPU
     BackendRow(
         "Automático · $recommended",
-        "Usa lo instalado. Si ambos tienen mediciones, elige el más rápido.",
+        if (android) "Prioriza el modelo descargado. Si tienes ambos, usa LiteRT-LM."
+        else "Prioriza el modelo descargado. Si se midieron ambos, usa el más rápido.",
         selected == BackendPreference.AUTO, enabled,
     ) { onSelect(BackendPreference.AUTO) }
     BackendRow(
-        "CPU", options.cpu.description(), selected == BackendPreference.CPU,
+        options.cpu.backend.runtimeLabel, options.cpu.description(), selected == BackendPreference.CPU,
         enabled && options.cpu.blockedReason == null,
     ) { onSelect(BackendPreference.CPU) }
     BackendRow(
-        "WebGPU", options.gpu.description(), selected == BackendPreference.WEBGPU,
+        options.gpu.backend.runtimeLabel, options.gpu.description(), selected == alternative,
         enabled && options.gpu.blockedReason == null,
-    ) { onSelect(BackendPreference.WEBGPU) }
+    ) { onSelect(alternative) }
 }
 
 @Suppress("FunctionNaming")
@@ -166,7 +177,7 @@ private fun CommunityChoices(
     )
     family.editions.forEach { choice ->
         val edition = checkNotNull(choice.edition)
-        val detail = choice.blockedReason ?: if (choice.canDelete) "Descargado" else choice.subtitle
+        val detail = choice.blockedReason ?: choice.subtitle
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 BackendRow(
