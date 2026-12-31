@@ -4,6 +4,7 @@
 package org.apagar.shared.data.service
 
 import kotlinx.coroutines.await
+import org.apagar.shared.domain.service.ChatExchange
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 import kotlin.js.JsString
@@ -58,8 +59,17 @@ private fun startSession(options: JsAny): PendingSession = js(
     })()"""
 )
 
-internal suspend fun createSession(): LanguageModelSession {
-    val pending = startSession(sessionOptions())
+@Suppress("UnusedParameter")
+private fun addExchange(options: JsAny, question: String, answer: String): Unit = js(
+    """(options.initialPrompts ??= []).push(
+        {role: 'user', content: question}, {role: 'assistant', content: answer}
+    )"""
+)
+
+internal suspend fun createSession(history: List<ChatExchange> = emptyList()): LanguageModelSession {
+    val options = sessionOptions()
+    history.forEach { addExchange(options, it.question, it.answer) }
+    val pending = startSession(options)
     var acquired = false
     try {
         return pending.result.await().also { acquired = true }
@@ -93,12 +103,12 @@ internal fun currentDownloadProgress(): Double = js("globalThis.__apagarLlmProgr
  */
 @Suppress("UnusedParameter")
 internal fun startStreamPump(session: LanguageModelSession, prompt: String): Unit = js(
-    "(() => { const state = { chunks: [], done: false, error: '' }; " +
+    "(() => { const state = { chunks: [], done: false, error: false }; " +
         "globalThis.__apagarLlmStream = state; " +
         "const reader = session.promptStreaming(prompt).getReader(); " +
         "const pump = () => reader.read().then(({ done, value }) => { " +
-        "if (done) { state.done = true; return; } state.chunks.push(value); return pump(); }) " +
-        ".catch((e) => { state.error = String((e && e.message) || e); state.done = true; }); " +
+        "if (done) { state.done = true; return; } if (value) state.chunks.push(value); return pump(); }) " +
+        ".catch(() => { state.error = true; state.done = true; }); " +
         "return pump(); })()"
 )
 
@@ -111,8 +121,7 @@ internal fun shiftStreamChunk(): String = js(
 internal fun isStreamDone(): Boolean =
     js("!!(globalThis.__apagarLlmStream && globalThis.__apagarLlmStream.done)")
 
-internal fun streamError(): String =
-    js("(() => { const state = globalThis.__apagarLlmStream; return state ? state.error : ''; })()")
+internal fun streamFailed(): Boolean = js("!!globalThis.__apagarLlmStream?.error")
 
 internal fun clearStreamState(): Unit = js("delete globalThis.__apagarLlmStream")
 

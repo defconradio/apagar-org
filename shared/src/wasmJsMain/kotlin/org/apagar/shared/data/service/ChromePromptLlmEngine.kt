@@ -21,7 +21,9 @@ import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.model.PlatformModel
-import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.ChatTurn
+import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.TurnBasedEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 import kotlin.js.JsString
@@ -124,7 +126,7 @@ private fun toAvailability(status: String): EngineAvailability = when (status) {
  * leaves the screen blank for seconds. The session created by [warmUp] is consumed by the next
  * request, so the model is already loaded when the user submits a prompt.
  */
-class ChromePromptLlmEngine : LlmEngine {
+class ChromePromptLlmEngine : TurnBasedEngine {
 
     private var warmedSession: LanguageModelSession? = null
     private var lastSupport: DeviceSupport? = null
@@ -196,21 +198,20 @@ class ChromePromptLlmEngine : LlmEngine {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    override fun generateStream(prompt: String, tokenBudget: Int): Flow<String> = flow {
+    override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) {
             return@flow
         }
         val session = try {
-            takeSession()
+            takeSession(turn)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (e: Throwable) {
-            Napier.w("LanguageModel.create() falló", e)
-            emit("")
+        } catch (_: Throwable) {
+            emit(GenerationChunk.Failure("No se pudo iniciar la sesión de Gemini Nano."))
             return@flow
         }
         try {
-            emitStream(session, prompt)
+            emitStream(session, turn.currentPrompt)
         } finally {
             clearStreamState()
             session.destroy()
@@ -223,14 +224,17 @@ class ChromePromptLlmEngine : LlmEngine {
         warmedSession = null
     }
 
-    private suspend fun takeSession(): LanguageModelSession {
+    private suspend fun takeSession(turn: ChatTurn): LanguageModelSession {
         val warmed = warmedSession
         warmedSession = null
-        return warmed ?: createSession()
+        // Chrome accepts initialPrompts only at creation. Never replay a transcript as one user prompt.
+        if (turn.history.isEmpty()) return warmed ?: createSession()
+        warmed?.destroy()
+        return createSession(turn.history)
     }
 
     /** Emits cumulative snapshots until the stream closes, so partial text renders immediately. */
-    private suspend fun FlowCollector<String>.emitStream(session: LanguageModelSession, prompt: String) {
+    private suspend fun FlowCollector<GenerationChunk>.emitStream(session: LanguageModelSession, prompt: String) {
         val accumulator = StreamingTextAccumulator()
         startStreamPump(session, prompt)
         withTimeoutOrNull(STREAM_TIMEOUT_MS) {
@@ -240,21 +244,20 @@ class ChromePromptLlmEngine : LlmEngine {
             }
         }
         emitPendingChunks(accumulator)
-        val error = streamError()
-        if (error.isNotEmpty()) {
-            Napier.w("promptStreaming() falló: $error")
-        }
-        if (accumulator.text().isEmpty()) {
-            emit("")
+        // A partial reply from a failed stream must not become the next turn's history.
+        when {
+            !isStreamDone() -> emit(GenerationChunk.Failure("Gemini Nano tardó demasiado. Vuelve a intentarlo."))
+            streamFailed() -> emit(GenerationChunk.Failure("Gemini Nano no pudo completar la respuesta."))
+            accumulator.text().isEmpty() -> emit(GenerationChunk.Text(""))
         }
     }
 
-    private suspend fun FlowCollector<String>.emitPendingChunks(
+    private suspend fun FlowCollector<GenerationChunk>.emitPendingChunks(
         accumulator: StreamingTextAccumulator,
     ) {
         var chunk = shiftStreamChunk()
         while (chunk.isNotEmpty()) {
-            emit(accumulator.append(chunk))
+            emit(GenerationChunk.Text(accumulator.append(chunk)))
             chunk = shiftStreamChunk()
         }
     }

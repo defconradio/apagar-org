@@ -3,8 +3,11 @@ package org.apagar.shared.data.service
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Content
+import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.content
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -17,8 +20,20 @@ import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.service.ChatTurn
 import org.apagar.shared.domain.service.GenerationChunk
-import org.apagar.shared.domain.service.UsageReportingEngine
+import org.apagar.shared.domain.service.TurnBasedEngine
+
+internal fun ChatTurn.toMlKitRequest(): GenerateContentRequest {
+    val messages = buildList {
+        for (exchange in history) {
+            add(content(Content.Role.USER) { text(exchange.question) })
+            add(content(Content.Role.MODEL) { text(exchange.answer) })
+        }
+        add(content(Content.Role.USER) { text(currentPrompt) })
+    }
+    return GenerateContentRequest.Builder(messages).build()
+}
 
 /**
  * Android on-device engine backed by ML Kit's GenAI Prompt API (`com.google.mlkit:genai-prompt`),
@@ -31,7 +46,7 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  *
  * The ML Kit GenAI API Additional Terms of Service apply. Requires `minSdk 26`.
  */
-class MlKitLlmEngine : UsageReportingEngine {
+class MlKitLlmEngine : TurnBasedEngine {
 
     private var client: GenerativeModel? = null
     private val model: GenerativeModel get() = client ?: Generation.getClient().also { client = it }
@@ -118,7 +133,7 @@ class MlKitLlmEngine : UsageReportingEngine {
      * `UsageMetadata`. Those counts are authoritative, so the tokens-per-second figure shown to the
      * user is measured rather than estimated.
      */
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
+    override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> =
         flow {
             if (support().availability != EngineAvailability.AVAILABLE) {
                 return@flow
@@ -127,7 +142,7 @@ class MlKitLlmEngine : UsageReportingEngine {
             var outputTokens: Int? = null
             var promptTokens: Int? = null
             try {
-                model.generateContentStream(prompt).collect { response ->
+                model.generateContentStream(turn.toMlKitRequest()).collect { response ->
                     val chunk = response.candidates.firstOrNull()?.text
                     val accumulated = accumulator.append(chunk.orEmpty())
                     if (accumulated.isNotEmpty()) emit(GenerationChunk.Text(accumulated))
@@ -139,7 +154,9 @@ class MlKitLlmEngine : UsageReportingEngine {
                     }
                 }
             } catch (e: GenAiException) {
-                Napier.w("generateContentStream falló", e)
+                // A partial stream must not be remembered as a completed answer.
+                emit(GenerationChunk.Failure(InferenceUnavailableExplainer.explain(reasonFor(e))))
+                return@flow
             }
             if (accumulator.text().isEmpty()) emit(GenerationChunk.Text(""))
             emit(GenerationChunk.Usage(outputTokens = outputTokens, promptTokens = promptTokens))
