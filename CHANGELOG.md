@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.1.0-alpha.6 - Unreleased
+
+### Dictate or transcribe on your device
+
+- Tap the microphone in **AI local** to dictate in Spanish or English. Long-press to choose a language or **Detectar y recordar**. The first download adds about 68 MiB of speech models. You can use them without downloading a chatbot.
+- Tap the paperclip to transcribe an audio recording or the audio track of a video. Each file detects its own language without changing the microphone setting. The opening words are buffered during detection.
+- Review and edit the transcript before sending. Cancel to keep your previous draft. Apagar does not upload the file or analyze video frames. Only text goes to the local chatbot.
+
+### Chat and models
+
+- New chats start on Gemma 3 270M where supported. Opening chat or selecting a model does not start a download. Switching models starts a fresh conversation.
+- Follow-up questions can use the last two completed exchanges, up to 1,024 estimated history tokens. **Nuevo chat** clears that context without removing downloads.
+- Try Qwen3 1.7B alongside 0.6B, or opt into the experimental, text-only MedGemma 2 E4B. MedGemma is not a medical device or a substitute for professional advice.
+- Supported models have a **Thinking** switch. A pulsing indicator and timer show the wait for a reply. Android now loads models on a separate screen.
+- On the web, choose **Automático**, **CPU** or **WebGPU** in **Modelos locales** for Qwen3 0.6B and Gemma 4 E2B. Switching only the backend keeps the conversation and draft. You can remove each download separately.
+
+### Updating and known limits
+
+- Android build `5` (Android 8.0+, target API 36). Update through the same installation channel as before. Speech recognition requires a supported 64-bit device. Chat and speech weights are optional downloads.
+- Browser CPU inference now uses Wllama and GGUF. Previous ONNX files cannot be reused or removed automatically. CPU and WebGPU downloads are separate.
+- File support depends on the device's audio codecs. Detection chooses one language per file. Keep the app visible during transcription and check the text, especially names and numbers, before sending. See the [device guide](docs/local-ai-devices.md#transcribe-a-file).
+
 ## v0.1.0-alpha.5 - 2026-12-28
 
 - Open local chat from the floating home-screen button on Android and web, or use the existing drawer shortcut.

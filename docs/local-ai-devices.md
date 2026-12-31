@@ -35,8 +35,14 @@ adb shell am start -n org.apagar.androidApp/.MainActivity
 ```
 
 Alternatively, open the project in Android Studio, select the `androidApp`
-configuration and your phone, then choose **Run**. Try Qwen first. Reopen the
-app after downloading it and check that it stays selected without another download.
+configuration and your phone, then choose **Run**. After downloading Qwen,
+reopen chat. Gemma 3 270M should be selected where supported. Select Qwen
+again and check that the existing download loads without another transfer.
+
+For a release build, run `./gradlew :androidApp:assembleRelease :androidApp:bundleRelease`.
+Gradle produces an unsigned APK and Android App Bundle. Sign them outside the
+repository before distribution. Install updates through the original channel:
+debug, GitHub and Google Play builds can use different signing certificates.
 
 ## Serve the Wasm build
 

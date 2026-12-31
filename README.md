@@ -200,9 +200,9 @@ Android Qwen3 1.7B uses a [pinned LiteRT Community INT4 export](https://huggingf
 with size and SHA-256 verification. It is a separate, optional GPU download.
 Thinking defaults to off for 1.7B and on for 0.6B.
 
-Qwen3 0.6B was upgraded on Android from the old INT8 build: the new file is a fresh
-download, it does not reuse the previous cache. To reclaim the space taken by the
-old file, delete the model in the previous version of the app before upgrading.
+Android Alpha 5 and Alpha 6 use the same Qwen3 0.6B INT4 file. If you still
+have the older INT8 build, remove that model in the older app before upgrading
+to reclaim its storage. The INT4 version requires a separate download.
 
 ### Why is a model unavailable?
 

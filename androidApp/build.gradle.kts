@@ -21,8 +21,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26 // Matches shared: ML Kit GenAI Prompt API (AICore) requires API 26+
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.0-alpha.5"
+        versionCode = 5
+        versionName = "0.1.0-alpha.6"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
