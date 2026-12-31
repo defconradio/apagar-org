@@ -6,6 +6,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.service.ChatTurn
 import kotlin.js.JsAny
 import kotlin.js.js
 
@@ -55,10 +56,13 @@ private fun createWorker(cpu: Boolean): WorkerHandle? = js(
 )
 
 @Suppress("UnusedParameter")
-private fun payload(command: String, modelId: String, prompt: String, threads: Int, thinking: Boolean): JsAny = js(
-    """({command, modelId, threads, thinking,
-        messages: command === "generate" ? [{role: "user", content: prompt}] : []})""",
+private fun payload(command: String, modelId: String, threads: Int, thinking: Boolean): JsAny = js(
+    "({command, modelId, threads, thinking, messages: []})",
 )
+
+@Suppress("UnusedParameter")
+private fun addMessage(data: JsAny, role: String, content: String): Unit =
+    js("data.messages.push({role, content})")
 
 @Suppress("UnusedParameter")
 private fun request(worker: WorkerHandle, data: JsAny, reply: (WorkerReply) -> Unit): Unit = js(
@@ -121,14 +125,20 @@ internal class BrowserModelWorker {
     suspend fun execute(
         command: String,
         model: BrowserModel,
-        prompt: String = "",
+        turn: ChatTurn? = null,
         onFailure: (String?) -> Unit = {},
         onUpdate: suspend (WorkerReply) -> Unit = {},
     ): WorkerReply? {
         val settings = if (model.cpu) settingsFor(model) else null
         val threads = if (model.id in singleThreadFallback) 1 else settings?.threads ?: 1
         var failure: String? = null
-        fun message(count: Int) = payload(command, model.id, prompt, count, thinkingFor(model) == true)
+        fun message(count: Int) = payload(command, model.id, count, thinkingFor(model) == true).also { data ->
+            turn?.history?.forEach {
+                addMessage(data, "user", it.question)
+                addMessage(data, "assistant", it.answer)
+            }
+            if (turn != null) addMessage(data, "user", turn.currentPrompt)
+        }
         val result = runCommand(model.backend, message(threads), { failure = it }, onUpdate)
         // Retry a failed threaded startup in a fresh worker only.
         if (threads > 1 && failure == "threads") {
@@ -140,7 +150,7 @@ internal class BrowserModelWorker {
     }
 
     suspend fun fileCommand(command: String, id: String, runtime: InferenceBackend): WorkerReply? =
-        runCommand(runtime, payload(command, id, "", 1, false), {}, {})
+        runCommand(runtime, payload(command, id, 1, false), {}, {})
 
     private suspend fun runCommand(
         runtime: InferenceBackend,

@@ -15,7 +15,9 @@ object LocalModelChooser {
 
     /** Keep the picker order independent of the first selection. MedGemma is always opt-in. */
     fun <T> defaultModel(compatible: List<T>, id: (T) -> String, installed: (T) -> Boolean): T? {
-        val general = compatible.filterNot { id(it) == LocalModelCatalogue.MEDGEMMA_2_E4B.id }
+        val general = compatible.filter {
+            id(it) != LocalModelCatalogue.MEDGEMMA_2_E4B.id && CommunityEdition.byId(id(it)) == null
+        }
         return general.firstOrNull(installed)
             ?: general.firstOrNull { id(it) == LocalModelCatalogue.GEMMA_3_270M.id }
             ?: general.firstOrNull()

@@ -149,6 +149,14 @@ interface UsageReportingEngine : LlmEngine {
             .map { it.text }
 }
 
+/** Runtimes with chat templates must receive roles, not a transcript inside a user message. */
+interface TurnBasedEngine : UsageReportingEngine {
+    fun generateTurn(turn: ChatTurn): Flow<GenerationChunk>
+
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
+        generateTurn(ChatTurn(prompt))
+}
+
 interface BackendControl {
     fun select(modelId: String, preference: BackendPreference): Boolean
     suspend fun delete(modelId: String, backend: InferenceBackend): DownloadOutcome

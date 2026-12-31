@@ -3,6 +3,7 @@ package org.apagar.shared.data.service
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.LiteRtLmJniException
@@ -10,6 +11,7 @@ import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelOption
+import org.apagar.shared.domain.service.ChatExchange
 
 /**
  * Owns the loaded LiteRT-LM runtime: the engine, the conversation and the backend choice.
@@ -38,32 +40,31 @@ class LiteRtRuntime(private val context: Context) {
      *
      * Returns null if the selected backend cannot initialize the model.
      */
-    fun open(modelPath: String, option: LocalModelOption): Conversation? {
+    fun open(modelPath: String, option: LocalModelOption, history: List<ChatExchange> = emptyList()): Conversation? {
         if (loadedPath != modelPath) close()
-        if (resetRequested) {
+        if (resetRequested || history.isNotEmpty()) {
             resetRequested = false
             runCatching { conversation?.close() }
             conversation = null
         }
-        return conversation ?: restartConversation() ?: loadModel(modelPath, option)
+        val config = conversationConfig(history)
+        return conversation ?: restartConversation(config) ?: loadModel(modelPath, option, config)
     }
 
-    private fun restartConversation(): Conversation? =
+    private fun restartConversation(config: ConversationConfig): Conversation? =
         engine?.let { loaded ->
             tryConversation(
                 onFailure = { failedConversation("No se pudo reiniciar la conversación local", it) },
-            ) { loaded.createConversation().also { conversation = it } }
+            ) { loaded.createConversation(config).also { conversation = it } }
         }
 
-    private fun loadModel(modelPath: String, option: LocalModelOption): Conversation? {
+    private fun loadModel(modelPath: String, option: LocalModelOption, config: ConversationConfig): Conversation? {
         // Gemma 3 270M ships a generic CPU Q8 conversion: there is no GPU graph to delegate.
-        if (option == LocalModelCatalogue.GEMMA_3_270M) return create(Backend.CPU(), modelPath)
+        if (option == LocalModelCatalogue.GEMMA_3_270M) return create(Backend.CPU(), modelPath, config)
         Napier.i("Inicializando ${option.id} con GPU sin respaldo de CPU")
-        return create(Backend.GPU(), modelPath)?.also {
+        return create(Backend.GPU(), modelPath, config)?.also {
             Napier.i("El modelo local se ejecuta con el backend GPU")
         }
-        // CPU retry disabled for the GPU-only test:
-        // ?: create(Backend.CPU(), modelPath)
     }
 
     /** Releases the runtime. Safe to call when nothing is loaded. */
@@ -75,7 +76,7 @@ class LiteRtRuntime(private val context: Context) {
         loadedPath = null
     }
 
-    private fun create(backend: Backend, modelPath: String): Conversation? = tryConversation(
+    private fun create(backend: Backend, modelPath: String, chat: ConversationConfig): Conversation? = tryConversation(
         onFailure = { failedConversation("No se pudo inicializar el modelo local", it) },
     ) {
         val config = EngineConfig(
@@ -87,7 +88,7 @@ class LiteRtRuntime(private val context: Context) {
         engine = created
         created.initialize()
         loadedPath = modelPath
-        created.createConversation().also { conversation = it }
+        created.createConversation(chat).also { conversation = it }
     }
 
     /** Releases whatever a failed attempt left behind and logs the cause for diagnostics. */

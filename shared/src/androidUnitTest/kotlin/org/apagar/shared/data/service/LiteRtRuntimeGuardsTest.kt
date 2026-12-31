@@ -1,6 +1,7 @@
 package org.apagar.shared.data.service
 
 import com.google.ai.edge.litertlm.LiteRtLmJniException
+import com.google.ai.edge.litertlm.Role
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -11,12 +12,20 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.service.ChatExchange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class LiteRtRuntimeGuardsTest {
+
+    @Test
+    fun priorAnswersUseNativeModelRolesRatherThanUserTranscriptText() {
+        val config = conversationConfig(listOf(ChatExchange("first", "answer"), ChatExchange("second", "reply")))
+        assertEquals(listOf(Role.USER, Role.MODEL, Role.USER, Role.MODEL), config.initialMessages.map { it.role })
+        assertEquals(listOf("first", "answer", "second", "reply"), config.initialMessages.map { it.textOrEmpty() })
+    }
 
     @Test
     fun aJniFailureCleansUpSoTheNextBackendCanRetry() {

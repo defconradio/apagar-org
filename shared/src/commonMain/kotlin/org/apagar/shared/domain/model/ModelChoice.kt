@@ -35,6 +35,8 @@ data class ModelChoice(
     val downloadedBytes: Long? = null,
     val backends: BrowserBackends? = null,
 ) {
+    val edition: CommunityEdition? get() = CommunityEdition.byId(id)
+
     val canDelete: Boolean
         get() = isAppOwned && ((downloadedBytes ?: 0L) > 0L || !backends?.installed.isNullOrEmpty())
 }

@@ -44,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.ModelChoice
+import org.apagar.shared.domain.model.families
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
@@ -109,8 +110,11 @@ private fun ModelChoices(
             color = InkMuted,
         )
         Column(Modifier.selectableGroup()) {
-            menu.choices.forEach { choice ->
+            menu.families().forEach { family ->
+                val choice = family.current(state.selectedModelId)
                 val selected = choice.id == state.selectedModelId
+                val standard = family.standard
+                val expanded = expandedId == standard.id
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (choice.enabled) {
                         ModelRow(choice, selected, !state.canSelectModel, Modifier.weight(1f)) {
@@ -120,26 +124,30 @@ private fun ModelChoices(
                     } else {
                         Box(Modifier.weight(1f)) { UnavailableModelRow(choice) }
                     }
-                    if (state.canDelete(choice.id)) {
-                        DeleteModelAction(choice) { backend ->
-                            onDismiss()
-                            actions.onDeleteModel(choice.id, backend)
-                        }
-                    }
+                    if (!expanded) ModelRemoval(choice, state, actions, onDismiss)
                 }
-                if (choice.enabled && choice.backends != null) {
-                    val expanded = expandedId == choice.id
-                    BrowserBackendChoices(
-                        options = choice.backends,
-                        expanded = expanded,
-                        enabled = !state.isBusy && !state.isPreparing,
-                        onToggle = { expandedId = if (expanded) null else choice.id },
-                    ) { mode ->
-                        actions.onSelectBackend(choice.id, mode)
-                        onDismiss()
+                if (standard.backends != null || family.editions.isNotEmpty()) {
+                    family.VariantChoices(state, actions, expanded, onDismiss) {
+                        expandedId = if (expanded) null else standard.id
                     }
                 }
             }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ModelRemoval(
+    choice: ModelChoice,
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
+    onDismiss: () -> Unit,
+) {
+    if (state.canDelete(choice.id)) {
+        DeleteModelAction(choice) { backend ->
+            onDismiss()
+            actions.onDeleteModel(choice.id, backend)
         }
     }
 }

@@ -41,7 +41,7 @@ data class LocalModelOption(
 /**
  * The models this app knows how to run.
  *
- * Four general-purpose models and a separate, opt-in medical research model:
+ * Four general-purpose models, an opt-in community edition of Gemma 4 and a medical research model:
  *
  * * **Gemma 4 E2B** — Google's current open-weights small model. The LiteRT-LM conversion is
  *   published by Google's own AI Edge organisation and is ungated, so it downloads with no token
@@ -120,8 +120,19 @@ object LocalModelCatalogue {
         sha256 = "559f7104cf562b26d201019879ab3f122b5566817915bdb3b86099c3e6f4d793",
     )
 
+    val GEMMA_4_COMMUNITY = GEMMA_4_E2B.copy(
+        id = CommunityEdition.GEMMA_ANDROID.id,
+        displayName = "Gemma 4 E2B · Abliterated",
+        downloadUrl =
+            "https://huggingface.co/csabag76/gemma-4-E2B-it-abliterated-litert-lm/resolve/" +
+                "6e6d6e68ab2ff9873e01d69d6c3421658fb4c840/gemma-4-E2B-it-abliterated.litertlm",
+        fileName = "gemma-4-E2B-it-abliterated.litertlm",
+        sizeBytes = 2_588_147_712L,
+        sha256 = "0ebc29dcd1533a46a84b0078656ffa7010eaa07282fd2b0b6586556373409fd9",
+    )
+
     val general = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_1_7B, QWEN3_0_6B)
-    val all = general + MEDGEMMA_2_E4B
+    val all = general + listOf(MEDGEMMA_2_E4B, GEMMA_4_COMMUNITY)
 
     /** The option with [id], or null when the id is unknown. */
     fun byId(id: String): LocalModelOption? = all.firstOrNull { it.id == id }

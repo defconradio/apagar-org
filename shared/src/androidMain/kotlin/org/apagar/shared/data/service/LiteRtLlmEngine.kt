@@ -27,10 +27,12 @@ import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
+import org.apagar.shared.domain.service.ChatExchange
+import org.apagar.shared.domain.service.ChatTurn
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.ThinkingControl
-import org.apagar.shared.domain.service.UsageReportingEngine
+import org.apagar.shared.domain.service.TurnBasedEngine
 
 /**
  * Android on-device engine backed by LiteRT-LM running an open-weights model in-process.
@@ -53,7 +55,7 @@ class LiteRtLlmEngine(
     private val config: GemmaModelConfig = GemmaModelConfig(),
     private val selectionRepository: LocalModelSelectionRepository? = null,
     private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
-) : UsageReportingEngine {
+) : TurnBasedEngine {
 
     override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
 
@@ -174,19 +176,19 @@ class LiteRtLlmEngine(
         }
     }
 
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+    override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
         // Keep the native conversation alive until streaming finishes or is cancelled.
         runtimeMutex.withLock {
             // Reuse the loaded engine, not the native conversation containing the last reply.
             runtime.resetConversation()
-            val (active, option) = ensureConversation() ?: run {
+            val (active, option) = ensureConversation(turn.history) ?: run {
                 emit(GenerationChunk.Failure("No se pudo abrir el modelo local. Revisa la memoria disponible."))
                 return@withLock
             }
             val last = StringBuilder()
             val reasoning = thinking.configFor(option)
             active.sendMessageStream(
-                prompt,
+                turn.currentPrompt,
                 extraContext = reasoning?.let { mapOf("enable_thinking" to it.enableThinking) }.orEmpty(),
                 thinkingConfig = reasoning,
                 maxOutputToken = if (reasoning?.enableThinking == true) THINKING_TURN_LIMIT else null,
@@ -230,11 +232,12 @@ class LiteRtLlmEngine(
     }
 
     /** Loads the model on first use and keeps it alive for the rest of the session. */
-    private suspend fun ensureConversation(): Pair<Conversation, LocalModelOption>? =
-        withContext(Dispatchers.IO) {
-            val storage = resolver.store()?.takeIf { it.isDownloaded() } ?: return@withContext null
-            runtime.open(storage.file.absolutePath, storage.option)?.let { it to storage.option }
-        }
+    private suspend fun ensureConversation(
+        history: List<ChatExchange> = emptyList(),
+    ): Pair<Conversation, LocalModelOption>? = withContext(Dispatchers.IO) {
+        val storage = resolver.store()?.takeIf { it.isDownloaded() } ?: return@withContext null
+        runtime.open(storage.file.absolutePath, storage.option, history)?.let { it to storage.option }
+    }
 }
 
 /** LiteRT counts both reasoning and answer tokens toward the output limit. */

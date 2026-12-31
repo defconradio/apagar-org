@@ -41,6 +41,40 @@ export const models = new Map([
         sha256: "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
         legacy: "apagar-qwen3-int8-v1",
     }],
+    ["gemma-3-270m-abliterated-cpu", {
+        repo: "mradermacher/Huihui-gemma-3-270m-it-abliterated-GGUF",
+        file: "Huihui-gemma-3-270m-it-abliterated.Q4_K_M.gguf",
+        revision: "83c473f7d9e75a6707ad00630b4e8c8e1f5897ed",
+        bytes: 253115520,
+        sha256: "266ae00044b9310413149fd5bd1feee59c883db2f9f96cc659067fb01e9fbfb4",
+    }],
+    ["gemma-4-e2b-abliterated-cpu", {
+        repo: "mradermacher/Huihui-gemma-4-E2B-it-abliterated-GGUF",
+        file: "Huihui-gemma-4-E2B-it-abliterated.Q4_K_M.gguf",
+        revision: "0538cae708ae060ba4fff720297b79c672c339ff",
+        bytes: 3427874272,
+        sha256: "55044454df35c2e3b9f4ca7a52b27cc7b057b3b3547cd114183196c31f5062a8",
+        reasoningBudget: 64,
+    }],
+    ["qwen3-0.6b-abliterated-cpu", {
+        repo: "bartowski/mlabonne_Qwen3-0.6B-abliterated-GGUF",
+        file: "mlabonne_Qwen3-0.6B-abliterated-Q4_K_M.gguf",
+        revision: "685569d296a76f8189c3e88151ff36af1b65145e",
+        bytes: 396704704,
+        sha256: "cacbf2f07c675bee319a210a22244ad4a8ba86f79daf67b7ede1da14ce8e6b99",
+        reasoningBudget: 256,
+        thinkingSampling: qwenThinking,
+    }],
+    ["qwen3-1.7b-abliterated-cpu", {
+        repo: "bartowski/mlabonne_Qwen3-1.7B-abliterated-GGUF",
+        file: "mlabonne_Qwen3-1.7B-abliterated-Q4_K_M.gguf",
+        revision: "fb7311cea48018c704b343c2ccabaa0cbc13f4f3",
+        bytes: 1107408832,
+        sha256: "bea197fd05bad4126cdfe3198b53e6458b731ba554d9bc33548d0259788a7ba8",
+        reasoningBudget: 256,
+        thinkingSampling: qwenThinking,
+        sampling: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0 },
+    }],
 ]);
 
 export const variants = new Map([
@@ -52,6 +86,7 @@ export const variants = new Map([
     }],
 ]);
 
-export function modelUrl({ repo, revision, quant = "Q4_K_M" }) {
+export function modelUrl({ repo, revision, file, quant = "Q4_K_M" }) {
+    if (file) return `https://huggingface.co/${repo}/resolve/${revision}/${file}`;
     return `https://huggingface.co/unsloth/${repo}-GGUF/resolve/${revision}/${repo}-${quant}.gguf`;
 }

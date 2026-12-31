@@ -19,10 +19,26 @@ const medical = {
         },
     },
 };
-const appConfig = { ...prebuiltAppConfig, model_list: [...prebuiltAppConfig.model_list, medical] };
+// The nine shards match WebLLM's Qwen3 0.6B q4f16_1 tensor layout, not the stock FP32 route.
+const communityQwen = {
+    model: "https://huggingface.co/Jay0628/Qwen3-0.6B-abliterated-MLC-q4f16_1/resolve/21cd3471cec408100b67b2eb30796c5753c3b11e/",
+    model_id: "Qwen3-0.6B-abliterated-q4f16_1-MLC",
+    model_lib: "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/031aa891fe09882276f106a580f29161fc1968e2/web-llm-models/v0_2_87/base/Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm",
+    required_features: ["shader-f16"],
+    integrity: {
+        model_lib: "sha256-snd5f/8SQLqrpngre6Zxg0+GECK5KDyT/LS7fAbQNz0=",
+        config: "sha256-hMLmTomTjMmpXbECanRNUOj70h91CoPgRTS4rginGBY=",
+        tokenizer: {
+            "tokenizer.json": "sha256-rrEzB6cazY/oGGHZStVKtonfdzMYgJ7tPL55S0SS2uQ=",
+            "tokenizer_config.json": "sha256-JTFT0HOM60xmjS7/lXcU3SvqC1bedyqf3M2Wy/UX5qA=",
+        },
+    },
+};
+const appConfig = { ...prebuiltAppConfig, model_list: [...prebuiltAppConfig.model_list, medical, communityQwen] };
 
 const models = new Map([
     ["qwen3-0.6b", "Qwen3-0.6B-q4f32_1-MLC"],
+    ["qwen3-0.6b-abliterated-webgpu", communityQwen.model_id],
     ["gemma-4-e2b", "gemma-4-E2B-it-q4f32_1-MLC"],
     ["medgemma-2-e4b", medical.model_id],
 ]);

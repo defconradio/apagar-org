@@ -5,6 +5,7 @@ package org.apagar.shared.data.service
 import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.BrowserBackends
 import org.apagar.shared.domain.model.BrowserVariant
+import org.apagar.shared.domain.model.CommunityEdition
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelCatalogue
@@ -149,6 +150,7 @@ internal class BrowserModel private constructor(
                 if (id == LocalModelCatalogue.MEDGEMMA_2_E4B.id) {
                     add("WebGPU con shader-f16 y búferes de al menos 320 MiB. Se recomiendan 8 GB de memoria gráfica.")
                 }
+                if (id == CommunityEdition.QWEN_GPU.id) add("La GPU debe admitir shader-f16.")
                 if (cpuWeights == null) {
                     add("Este modelo requiere WebGPU. Para usar la CPU, elige Gemma 3, Gemma 4 E2B o Qwen.")
                     add("En Chrome, revisa chrome://gpu. En Linux, comprueba también si Vulkan está habilitado.")
@@ -170,6 +172,20 @@ internal class BrowserModel private constructor(
         private const val MEDGEMMA_BYTES = 4_458_180_626L
         private const val GEMMA_270M_BYTES = 253_115_424L
         private const val GEMMA_1B_BYTES = 806_058_272L
+        private const val COMMUNITY_270M_BYTES = 253_115_520L
+        private const val COMMUNITY_E2B_BYTES = 3_427_874_272L
+        private const val COMMUNITY_1_7B_BYTES = 1_107_408_832L
+        private const val COMMUNITY_0_6B_BYTES = 396_704_704L
+
+        private fun communityCpu(edition: CommunityEdition, bytes: Long, thinking: Boolean? = null) =
+            BrowserModel(
+                edition.id,
+                "${checkNotNull(LocalModelCatalogue.byId(edition.baseId)).displayName} · Abliterated CPU",
+                cpuWeights = Weights(bytes, "${bytes / BYTES_PER_MB} MB · ${edition.publisher}"),
+                cpuThinkingDefault = thinking,
+            )
+
+        private const val BYTES_PER_MB = 1_000_000
 
         fun catalogue() = listOf(
             BrowserModel(
@@ -206,6 +222,15 @@ internal class BrowserModel private constructor(
                     MEDGEMMA_BYTES,
                     "4,46 GB · Conversión experimental de adrboaventura · Solo texto",
                 ),
+            ),
+            communityCpu(CommunityEdition.GEMMA_SMALL, COMMUNITY_270M_BYTES),
+            communityCpu(CommunityEdition.GEMMA_4, COMMUNITY_E2B_BYTES, thinking = false),
+            communityCpu(CommunityEdition.QWEN_LARGE, COMMUNITY_1_7B_BYTES, thinking = false),
+            communityCpu(CommunityEdition.QWEN_SMALL, COMMUNITY_0_6B_BYTES, thinking = true),
+            BrowserModel(
+                CommunityEdition.QWEN_GPU.id,
+                "Qwen3 0.6B · Abliterated WebGPU",
+                gpuWeights = Weights(QWEN_GPU_BYTES, "~350 MB · Jay0628 · WebGPU FP16"),
             ),
         )
     }
