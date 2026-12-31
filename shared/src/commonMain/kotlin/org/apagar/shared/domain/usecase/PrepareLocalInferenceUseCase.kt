@@ -1,9 +1,11 @@
 package org.apagar.shared.domain.usecase
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.model.LocalModelMenu
@@ -38,7 +40,9 @@ class PrepareLocalInferenceUseCase(
      * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
      * on-device inference needs a way to give that space back.
      */
-    suspend fun deleteModel(): DownloadOutcome = engine.deleteModel()
+    suspend fun deleteModel(modelId: String, backend: InferenceBackend? = null): DownloadOutcome =
+        if (backend == null) engine.deleteModel(modelId)
+        else backendControl?.delete(modelId, backend) ?: DownloadOutcome.NotAvailable
 
     /** The models the engine can offer the user, best first, and the one that is pinned. */
     suspend fun modelMenu(): LocalModelMenu = engine.modelMenu()
@@ -46,18 +50,26 @@ class PrepareLocalInferenceUseCase(
     /** Switches to [modelId] when the engine supports it. */
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
-    val cpuThreads get() = engine.cpuThreads
+    val backendControl get() = engine.backendControl
+
+    val thinkingControl get() = engine.thinkingControl
+
+    val cpuControl get() = engine.cpuControl
 
     val globalPrompt: String get() = engine.instructions?.prompt.orEmpty()
     val questionBudget: Int get() = DEFAULT_TOKEN_BUDGET - ConversationContext.reservedTokens(globalPrompt)
 
     fun saveGlobalPrompt(value: String): Boolean = engine.instructions?.save(value) == true
 
-    /**
-     * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides
-     * whether it has anything to do.
-     */
-    suspend fun warmUp() = engine.warmUp()
+    /** A model can be installed on disk but fail to initialize in memory. */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun warmUp(): Boolean = try {
+        engine.warmUp()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     fun resetConversation() = engine.resetConversation()
 

@@ -10,13 +10,12 @@ import kotlin.js.JsString
 import kotlin.js.Promise
 import kotlin.js.js
 
-/**
- * JavaScript bridge for Chrome's Prompt API. All `js("...")` calls live here so the engine class in
- * [ChromePromptLlmEngine] stays within detekt's per-file function budget. The session must declare
- * an output language: Chrome warns ("No output language was specified...") and may reduce output
- * quality when a request omits it.
- */
-private const val OUTPUT_LANGUAGE = "es"
+// Chrome can require additional assets for a language. Probe exactly the session we will open.
+private fun sessionOptions(): JsAny = js("({ expectedOutputs: [{ type: 'text', languages: ['es'] }] })")
+
+@Suppress("UnusedParameter")
+internal fun nanoAvailability(options: JsAny = sessionOptions()): Promise<JsString> =
+    js("LanguageModel.availability(options)")
 
 /**
  * Reads a JS string into a Kotlin [String] through the Wasm JS interop adapter. In each function
@@ -47,10 +46,11 @@ private external interface PendingSession : JsAny {
     fun abort()
 }
 
-private fun startSession(): PendingSession = js(
+@Suppress("UnusedParameter")
+private fun startSession(options: JsAny): PendingSession = js(
     """(() => {
         const controller = new AbortController();
-        const result = LanguageModel.create({ outputLanguage: '$OUTPUT_LANGUAGE', signal: controller.signal });
+        const result = LanguageModel.create({ ...options, signal: controller.signal });
         return { result, abort() {
             controller.abort();
             result.then(session => session.destroy(), () => {});
@@ -59,7 +59,7 @@ private fun startSession(): PendingSession = js(
 )
 
 internal suspend fun createSession(): LanguageModelSession {
-    val pending = startSession()
+    val pending = startSession(sessionOptions())
     var acquired = false
     try {
         return pending.result.await().also { acquired = true }
@@ -74,9 +74,10 @@ internal suspend fun createSession(): LanguageModelSession {
  * `globalThis.__apagarLlmProgress`. Called from a user gesture (button click), as Chrome requires
  * for a first-time model download. Returns a promise that resolves once the model is ready.
  */
-internal fun beginModelDownload(): Promise<JsAny?> = js(
+@Suppress("UnusedParameter")
+internal fun beginModelDownload(options: JsAny = sessionOptions()): Promise<JsAny?> = js(
     "(() => { globalThis.__apagarLlmProgress = 0; " +
-        "return LanguageModel.create({ outputLanguage: '$OUTPUT_LANGUAGE', monitor(m) { " +
+        "return LanguageModel.create({ ...options, monitor(m) { " +
         "m.addEventListener('downloadprogress', (e) => { globalThis.__apagarLlmProgress = e.loaded; }); " +
         "} }).then((s) => { s.destroy(); globalThis.__apagarLlmProgress = 1; }); })()"
 )
@@ -119,9 +120,4 @@ internal fun clearStreamState(): Unit = js("delete globalThis.__apagarLlmStream"
 internal external interface LanguageModelSession : JsAny {
     fun promptStreaming(input: String): JsAny
     fun destroy()
-}
-
-@OptIn(ExperimentalWasmJsInterop::class)
-internal external object LanguageModel : JsAny {
-    fun availability(): Promise<JsString>
 }

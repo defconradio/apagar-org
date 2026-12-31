@@ -3,6 +3,12 @@
 
     <style name="Theme.Aguacate" parent="android:Theme.Material.Light.NoActionBar" />
 
+    <style name="Theme.Aguacate.ModelLoading" parent="Theme.Aguacate">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowIsTranslucent">false</item>
+    </style>
+
     <style name="Theme.Aguacate.Launcher" parent="Theme.Aguacate">
         <!-- Same blue as the app canvas (HeroBlue / PaperBackground). -->
         <item name="android:windowBackground">@color/ic_launcher_background</item>

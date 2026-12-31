@@ -57,9 +57,45 @@ a Linux cross-compile, not a simulator test or a signed iOS build.
 Tap the floating chat bubble on the home screen or open **AI local** in the
 drawer. Both shortcuts open the same shared chat. Tap the model name to see **Modelos locales**.
 The picker explains in Spanish which models are ready, which need a download, and
-why others are disabled. Selecting a model does not download its weights. Tap
-the download arrow to start. To remove a downloaded model, select it, reopen the
-picker, tap the red trash icon beside its name and confirm.
+why others are disabled. Each time you open chat, it starts on Gemma 3 270M
+where supported, regardless of the last model used. Selection never starts a download.
+If voice is missing, check **Incluir dictado por voz** to also download it after
+the chat model succeeds. The box starts unchecked and does not request microphone
+access. Tap the download arrow to start. To remove an app-managed download, tap
+the red trash icon beside its name in the picker and confirm. You do not need
+to switch to that model first.
+
+**Voice dictation (Wasm and 64-bit Android):** tap the microphone to download
+TinyASR, TinyLID and Silero VAD (~68.2 MiB of weights). Tap again to allow
+microphone access and start dictating. Once Spanish or English is detected and
+remembered on this device, later recordings skip language detection. The browser
+does not remember uncertain guesses. For an undecided short clip with no
+transcript, it tries the other language locally before reporting no speech.
+Hold the microphone to choose **Español**, **English**, or **Detectar y recordar**
+to detect again. The same choices are available in **Ajustes del chat**.
+Tap the send arrow to finish dictation and send the final text to the local
+model, or the trash icon to cancel. Audio stays in memory on the device.
+If no chat model is ready or the prompt is too long, the text stays in the draft.
+Remove the speech models separately in chat settings. Web capture needs
+HTTPS or localhost and browser storage.
+
+**Transcribe a file (web and Android):** tap the paperclip to choose one audio
+or video file. If prompted, download TinyASR first, then tap the clip again.
+Each file gets its own Spanish/English detection, independent of the saved
+microphone language. Only the audio track goes to local speech recognition. This needs neither
+microphone permission nor a chat model. Review and edit the transcript in
+the composer; only pressing Send passes the text to the chatbot. Cancelling
+leaves the original draft intact. [Formats and limitations](docs/local-ai-devices.md#transcribe-a-file).
+
+The web app serves `web/tinyasr.wasm` from its own origin on demand, verifies
+its SHA-256, and reuses previously verified files if installation is interrupted.
+The bundled Android JNI libraries are built from the same
+[TinyASR revision](https://github.com/defconradio/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84)
+as the browser runtime (Apache-2.0; Silero VAD is MIT). To rebuild on Linux
+with Rust 1.101 and Android NDK r27d, set `ANDROID_NDK_HOME`, run
+`rustup target add aarch64-linux-android x86_64-linux-android` and then
+`scripts/build_voice_android.sh`. Normal debug builds need neither toolchain.
+
 **Prompts stay on the device**: the app downloads
 runtime files and weights, but never falls back to a cloud inference service.
 
@@ -83,35 +119,53 @@ just that text, or choose **Copiar todo** to copy the full transcript.
 AI local
 ├── Gemini Nano · managed by the platform
 │   ├── Chrome desktop → Prompt API
-│   └── Android → ML Kit → AICore
+│   └── Android → ML Kit GenAI Prompt API → AICore
+│
+├── Local speech · independent of the chat model
+│   ├── Input → microphone or audio track from an audio/video file
+│   ├── Silero VAD → speech detection · TinyLID → Spanish or English
+│   └── TinyASR → text · Android (64-bit JNI) or browser (WebAssembly)
 │
 ├── Android · LiteRT-LM
-│   ├── Qwen3 0.6B
-│   └── Gemma 4 E2B
+│   ├── CPU → Gemma 3 270M · default where supported
+│   └── GPU → Qwen3 0.6B / 1.7B, Gemma 4 E2B, MedGemma 2 E4B
 │
 ├── Browser GPU · WebLLM → WebGPU
+│   ├── MedGemma 2 E4B · experimental community conversion
 │   ├── Qwen3 0.6B
 │   └── Gemma 4 E2B
 │
-└── Browser CPU · Transformers.js → ONNX Runtime Web → WebAssembly
-    ├── Gemma 3 270M · Q4
-    ├── Qwen3 0.6B   · INT8, when WebGPU is unavailable
-    └── Gemma 3 1B   · Q4
+└── Browser CPU · Wllama → llama.cpp → WebAssembly (GGUF Q4_K_M)
+    ├── Gemma 3 270M · default where supported
+    ├── Qwen3 1.7B
+    ├── Qwen3 0.6B
+    ├── Gemma 3 1B
+    └── Gemma 4 E2B
 ```
 
+**ML Kit is for Gemini Nano, not transcription.** TinyASR works without a
+chat model. The microphone can remember a language, but files always use
+automatic detection. A file adds text to the draft; only pressing Send passes
+that text to the selected chat model. No audio or video goes to the chatbot.
+
+For Gemma 4 E2B and Qwen3 0.6B, open **Modelos locales → Motor** and choose
+**Automático**, **CPU** or **WebGPU**. Each model remembers its choice in this
+browser. Changing just the runtime keeps your chat and draft. CPU and GPU
+downloads are separate and always explicit. See [how Automatic chooses](docs/local-ai-devices.md#choose-a-browser-backend).
 The two Gemma 3 models always use the browser CPU, even on devices with WebGPU.
-This lets you compare CPU and GPU inference on the same machine without changing
-browser settings. Each worker runs on the device displaying the page, not the web server.
+Each worker runs on the device displaying the page, not the web server.
 
 ### Which model can I use?
 
 | Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
 |---|---|---|---|---|---|
 | Gemini Nano | ML Kit + AICore | Prompt API (148+) | No | No | No |
-| Gemma 3 270M | No | CPU | CPU | CPU | No |
+| Gemma 3 270M | CPU | CPU | CPU | CPU | No |
 | Qwen3 0.6B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| Qwen3 1.7B | LiteRT-LM | CPU | CPU | CPU | No |
 | Gemma 3 1B | No | CPU | CPU | CPU | No |
-| Gemma 4 E2B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
+| Gemma 4 E2B | LiteRT-LM | WebGPU or CPU | WebGPU or CPU | WebGPU or CPU | No |
+| MedGemma 2 E4B | LiteRT-LM | WebGPU | WebGPU | WebGPU | No |
 
 Each cell names the runtime the app can use, **not a guarantee that a particular
 device can run the model**. **No** means this scaffold has no implementation for
@@ -124,14 +178,38 @@ you can compare across Android and the browser.
 
 | Downloadable model | Android download | Android total RAM | Web download | Estimated GPU memory |
 |---|---:|---:|---:|---:|
-| Gemma 3 270M | ~290 MiB | 3 GB | ~345 MB | CPU only |
-| Qwen3 0.6B | ~328 MiB | 4 GB | ~350 MB WebGPU / ~630 MB CPU | ~2 GB on WebGPU; none on CPU |
-| Gemma 3 1B | — | — | ~880 MB | CPU only |
-| Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB | ~4 GB |
+| Gemma 3 270M | ~290 MiB | 3 GB | ~253 MB | CPU only |
+| Qwen3 0.6B | ~328 MiB | 4 GB | ~350 MB WebGPU / ~397 MB CPU | ~2 GB on WebGPU; none on CPU |
+| Qwen3 1.7B | ~932 MiB | 6 GB | ~1.11 GB | Web CPU only |
+| Gemma 3 1B | — | — | ~806 MB | CPU only |
+| Gemma 4 E2B | ~2.4 GB | 10 GB | ~2.8 GB WebGPU / ~3.1 GB CPU | ~4 GB on WebGPU; none on CPU |
+| MedGemma 2 E4B | ~4.69 GB | 12 GB | ~4.46 GB | 8 GB recommended |
 
-Qwen3 was upgraded on Android from the old INT8 build: the new file is a fresh
-download, it does not reuse the previous cache. To reclaim the space taken by the
-old file, delete the model in the previous version of the app before upgrading.
+**MedGemma 2 E4B** is an optional text-only research model in this app, not a medical
+device or a substitute for professional advice. It is subject to the
+[HAI-DEF terms and section 3.2 restrictions](https://developers.google.com/health-ai-developer-foundations/terms).
+No model weights or Hugging Face credentials ship in the app.
+
+- Select the model and tap the same download arrow as for other models.
+  Android downloads directly into private storage from a
+  [pinned public mirror](https://huggingface.co/fidele007/medgemma-2-e4b-it-litert-lm/tree/6cd80e31f8208cdd13d04706355911b1a3f15553).
+  It checks the entire file against the [LiteRT Community bundle](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm)'s
+  size and SHA-256 before installation, including after a resumed download.
+  Like Gemma 4 and Qwen, it currently runs on GPU without CPU fallback.
+- Web: the [community WebLLM conversion by adrboaventura](https://huggingface.co/adrboaventura/medgemma-2-E4B-it-q4f16_1-MLC/tree/860afc12874d10a79bb8b6967c9f87668cbec0bc)
+  uses the same WebGPU worker as Qwen and Gemma 4. It requires `shader-f16`
+  and buffers of at least 320 MiB. There is no CPU fallback for browser MedGemma.
+  The previous experimental `.litertlm` browser cache cannot be reused or
+  automatically removed. Android does not need another download.
+- TinyASR dictation supplies text to the selected model, just like typing.
+
+Android Qwen3 1.7B uses a [pinned LiteRT Community INT4 export](https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6)
+with size and SHA-256 verification. It is a separate, optional GPU download.
+Thinking defaults to off for 1.7B and on for 0.6B.
+
+Android Alpha 5 and Alpha 6 use the same Qwen3 0.6B INT4 file. If you still
+have the older INT8 build, remove that model in the older app before upgrading
+to reclaim its storage. The INT4 version requires a separate download.
 
 ### Why is a model unavailable?
 
@@ -140,30 +218,36 @@ old file, delete the model in the previous version of the app before upgrading.
 - **Browser downloads** use HTTPS or `localhost`. An HTTP LAN address can load
   the calculator while AI is unavailable. Firefox and Safari do not need Chrome's
   Prompt API for Qwen or Gemma.
-- **Browser CPU models** require WebAssembly SIMD, workers and Cache Storage.
+- **Browser CPU models** require WebAssembly SIMD, workers and origin-private storage (OPFS).
   Look for **CPU (WASM)** in the picker. The download size is not a RAM estimate.
-  Qwen uses this route when its WebGPU probe fails, not after a failed generation.
+  Qwen3 1.7B is a separate, CPU-only download. Qwen3 0.6B and Gemma 4 E2B
+  also offer CPU when WebGPU is available.
   The app never starts a second download automatically.
-  **Smaller does not always mean faster.** On one laptop at four threads,
-  Qwen3 0.6B generated 3.31 tok/s versus Gemma 3 270M's 1.86 tok/s. Gemma's larger
-  vocabulary and the cost of processing its 4-bit weights in Wasm are plausible
-  contributors. See [why Gemma can be slower than Qwen](docs/local-ai-devices.md#why-gemma-can-be-slower-than-qwen-on-cpu)
-  and [how to measure it locally](docs/local-ai-devices.md#benchmark-cached-cpu-models).
+  Old ONNX chat files cannot be reused as GGUF and are not deleted automatically.
+  Use the download arrow once for the new file. See
+  [how to measure performance locally](docs/local-ai-devices.md#benchmark-cached-cpu-models).
 - **Gemma 4 on WebGPU** also requires a storage buffer of at least 192 MiB. The
   browser can check buffer limits but not free graphics memory. If Gemma fails to
   load, try Qwen even when both appear selectable.
+- **WebGPU is not always faster.** On one Intel Iris Xe laptop, Gemma 4 E2B
+  decoded at 6.93 tok/s on four CPU threads versus 2.53 tok/s on Vulkan
+  WebGPU. Qwen3 0.6B was nearly tied. A separate
+  [FP16 comparison](docs/local-ai-devices.md#webgpu-precision-comparison)
+  improved short WebGPU speeds but exposed an Intel GPU reset on a longer Qwen prompt. See the
+  [browser and Android measurements](docs/local-ai-devices.md#measured-local-performance)
+  for first-word latency, test conditions and limitations.
 
 ### How the scaffold works
 
 1. Koin binds the shared `LlmEngine` interface to platform implementations.
-   `HybridLlmEngine` honors a supported saved selection, otherwise prefers Gemini
-   Nano and then the device fallback. The browser defaults to Qwen before Gemma.
+   Before loading a model, the shared chat selects Gemma 3 270M where supported.
+   Manual choices last until you leave the chat.
 2. Android uses `MlKitLlmEngine` and `LiteRtLlmEngine`. Wasm uses
    `ChromePromptLlmEngine` and `BrowserLlmEngine`. The latter selects the
    [WebGPU worker](composeApp/src/wasmJsMain/resources/webgpu.worker.mjs) or
    [CPU worker](composeApp/src/wasmJsMain/resources/cpu.worker.mjs) by model and
    device capabilities. The CPU worker batches preview updates, sends text
-   deltas and reconciles the final answer. Markdown is rendered after streaming.
+   deltas and reports native token counts. Markdown is rendered after streaming.
    Android, WebGPU and CPU weights use different formats and are not shared.
 3. `PrepareLocalInferenceUseCase` checks an estimated 4,000-token prompt budget.
    **Mostrar estadísticas (tok/s)** shows the average output rate below each
@@ -172,11 +256,11 @@ old file, delete the model in the previous version of the app before upgrading.
    a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
    for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   sends only the current question, optionally prefixed by your **Prompt global**.
-   Previous questions and answers stay in the transcript — they are never replayed to
-   the engine, even when switching models. Replies remain visible and copyable. If you
-   want a model to use earlier context, paste the relevant passage into your question.
-   **Nuevo chat** in the header clears the transcript without deleting model files.
+   includes up to two recent completed questions and answers. Switching models
+   starts a fresh chat. History uses at most 1,024 estimated tokens within the
+   4,000-token prompt budget. Your **Prompt global** and current question take priority;
+   older exchanges are dropped first. Stopped and failed replies are not included.
+   **Nuevo chat** clears the transcript and context without deleting model files.
 
 See the [device guide](docs/local-ai-devices.md) for local setup, compatibility
 checks, and model cache behavior.

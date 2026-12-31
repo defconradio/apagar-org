@@ -6,14 +6,12 @@ package org.apagar.shared.domain.model
  * The model is hundreds of megabytes to a few gigabytes, so it can never ship inside the APK. It is
  * hosted and fetched on demand instead.
  *
- * [modelId] selects an entry from [LocalModelCatalogue]. When it is blank the engine picks the best
- * option the device can actually run, so a low-RAM phone gets the small model and a high-RAM phone
- * gets the good one. [modelUrl] overrides the download source outright, for deployments that mirror
- * the file themselves.
+ * [modelId] selects an entry from [LocalModelCatalogue]. When it is blank the engine prefers an
+ * installed model, then Gemma 3 270M. [modelUrl] overrides the download source for deployments
+ * that mirror the file themselves.
  *
- * The weights are Google's; the LiteRT-LM conversions are published by Google's own AI Edge
- * organisation. Those builds are ungated, so the download needs no token and no licence
- * click-through.
+ * The catalogue uses public downloads. Mirrors must serve the same bytes for models with a
+ * pinned checksum.
  */
 data class GemmaModelConfig(
     val modelId: String = "",

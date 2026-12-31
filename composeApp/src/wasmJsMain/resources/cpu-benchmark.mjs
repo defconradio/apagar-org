@@ -1,11 +1,6 @@
 // Opt-in console tool. Not imported by the chat. No user messages, telemetry or cloud inference.
-import { alternatives } from "./cpu-variants.mjs";
+import { models, variants } from "./cpu-models.mjs";
 
-const defaults = new Map([
-    ["gemma-3-270m", "q4"],
-    ["qwen3-0.6b", "int8"],
-    ["gemma-3-1b", "q4"],
-]);
 const cores = navigator.hardwareConcurrency || 1;
 const maxThreads = globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined"
     ? Math.min(4, cores) : 1;
@@ -53,13 +48,9 @@ function summarize(modelId, dtype, mode, runs) {
         modelId, dtype, mode, threads: runs[0].threads, runs: runs.length,
         loadMs: runs[0].loadMs,
         promptTokens: runs[0].input,
-        encodeMs: middle(r => r.encodeMs),
         prefillMs: middle(r => r.prefillMs),
-        firstForwardMs: middle(r => r.firstForwardMs),
         firstMs: middle(r => r.firstMs),
         outputTokens: middle(r => r.output),
-        forwardMsPerToken: middle(r => r.forwardMsPerToken),
-        otherMsPerToken: middle(r => Math.max(0, 1000 / r.decodeRate - r.forwardMsPerToken)),
         decodeTokSec: middle(r => r.decodeRate),
         totalTokSec: middle(r => 1000 * r.output / r.elapsedMs),
         charsSec: middle(r => 1000 * r.characters / r.elapsedMs),
@@ -84,11 +75,11 @@ async function measure(modelId, threads, modes, signal, variant) {
             for (let n = 0; n < 3; n++) {
                 const result = await send("generate", mode);
                 if (result.threads !== threads) throw new Error("thread fallback");
-                if (result.output >= 8 && result.decodeRate > 0 && Number.isFinite(result.forwardMsPerToken)) {
+                if (result.output >= 8 && result.decodeRate > 0) {
                     runs.push(result);
                 }
             }
-            if (runs.length >= 2) rows.push(summarize(modelId, variant ?? defaults.get(modelId), mode, runs));
+            if (runs.length >= 2) rows.push(summarize(modelId, variant ?? "Q4_K_M", mode, runs));
         }
         return rows;
     } finally {
@@ -110,10 +101,10 @@ async function exclusive(run) {
 
 // Run from the home screen after leaving AI local, so only one model is resident.
 export function tune({ model, signal, save = true } = {}) {
-    if (model && !defaults.has(model)) throw new Error("Unknown CPU model");
+    if (model && !models.has(model)) throw new Error("Unknown CPU model");
     return exclusive(async () => {
         const rows = [];
-        for (const id of model ? [model] : defaults.keys()) {
+        for (const id of model ? [model] : models.keys()) {
             const results = [];
             for (let threads = 1; threads <= maxThreads; threads++) {
                 console.info(`${id}: ${threads}/${maxThreads}`);
@@ -132,7 +123,7 @@ export function tune({ model, signal, save = true } = {}) {
                 // Prefer fewer threads when their median is within 5% of the fastest.
                 const best = Math.max(...results.map(r => r.decodeTokSec));
                 const winner = results.find(r => r.decodeTokSec >= best * 0.95);
-                localStorage.setItem(`apagar.cpu.v1.${id}.${cores}`, String(winner.threads));
+                localStorage.setItem(`apagar.cpu.gguf.v1.${id}.${cores}`, String(winner.threads));
                 console.info(`${id}: Automático → ${winner.threads}`);
             }
         }
@@ -142,18 +133,18 @@ export function tune({ model, signal, save = true } = {}) {
 
 // No extra downloads unless the caller names an alternative AND confirms its size.
 export function compare(model, { threads = maxThreads, variant, signal } = {}) {
-    if (!defaults.has(model) || !Number.isInteger(threads) || threads < 1 || threads > maxThreads) {
+    if (!models.has(model) || !Number.isInteger(threads) || threads < 1 || threads > maxThreads) {
         throw new Error("Unsupported model or thread count");
     }
-    const alt = alternatives.get(`${model}:${variant}`);
+    const alt = variants.get(`${model}:${variant}`);
     if (variant && !alt) throw new Error("Unsupported variant");
     return exclusive(async () => {
         const modes = ["default", "greedy"];
-        if (model !== "qwen3-0.6b") modes.push("top20");
+        if (!model.startsWith("qwen3-")) modes.push("top20");
         const rows = await measure(model, threads, modes, signal);
         if (!rows.length) throw new Error("No usable cached baseline");
         if (alt && confirm(`¿Descargar ${model} ${variant} solo para comparar? ` +
-            `${Math.ceil(alt.weightBytes / 1e6)} MB de pesos más el tokenizador. No se instalará.`)) {
+            `${Math.ceil(alt.bytes / 1e6)} MB. No se instalará.`)) {
             rows.push(...await measure(model, threads, modes, signal, variant));
         }
         return rows;

@@ -70,6 +70,7 @@ class MlKitLlmEngine : UsageReportingEngine {
             "Actualiza Android y AICore. El gestor de arranque debe estar bloqueado.",
             "La versión de Android y la RAM no bastan: AICore confirma si el modelo está disponible.",
         ),
+        manager = "Android",
     )
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
@@ -104,17 +105,12 @@ class MlKitLlmEngine : UsageReportingEngine {
         }
     }
 
-    /**
-     * Warms AICore up before the real request. Model load is the single biggest contributor to
-     * time-to-first-token, so calling this while the user is still typing moves that cost off the
-     * critical path. Failures are non-fatal: the model simply loads during [generateStream] instead.
-     */
-    override suspend fun warmUp() {
-        try {
-            model.warmup()
-        } catch (e: GenAiException) {
-            Napier.w("warmup de AICore falló", e)
-        }
+    override suspend fun warmUp(): Boolean = try {
+        model.warmup()
+        true
+    } catch (e: GenAiException) {
+        Napier.w("warmup de AICore falló", e)
+        false
     }
 
     /**

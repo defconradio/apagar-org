@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +66,7 @@ import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.LocalGoogleSignIn
 import org.apagar.shared.presentation.LocalInferenceViewModel
+import org.apagar.shared.presentation.setupProgress
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
@@ -123,6 +126,7 @@ private fun AppContent(
         else -> DrawerSelection.HOME
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var modelSetupVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val closeLocalAi: () -> Unit = {
         if (navController.currentDestination?.hasRoute<AppDestination.AiTest>() == true &&
@@ -217,6 +221,7 @@ private fun AppContent(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
+                gesturesEnabled = !modelSetupVisible,
                 drawerContent = {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         AppDrawerSheet(
@@ -287,7 +292,7 @@ private fun AppContent(
                         .fillMaxSize()
                         .background(BabyBlue)
                 ) {
-                    AppTopBar(
+                    if (!modelSetupVisible) AppTopBar(
                         accountEmail = accountStore.accounts
                             .find { it.userId == accountStore.activeUserId }
                             ?.email,
@@ -305,7 +310,7 @@ private fun AppContent(
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
-                        if (drawerSelection == DrawerSelection.AI) {
+                        if (drawerSelection == DrawerSelection.AI && !modelSetupVisible) {
                             Box(
                                 Modifier.matchParentSize().clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -408,28 +413,45 @@ private fun AppContent(
                                         koinViewModel()
                                     val aiState by localInferenceViewModel.uiState
                                         .collectAsStateWithLifecycle()
+                                    val settingUp = aiState.setupProgress != null
+                                    DisposableEffect(settingUp) {
+                                        modelSetupVisible = settingUp
+                                        onDispose { modelSetupVisible = false }
+                                    }
                                     LocalInferenceScreen(
                                         uiState = aiState,
+                                        // The chat already ends above the ticker and navigation bar.
+                                        modifier = Modifier.consumeWindowInsets(
+                                            PaddingValues(
+                                                bottom = paddingValues.calculateBottomPadding() + TICKER_HEIGHT,
+                                            ),
+                                        ),
                                         actions = LocalInferenceActions(
                                             onBack = closeLocalAi,
-                                            onPromptChange = localInferenceViewModel::updatePrompt,
+                                            onPromptChange = localInferenceViewModel.updatePrompt,
                                             onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,
                                             onClear = localInferenceViewModel::clearConversation,
-                                            onDownloadModel = {
+                                            onDownloadModel = { includeVoice ->
                                                 localInferenceViewModel.manageModelFile(
                                                     ModelFileAction.DOWNLOAD,
+                                                    includeVoice = includeVoice,
                                                 )
                                             },
-                                            onDeleteModel = {
+                                            onRetryModel = { localInferenceViewModel.refreshSupport() },
+                                            onDeleteModel = { modelId, backend ->
                                                 localInferenceViewModel.manageModelFile(
-                                                    ModelFileAction.DELETE,
+                                                    ModelFileAction.Delete(modelId, backend),
                                                 )
                                             },
-                                            onDismissNotice = localInferenceViewModel::dismissNotice,
+                                            onDismissNotice = localInferenceViewModel.dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
+                                            onSelectBackend = localInferenceViewModel::selectBackend,
+                                            onThinkingChange = localInferenceViewModel::setThinking,
                                             onSaveSettings = localInferenceViewModel::saveSettings,
+                                            onVoice = localInferenceViewModel.voiceAction,
+                                            onVoiceLanguage = localInferenceViewModel.selectVoiceLanguage,
                                         ),
                                     )
                                 }
@@ -468,10 +490,10 @@ private fun AppContent(
                             }
                         }
                     }
-                    Box(
+                    if (!modelSetupVisible) Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(TICKER_HEIGHT)
                             .background(HeroInk.copy(alpha = 0.88f))
                             .clipToBounds(),
                         contentAlignment = Alignment.CenterStart
@@ -649,6 +671,7 @@ private fun AppTopBar(
 }
 
 private const val TOP_BAR_HEIGHT_DP = 68
+private val TICKER_HEIGHT = 36.dp
 private const val HEADER_TOP_PADDING_DP = 12
 private const val HEADER_LOGO_HEIGHT_DP = 48
 

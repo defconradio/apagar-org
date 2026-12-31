@@ -24,6 +24,7 @@
 -dontwarn okio.**
 
 # Koin
+-keep class org.apagar.shared.data.service.TinyNative { *; }
 -keep class org.koin.** { *; }
 
 # LiteRT-LM (JNI callbacks, configs, exceptions — AAR ships without consumer ProGuard rules)

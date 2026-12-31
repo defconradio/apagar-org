@@ -2,4 +2,7 @@
 <resources>
     <!-- Launcher label. Matches the shared Compose resource (shared/composeResources/values/strings.xml). -->
     <string name="app_name">Apagar</string>
+    <string name="setup_percent">%1$s %2$d %%</string>
+    <string name="setup_device">EN ESTE DISPOSITIVO</string>
+    <string name="setup_cancel_voice">Cancelar instalación de voz</string>
 </resources>

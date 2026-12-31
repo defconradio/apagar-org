@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
@@ -100,6 +101,7 @@ private fun ModelChoices(
     modifier: Modifier,
 ) {
     val menu = state.modelMenu
+    var expandedId by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         Text(
             "Las respuestas se generan en tu dispositivo. Tus preguntas no se envían a un servidor.",
@@ -108,21 +110,33 @@ private fun ModelChoices(
         )
         Column(Modifier.selectableGroup()) {
             menu.choices.forEach { choice ->
-                if (!choice.enabled) {
-                    UnavailableModelRow(choice)
-                    return@forEach
-                }
-                val selected = choice.id == menu.effectiveId
+                val selected = choice.id == state.selectedModelId
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModelRow(choice, selected, state.isBusy, Modifier.weight(1f)) {
-                        if (!selected) actions.onSelectModel(choice.id)
-                        onDismiss()
-                    }
-                    if (selected && state.canStartDeletion) {
-                        DeleteModelAction(choice.displayName) {
+                    if (choice.enabled) {
+                        ModelRow(choice, selected, !state.canSelectModel, Modifier.weight(1f)) {
+                            if (!selected) actions.onSelectModel(choice.id)
                             onDismiss()
-                            actions.onDeleteModel()
                         }
+                    } else {
+                        Box(Modifier.weight(1f)) { UnavailableModelRow(choice) }
+                    }
+                    if (state.canDelete(choice.id)) {
+                        DeleteModelAction(choice) { backend ->
+                            onDismiss()
+                            actions.onDeleteModel(choice.id, backend)
+                        }
+                    }
+                }
+                if (choice.enabled && choice.backends != null) {
+                    val expanded = expandedId == choice.id
+                    BrowserBackendChoices(
+                        options = choice.backends,
+                        expanded = expanded,
+                        enabled = !state.isBusy && !state.isPreparing,
+                        onToggle = { expandedId = if (expanded) null else choice.id },
+                    ) { mode ->
+                        actions.onSelectBackend(choice.id, mode)
+                        onDismiss()
                     }
                 }
             }
@@ -188,7 +202,7 @@ private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, modi
     Row(
         modifier
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-            .padding(vertical = 12.dp),
+            .padding(top = 12.dp, bottom = if (choice.backends == null) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -211,15 +225,36 @@ private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, modi
 
 @Suppress("FunctionNaming")
 @Composable
-private fun DeleteModelAction(name: String, onConfirm: () -> Unit) {
-    var confirming by remember(name) { mutableStateOf(false) }
+private fun DeleteModelAction(choice: ModelChoice, onConfirm: (InferenceBackend?) -> Unit) {
+    val downloads = choice.backends?.installed.orEmpty()
+    val name = choice.displayName + (downloads.singleOrNull()?.let { " · ${it.backend.browserLabel}" } ?: "")
+    var confirming by remember(choice.id) { mutableStateOf(false) }
     ChatIconButton(ChatGlyph.DELETE, "Eliminar $name", StampRed) { confirming = true }
     if (confirming) {
+        var target by remember(downloads) { mutableStateOf(downloads.singleOrNull()?.backend) }
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("¿Eliminar $name?") },
-            text = { Text("Para volver a usarlo tendrás que descargarlo de nuevo. El chat se conservará.") },
-            confirmButton = { TextButton(onClick = onConfirm) { Text("Eliminar", color = StampRed) } },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (downloads.size > 1) {
+                        Text("Elige la descarga que quieres eliminar. La otra se conservará.")
+                        Column(Modifier.selectableGroup()) {
+                            downloads.forEach { file ->
+                                BackendRow(file.backend.browserLabel, file.fileSize(), target == file.backend, true) {
+                                    target = file.backend
+                                }
+                            }
+                        }
+                    }
+                    Text("Para volver a usarlo tendrás que descargarlo de nuevo. El chat se conservará.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onConfirm(target) }, enabled = downloads.isEmpty() || target != null) {
+                    Text("Eliminar", color = if (downloads.isEmpty() || target != null) StampRed else InkMuted)
+                }
+            },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancelar") } },
         )
     }

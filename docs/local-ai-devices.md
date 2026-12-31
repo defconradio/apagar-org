@@ -14,11 +14,11 @@ in the Android app, not an app-maintained device allowlist.
 | Test environment | What to check |
 | --- | --- |
 | Android with AICore | Gemini Nano appears first; availability comes from ML Kit, not the Android version alone. |
-| Android without AICore | LiteRT-LM offers Gemma 4 E2B (10 GB total RAM) or Qwen3 0.6B (4 GB). Unknown RAM is not treated as zero. Look for the required RAM on disabled rows. |
-| Firefox with WebGPU | Without a saved choice, Qwen is the default. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. Gemma 3 uses the CPU. |
-| Firefox without WebGPU | Look for **CPU (WASM)** on Qwen and both Gemma 3 models. Gemma 4 should explain why WebGPU is unavailable. |
-| Chrome with Gemini Nano but no WebGPU | Nano remains the default unless you saved a different choice. Select Qwen to try the CPU runtime. |
-| Chrome with both APIs | Choose Qwen, reload and check the selection. Switching to Nano restores the default route. |
+| Android without AICore | Reopen chat after using MedGemma. Expect Gemma 3 270M (3 GB RAM) without an automatic download. |
+| Firefox with WebGPU | Each chat opens on Gemma 3 270M where supported. Gemma 4 requires both `maxStorageBufferBindingSize` and `maxBufferSize` to reach 192 MiB. |
+| Firefox without WebGPU | Look for **CPU (WASM)** on Qwen, Gemma 4 E2B and both Gemma 3 models. MedGemma remains GPU-only. |
+| Chrome with Gemini Nano but no WebGPU | Expect Gemma 3 270M where supported. Ready Nano is still selectable. |
+| Chrome with both APIs | Choose Qwen, reload and check that chat starts on Gemma 3 270M. |
 | HTTP on a LAN IP | The app can render but the AI APIs require a secure context. Use HTTPS or forward the server port and open localhost. |
 | iOS native / desktop JVM | The stub lists the missing runtimes. Safari in a browser is the Wasm target, not the native iOS target. |
 
@@ -35,8 +35,14 @@ adb shell am start -n org.apagar.androidApp/.MainActivity
 ```
 
 Alternatively, open the project in Android Studio, select the `androidApp`
-configuration and your phone, then choose **Run**. Try Qwen first. Reopen the
-app after downloading it and check that it stays selected without another download.
+configuration and your phone, then choose **Run**. After downloading Qwen,
+reopen chat. Gemma 3 270M should be selected where supported. Select Qwen
+again and check that the existing download loads without another transfer.
+
+For a release build, run `./gradlew :androidApp:assembleRelease :androidApp:bundleRelease`.
+Gradle produces an unsigned APK and Android App Bundle. Sign them outside the
+repository before distribution. Install updates through the original channel:
+debug, GitHub and Google Play builds can use different signing certificates.
 
 ## Serve the Wasm build
 
@@ -64,121 +70,273 @@ change is needed. To use the same tunnel from a USB-connected Android phone,
 run `adb reverse tcp:8188 tcp:8188` on the computer and open the same URL on
 the phone. This checks the mobile browser, not the installed Android app.
 
+## Transcribe a file
+
+The paperclip in **AI local** opens the system picker for one audio or video
+file. TinyASR must be installed, but a chat model is not required. TinyLID
+detects Spanish or English separately for each file. TinyASR transcribes the
+buffered opening in that language, then continues with the rest of the track.
+The language applies to the entire file, not to the next file or microphone
+dictation. There is no need to reset a saved microphone language.
+
+- The app does not upload the file, request microphone permission or analyze
+  video frames. Only audio is decoded to mono 16 kHz samples. A cloud-backed
+  file picker may need to retrieve the original; use a local file for offline work.
+- Supported containers and codecs depend on the OS and browser. Test with a
+  WAV, an Ogg/Opus voice note or an MP4 with AAC audio. A silent video or a
+  file with no readable audio should not replace the draft.
+- Android reads the first audio track using MediaExtractor and MediaCodec.
+  Browsers decode short files with Web Audio. Files over 48 MiB or longer
+  than ten minutes use silent, real-time playback through an AudioWorklet
+  instead of decoding the whole recording into memory. Keep the app visible.
+- Seconds show audio processed, not remaining time. Cancel with the trash
+  icon. Finished text is appended to the editable draft, never submitted
+  automatically. Review names and numbers, and shorten over-budget text
+  before sending. Only text enters the chat history.
+
+## Choose a browser backend
+
+Open **Modelos locales** and tap **Motor** under Gemma 4 E2B or Qwen3 0.6B.
+Choose a backend before loading the model, even if another model is active.
+Unsupported options show the reason. Models with only one runtime have no
+selector. The chat header, Android runtimes and Gemini Nano are unchanged.
+
+- **CPU** uses Wllama and the existing thread and Thinking settings.
+  **WebGPU** uses WebLLM. Switching releases the previous worker and keeps
+  the draft and history for the same model. A different model starts a new chat.
+- **Automático** first rules out incompatible runtimes, then prefers an
+  installed copy over another download. Otherwise it compares measured decode
+  rates if both are known, preferring WebGPU on ties or missing data.
+  The decision applies at selection, never in the middle of a response.
+- To compare, install both variants explicitly and generate a representative
+  reply on each. Return to **Motor** to see the rates and choose **Automático**.
+  Completed replies with at least eight output tokens and a valid decode rate
+  update the local estimate (half previous estimate, half new sample). CPU
+  rates are separate per thread count. No extra prompts, background benchmarks
+  or transcript storage are involved. Decode rates do not measure first-token
+  latency, reasoning time or accuracy.
+- The trash icon names the installed variant. If both are present, select
+  which file to remove before confirming. The other download is not removed.
+
 ## Compare CPU models
 
 Open **AI local → Modelos locales** over HTTPS or localhost. Opening the menu
 checks SIMD and storage support without downloading weights. Both Gemma 3 models
-use **CPU (WASM)**. Qwen uses it only when the GPU probe fails.
+and Qwen3 1.7B use **CPU (WASM)**. For Qwen3 0.6B and Gemma 4 E2B choose **Motor → CPU**.
 
-| Model | Transformers.js export | Download with tokenizer |
+| Model | Wllama CPU file | Download |
 |---|---|---:|
-| Gemma 3 270M | [Q4](https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX) | ~345 MB |
-| Qwen3 0.6B | [INT8](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX) | ~630 MB |
-| Gemma 3 1B | [Q4](https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX) | ~880 MB |
+| Gemma 3 270M | [GGUF Q4_K_M](https://huggingface.co/unsloth/gemma-3-270m-it-GGUF) | ~253 MB |
+| Qwen3 0.6B | [GGUF Q4_K_M](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) | ~397 MB |
+| Qwen3 1.7B | [GGUF Q4_K_M](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222) | ~1.11 GB |
+| Gemma 3 1B | [GGUF Q4_K_M](https://huggingface.co/unsloth/gemma-3-1b-it-GGUF) | ~806 MB |
+| Gemma 4 E2B | [Text GGUF Q4_K_M](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/tree/0314792d7f1f7e229411f620751375812bb9faf2) | ~3.11 GB |
 
-1. Choose Gemma 3 270M and tap the download arrow. Each Gemma export includes a
-   small ONNX graph and a separate `.onnx_data` file. Both must be cached.
+The **Thinking** switch appears beside the model selector on browser CPU for
+Qwen3 0.6B (default on), Qwen3 1.7B and Gemma 4 E2B (default off). It can
+spend up to 256 of the 512 generation tokens for Qwen or 64 for Gemma 4
+before the visible reply. This can delay the first word and does not guarantee
+accuracy. Each model remembers its own setting in this browser. Changes apply
+to the next message without reloading the model or clearing the chat.
+CPU benchmarks use direct replies regardless of this setting.
+
+1. Choose Gemma 3 270M and tap the download arrow. The worker streams one
+   [pinned file](../composeApp/src/wasmJsMain/resources/cpu-models.mjs) to OPFS,
+   checking length and SHA-256 before committing. Wllama loads the file locally;
+   both standard and compatibility Wasm builds are served from this origin.
 2. Enable **Mostrar estadísticas (tok/s)**. Ask each model the same short question,
    such as “¿Qué es la deuda pública? Explícalo en dos frases.” Start a new
    chat between models. Compare response quality and the rate below each
    reply. CPU rates use generated token IDs, not character estimates. The first
    reply can include model loading, so compare a second reply as well.
-3. Stop a longer reply, ask another question, then reload. Confirm the selected
-   model stays selected, even in Chrome with Gemini Nano available. ONNX Runtime
-   Web limits each CPU response to 256 new tokens.
-4. Reopen the picker and tap the red trash icon beside the selected model.
+3. Stop a longer reply, ask another question, then reload. Chat opens on
+   Gemma 3 270M where supported. Responses are capped at 512 new tokens.
+4. Reopen the picker and tap the red trash icon beside any downloaded model.
    Confirm deletion and verify the other models remain cached. Switching
-   releases the previous worker, not its files. Qwen's WebGPU
-   weights and CPU weights are separate downloads.
+   releases the previous worker, not its files. Qwen3 0.6B and Gemma 4 E2B have
+   separate WebGPU and CPU downloads.
 
-### Why Gemma can be slower than Qwen on CPU
+Existing ONNX chat downloads cannot be used by Wllama. The picker asks for a
+fresh download; neither opening chat nor selecting the model will fetch it.
+The trash icon removes the selected GGUF, not the old ONNX cache. To reclaim
+old storage without removing other models, delete only the old per-model Cache
+Storage entry named `legacy` in the CPU catalogue. This is separate from
+Silero voice detection and does not affect the browser's Gemini Nano.
 
-**Measured on one 24 GB laptop in Firefox, not a universal ranking.** The
-browser runs the model, not the machine serving the page. The CPU model and
-browser version were not recorded. Each cell below is median sustained tok/s
-over three warmed 32-token replies to the same Spanish question. Loading and
-first-token latency are excluded.
+## Measured local performance
 
-| CPU export | 1 thread | 2 threads | 3 threads | 4 threads | Automatic choice |
-|---|---:|---:|---:|---:|---:|
-| Gemma 3 270M Q4 | 1.16 | 1.56 | 1.71 | 1.86 | 4 |
-| Qwen3 0.6B INT8 | 4.34 | 4.01 | 3.78 | 3.31 | 1 |
-| Gemma 3 1B Q4 | 0.32 | 0.39 | 0.41 | 0.43 | 3 |
+### Chrome CPU versus Vulkan WebGPU
 
-Qwen was 1.78 times as fast as Gemma 270M at four threads and 2.33 times
-as fast at each model's best setting. More threads helped Qwen deliver the
-first token (930 to 718 ms) but slowed subsequent tokens. Gemma 1B's three
-threads were within 5% of four, so automatic tuning preferred three.
+On this Intel Core i5-1235U laptop (Iris Xe, 24 GB RAM, Linux, Chrome
+158.0.8127.107), Gemma 4 E2B decoded about **2.7 times faster on CPU**.
+Qwen3 0.6B decoded at about the same rate on both paths, but WebGPU
+started showing text sooner. These results do not change model routing.
 
-**Follow-up: same Gemma 270M, four threads, different exports.** Each
-configuration again had three measured runs. Q4 ran first, then Q8.
+| Model | Runtime | Load | First visible text | Decode (tok/s) | Output tokens |
+|---|---|---:|---:|---:|---:|
+| Gemma 4 E2B | Wllama CPU | 4.59 s | 686 ms | 6.93 | 32 |
+| Gemma 4 E2B | WebLLM Vulkan | 7.55 s | 813 ms | 2.53 | 24 |
+| Qwen3 0.6B | Wllama CPU | 1.81 s | 524 ms | 25.60 | 32 |
+| Qwen3 0.6B | WebLLM Vulkan | 1.42 s | 294 ms | 25.55 | 28 |
+| MedGemma 2 E4B | WebLLM Vulkan | 10.67 s | 790 ms | 2.08 | 24 |
 
-| Sampling | Q4 tok/s | Q8 tok/s | Q4 first token | Q8 first token |
-|---|---:|---:|---:|---:|
-| Default | 1.85 | 1.32 | 694 ms | 942 ms |
-| Greedy | 1.83 | 1.38 | 711 ms | 939 ms |
-| Top-k 20 | 1.89 | 1.38 | 741 ms | 938 ms |
+Test conditions for comparison:
 
-Keep Q4 for this model. The larger Q8 export was 29% slower with default
-sampling. The model's `forward()` call took 536 ms/token for Q4 versus
-755 ms/token for Q8, while other worker work took about 3 ms/token for both.
-Changing sampling did not close the gap. This rules out a simple switch to
-this Q8 file as a speed fix on this laptop; it does **not** establish that
-Qwen's INT8 format alone explains its lead. The exports use different operators
-and architectures, and the test did not measure answer quality.
+- Use cached models, one worker at a time, with builds idle and other model
+  tabs closed. CPU used four threads in headless Chrome. Windowed Chrome
+  with `--enable-features=Vulkan` reported `intel`, `gen-12lp`, non-fallback.
+- Start a fresh conversation for each request, with Thinking off and no
+  history. Prompt: *Explica la inflación en cinco frases con un ejemplo sencillo.*
+- Time model load once, discard one warm-up reply, then take the median of
+  three replies. MedGemma had **one** measured reply after warm-up, not three.
+  The CPU worker used its benchmark mode. The isolated WebGPU worker used
+  a 32-token cap and reported `usage.extra.decode_tokens_per_s`.
+- These baseline and precision runs predate the Gemma template fix. WebLLM
+  0.2.89 added an empty `<think>...</think>` prefix on every GPU model.
+  It used part of the test limit even though it was filtered before display and history.
+  The output column shows runtime-reported tokens, not the configured cap.
+  Normal chat still uses 512 tokens. Decode rate excludes prompt processing;
+  the chat's overall rate includes it.
 
-These are the [pinned CPU exports](../composeApp/src/wasmJsMain/resources/cpu.worker.mjs),
-not estimates based on model names. File sizes below exclude the tokenizer
-and other metadata. The output projection is the matrix used to score possible
-next tokens, calculated from the hidden width and vocabulary in each config.
+These are short throughput samples, not quality tests or a comparison of
+identical weights. CPU uses GGUF and WebGPU uses MLC. MedGemma generated
+English planning-style text in this Spanish test; its speed does not establish
+that it answered the question correctly.
 
-| Model and pinned config | ONNX weights | Layers | Output projection | Scores per token | Default top-k |
-|---|---:|---:|---:|---:|---:|
-| [Gemma 3 270M](https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX/blob/2dbbfdb1b59bd034eb959428c6a7da9dd7ea27f0/config.json) | Q4, 323 MB | 18 | 640 × 262,144 = 167.8M entries | 262,144 | 64 |
-| [Qwen3 0.6B](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/blob/79346d370dfae34801d26993fda9ae2372900fd0/config.json) | INT8, 618 MB | 28 | 1,024 × 151,936 = 155.6M entries | 151,936 | 20 |
-| [Gemma 3 1B](https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX/blob/a58439f40017d3b99c7d378ff525e54e0ba08ebf/config.json) | Q4, 859 MB | 26 | 1,152 × 262,144 = 302.0M entries | 262,144 | 64 |
+### WebGPU precision comparison
 
-**What happens for each token:**
+On the same Iris Xe, FP16 improved short WebGPU replies, but Gemma 4 still
+decoded faster on CPU. A repeated Qwen FP16 long prompt lost the GPU device:
+the Linux `i915` driver logged a GPU hang and reset Chrome's context. The
+next FP32 worker completed. This does not establish the cause of the hang.
+These test packages did not replace the app's Qwen or Gemma 4 downloads.
 
-1. **Run the model.** Both Gemma Q4 graphs use `MatMulNBits` for their linear
-   layers, including the output projection. We found 127 such nodes in 270M
-   and 183 in 1B, with 4-bit weights in blocks of 32 at the output. Smaller
-   files reduce download size, but the CPU still has to process those packed
-   weights. A 4-bit file is not a promise of faster arithmetic.
-2. **Score possible continuations.** Gemma scores about 73% more vocabulary
-   entries than Qwen. Even the 270M model's output matrix has about 8% more
-   entries than Qwen's, though it has fewer parameters overall. Gemma 1B's
-   wider layers and larger projection add work of their own. These numbers
-   describe one stage, not a predicted speed ratio for the whole model.
-3. **Choose a token.** Transformers.js 4.3.2 selects the top candidates before
-   sampling. Gemma's pinned generation settings retain 64 candidates versus
-   Qwen's 20. The cost depends on the implementation; changing the sampling
-   strategy can also change the response. We don't silently change it for speed.
-4. **Decode and display the text.** Tokenizers can split the same Spanish
-   sentence differently. Compare characters/second as well as tokens/second.
-   The worker now decodes short overlapping previews, posts changes at most
-   once per 80 ms plus the final correction, and the app parses Markdown once
-   the reply finishes. This reduces display work, not the cost of running the model.
+| Model | Backend | Short first text | Short tok/s | Long first text | Sustained tok/s (output tokens) |
+|---|---|---:|---:|---:|---:|
+| Gemma 4 E2B | CPU, 4 threads | 677 ms | 7.06 | 14.00 s | 6.84 (128) |
+| Gemma 4 E2B | WebGPU Q4F32 | 922 ms | 2.44 | 14.95 s | 2.50 (120) |
+| Gemma 4 E2B | WebGPU Q4F16 | 491 ms | 3.94 | 14.46 s | 3.76 (120) |
+| Qwen3 0.6B | CPU, 4 threads | 371 ms | 29.12 | 11.71 s | 23.20 (73) |
+| Qwen3 0.6B | WebGPU Q4F32 | 294 ms | 26.32 | 4.09 s | 25.74 (124) |
+| Qwen3 0.6B | WebGPU Q4F16 | 197 ms | 33.66 | 6.10 s | 33.80 (78) |
 
-**Why the Wasm runtime matters.** In the installed ONNX Runtime Web
-`1.31.0-dev.20260914-8d85527a0`, the [kernel selection code](https://github.com/microsoft/onnxruntime/blob/8d85527a0/onnxruntime/core/mlas/lib/platform.cpp)
-registers optimized low-bit operations for native CPUs such as AVX2 and NEON.
-We did not find an equivalent Wasm registration for that path. If a suitable
-packed kernel is unavailable, the [unpacked float path](https://github.com/microsoft/onnxruntime/blob/8d85527a0/onnxruntime/contrib_ops/cpu/quantization/matmul_nbits.cc#L1192-L1244)
-can expand quantized weights into a temporary float matrix before multiplication.
-For Gemma 270M's output matrix alone that would mean
-`640 × 262,144 × 4 bytes = 640 MiB`. This is a **conditional calculation**,
-not a measured allocation, proof that this kernel ran, or a new 640 MiB of
-retained RAM for every token. The alternative 270M `model_quantized.onnx`
-also uses `MatMulNBits`, with 8-bit weights; it is not necessarily faster.
+This separate run used headless Chrome 158, greedy decoding, Thinking off,
+cached weights and fresh conversations. The GPU runs used `--enable-features=Vulkan`
+and `--use-angle=vulkan`; the adapter reported Intel `gen-12lp`, hardware,
+with `shader-f16`. Both MLC variants use 4-bit weights, not full-precision
+weights. The CPU used the GGUF worker. After warm-up:
 
-**Capacity is not bandwidth.** Enough RAM to keep a model resident does not
-guarantee fast access to its weights. Repeated reads, unpacking, temporary
-writes, and contention between CPU threads can dominate. If the browser is
-swapping, close other tabs first. Otherwise adding RAM alone may not help.
-The graph inspection identifies plausible costs, not the exact cause of the
-speed gap. The benchmark below separates model work from other generation
-work; identifying a specific slow operator still requires an operator-level trace.
+- Short: median of three runs of the inflation question above, 32-token cap.
+- Long: one run with 20 repetitions of a Spanish grocery price example
+  before that question (546–663 input tokens depending on template). The
+  table shows the first run, not the GPU reset on the Qwen FP16 repeat.
+  Three further Qwen FP32 repeats took 5.69–7.89 s to first text.
+- Sustained: one request for 30 grocery savings tips, capped at 128 tokens.
+  Qwen sometimes stopped early. Compare decode rates, not just total times.
+  Chrome's GPU process accumulated render-engine time for about 94% (FP16)
+  and 96% (FP32) of the sampled Gemma 4 sustained intervals, measured via
+  Linux DRM `fdinfo`. The GPU reported throttling during parts of both runs.
+  Busy time alone does not distinguish memory bandwidth from compute limits.
+
+For Gemma 4 E2B on this laptop, FP16 started short replies 186 ms sooner
+than CPU, but the four-thread CPU decoded sustained output about 1.8 times
+as fast. At roughly 550 prompt tokens there was no measured WebGPU latency
+advantage. One prompt length does not establish a crossover point.
+
+### Gemma 4 WebGPU prompt comparison
+
+Only Qwen3 now requests WebLLM's empty reasoning prefix. Gemma 4 E2B and
+MedGemma use their native defaults. Run `node --test scripts/webgpu-stream.test.mjs`
+to check request options, split prefixes and streamed answer snapshots.
+
+On Gemma 4 E2B Q4F32, the same three-prompt protocol as the MedGemma test
+below produced these results. All six replies ran under GPU throttling,
+so compare formats within this run, not against the earlier speed tests.
+
+| Format | First visible text | Decode (tok/s) | Output tokens by prompt |
+|---|---:|---:|---|
+| WebLLM empty Qwen prefix | 2,010 ms | 1.62 | 24 / 24 / 24 |
+| Native Gemma 4 template | 1,239 ms | 1.61 | 32 / 8 / 8 |
+
+The native template saved eight input tokens per request. It used all 32
+available output tokens for inflation and finished early on both shorter
+questions. The change did not materially improve decoding speed.
+
+### MedGemma WebGPU prompt comparison
+
+MedGemma 2 E4B uses the pinned **Q4F16** WebLLM package. No matching
+Q4F32 weights and WebGPU library were found in the publisher's repository
+or the WebLLM catalogue. **There is no MedGemma FP32 result.** Standard
+Gemma 4 E2B is a different model.
+
+On the same headless Intel Vulkan setup, three paired Spanish prompts
+(inflation, discount and capital of France) compared the previous
+`enable_thinking: false` setting with the model's own default chat template.
+Each prompt ran once per format, with temperature zero, a 32-token cap and
+no history. Results are medians across prompts, not a quality assessment.
+
+| Q4F16 format | First visible text | Decode (tok/s) | Output tokens by prompt |
+|---|---:|---:|---|
+| WebLLM empty Qwen prefix | 1,257 ms | 2.07 | 24 / 24 / 24 |
+| Native MedGemma template | 856 ms | 2.16 | 32 / 18 / 8 |
+
+The worker now omits the Qwen-specific flag for MedGemma. This saves eight
+prompt tokens and restores the full response budget without changing the
+download. The small rate difference alone is not evidence of a sustained
+speedup. This is a text-only research model, not a source of medical advice.
+
+### Android Thinking comparison
+
+On an RMX3921 using the debug APK, LiteRT-LM 0.21.0 and the GPU, each model
+answered one fixed Spanish discount question per mode after loading. Times
+are from sending the question to the first nonblank text, not to completion.
+
+| Model | Thinking off | Thinking on | Answer contained 60 (off / on) |
+|---|---:|---:|---|
+| Qwen3 0.6B | 1.45 s | 11.85 s | No / Yes |
+| MedGemma 2 E4B | 2.84 s | 19.81 s | Yes / Yes |
+
+The test checks for the expected number, not the correctness of the whole
+answer. Do not generalize from one turn per mode. Gemma 4 E2B was not
+installed on this phone.
+
+### Android LiteRT device benchmark
+
+In the Android chat header, **Thinking** defaults to on for Qwen3 0.6B
+and off for Qwen3 1.7B, Gemma 4 E2B and MedGemma 2 E4B. The choice is saved separately
+per model and applies to the next turn. When on, LiteRT-LM receives a
+thinking budget of 256 tokens for Qwen or 64 for the Gemma models within
+a 512-token total limit. Only visible text enters chat history. Gemma 3
+270M and system-managed Nano do not expose this switch.
+
+On an idle debug device, use the matching debug app and instrumentation APK.
+The test runs fixed Spanish prompts in fresh conversations without opening the
+chat UI or downloading models. It uses LiteRT native counters, reports time to
+first visible text, and samples process PSS after each answer (not peak RAM or
+GPU allocation). The 32-token case runs three times after a warm-up.
+
+```sh
+./gradlew :androidApp:assembleDebugAndroidTest
+adb install -r -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
+adb shell am instrument -w -r -e class org.apagar.androidApp.LocalInferenceBenchmarkTest \
+  -e benchmark cpu org.apagar.androidApp.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`cpu` uses the installed Gemma 3 270M and `med-gpu` uses installed MedGemma.
+For a same-file comparison use `qwen-cpu` then `qwen-gpu` with the pinned
+Qwen3 0.6B file from `LocalModelCatalogue` in the debug app's private cache as
+`qwen-benchmark-8d42ab5f.litertlm`. Verify its SHA-256 before use:
+`bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0`.
+The test backend choice is independent of the app's GPU-only Qwen policy.
+
+To compare direct and thinking replies through the app's GPU engine, run
+the following with an installed model. The test uses isolated preferences
+and a fixed arithmetic question, not the current chat.
+
+```sh
+adb shell am instrument -w -r -e class org.apagar.androidApp.ThinkingDeviceTest \
+  -e thinkingModel qwen3-0.6b org.apagar.androidApp.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 ### CPU performance
 
@@ -203,20 +361,14 @@ true and `typeof SharedArrayBuffer` should be `"function"` for multiple threads.
    The browser remembers the selection for this origin. Changing it restarts
    the worker, not the chat or download. Other runtimes are unaffected.
 2. Enable **Mostrar estadísticas (tok/s)** and tap **Guardar**.
-   The reply reports the ONNX thread count. A missing shared-memory capability
+   The reply reports the Wllama thread count. A missing shared-memory capability
    or recognized threaded startup failure falls back to one thread.
-3. **Carga** measures the current worker's most recent cached model load, not
-   time spent on every question. It is unavailable after a fresh download.
-   **Primer token** starts when the worker receives the generation request
-   and ends at the first generated token ID. **Total** measures the generation
-   request, excluding prior warm-up. **Entrada** covers template processing,
-   tokenization and setup through the prompt callback. **Prefill** covers the
-   interval from there to the first generated ID, including first-token sampling.
-   These timings overlap with first-token latency; do not add them all together.
-4. **Media** includes first-token latency; **Generación** measures subsequent
-   token IDs per second between first and last token callbacks. A single
-   callback has no measurable sustained rate. Compare warmed runs with the
-   same question in a new chat at each setting. More threads can be slower.
+3. **Carga** measures loading the local model, including worker initialization.
+   **Primer token** is the time to first visible text in the generation call.
+   **Prefill** is llama.cpp prompt processing time. These timings overlap.
+4. **Media** includes first-token latency; **Generación** reports llama.cpp's
+   decode rate. Compare warmed runs with the same question in a new chat at
+   each setting. More threads can be slower.
 
 ### Benchmark cached CPU models
 
@@ -258,45 +410,33 @@ These sampling experiments never change normal chat settings.
 ```js
 await cpu.compare("gemma-3-270m", { threads: 1 });
 await cpu.compare("qwen3-0.6b", { threads: 1 });
+await cpu.compare("qwen3-1.7b", { threads: 1 });
 await cpu.compare("gemma-3-1b", { threads: 1 });
 ```
 
 | Result | How to interpret it |
 |---|---|
-| `loadMs`, `encodeMs`, `prefillMs`, `firstMs` | Separate loading, input preparation and waiting for the first token. A long first wait is not necessarily slow decoding. |
-| `firstForwardMs`, `forwardMsPerToken` | Time inside the model's first and subsequent `forward()` calls, including tensor handling and ONNX execution. High values point to the model/runtime, not Markdown. |
-| `otherMsPerToken` | Estimated time between generated IDs outside the forward pass, including sampling, streaming and scheduling. It is not a direct UI measurement. |
+| `loadMs`, `prefillMs`, `firstMs` | Local model loading, native prompt processing and time to first visible text. |
 | `decodeTokSec`, `totalTokSec`, `charsSec` | Sustained generation, overall generation including the prompt phase, and trimmed text length per second in JS string units. A higher token rate need not mean more readable text per second. |
 
 **Optional quantization comparison:** only request a variant if you want an
 additional download. The helper asks for confirmation after measuring the
-installed baseline. It uses a disposable worker with model Cache Storage
-disabled; no variant is installed or selected. The browser's HTTP cache is
-separate. To compare Q4 and Q8 for the same model:
+installed baseline. The only optional variant is Gemma 3 270M Q8_0 (~292 MB).
+It loads in a disposable worker without installing another OPFS file:
 
 ```js
 await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
 ```
-
-| CPU ID | Installed baseline | Optional exports (approximate weight bytes in decimal MB) |
-|---|---|---|
-| `gemma-3-270m` | Q4 | `q8` 545 MB |
-| `gemma-3-1b` | Q4 | `int8` 1,001 MB, `q8` 1,526 MB |
-| `qwen3-0.6b` | INT8 | `q4` 919 MB, `q8` 618 MB |
-
-These files exist at the pinned revisions; successful execution and speed on
-your device are not guaranteed. `q8` means `model_quantized.onnx`, not
-`model_int8.onnx`. Use only the cached baseline on constrained devices.
 
 ### Check switching and context
 
 1. Start a new chat. Tell Qwen “La palabra clave es AVELLANA.” Wait for a complete
    reply. The message stays visible in the transcript.
 2. Switch to Gemma 3. **Cargando modelo en memoria…** means the cached model is loading.
-   You can type immediately; the first request waits for the same load.
-3. Ask “¿Cuál es el planeta más grande?” Look for the model-change separator.
-   The reply must not mention AVELLANA: only the current question is sent — no
-   previous questions or answers are replayed, even when switching models.
+   Wait until preparation finishes before typing or dictating.
+3. Confirm the transcript and context are empty on an accepted switch. No
+   keyword should be passed to the new model. Within a single model, up to two
+   complete exchanges fit in a 1,024-token estimated history budget.
    **Ajustes del chat → Prompt global** optionally prefixes your own instructions
    to every question. Leave it empty to disable it. WebLLM and LiteRT reset their
    internal chat before generation without reloading the weights.
@@ -307,14 +447,38 @@ your device are not guaranteed. `q8` means `model_quantized.onnx`, not
 
 ## Follow the WebGPU path
 
+MedGemma uses the same WebLLM worker as Qwen and Gemma 4. Its text-only Q4F16
+conversion requires `shader-f16` and both GPU buffer limits to reach 320 MiB.
+Without a WebGPU adapter, MedGemma should explain the limitation, Qwen and Gemma 4 should probe their CPU exports,
+and the Gemma 3 models should remain available where Wasm SIMD and storage work.
+Support for Chrome's built-in Nano model does not imply WebGPU availability.
+
+On Linux, `chrome://gpu` can report WebGPU enabled while `requestAdapter()`
+returns no adapter. The menu checks the same `high-performance` preference
+as WebLLM. If both Gemma 4 and MedGemma report no GPU and Vulkan is disabled,
+try an isolated Chrome profile on Vulkan-capable hardware. This leaves your
+normal profile unchanged:
+
+```sh
+google-chrome --user-data-dir="$HOME/.config/apagar-chrome-vulkan" --enable-features=Vulkan http://localhost:8188/
+```
+
+Reuse the same profile, host and port to keep using downloaded models. Browser
+storage is not shared between profiles or between localhost and 127.0.0.1.
+If you used the experimental browser LiteRT build, its separate `litertlm-models`
+storage bucket is not a WebLLM installation. The new build leaves it untouched.
+Use the previous build's model delete action before switching if you need that space.
+
 1. Open **AI local** and compare the disabled rows and download sizes in Firefox
    and Chrome. Each browser keeps a separate cache, even at the same URL.
 2. The Wasm Koin module wires `ChromePromptLlmEngine` and `BrowserLlmEngine` into
    `HybridLlmEngine`. The GPU probe asks the dedicated worker for an adapter and cache
    status. It does not infer support from the user agent or download model weights.
-3. Click the download arrow. WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)
+3. Choose **Motor → WebGPU** for a dual-runtime model and click the download arrow.
+   WebLLM loads `Qwen3-0.6B-q4f32_1-MLC` (roughly 350 MB)
    or `gemma-4-E2B-it-q4f32_1-MLC` (roughly 2.8 GB) from Hugging Face and the compiled
    model library from MLC's GitHub repository. Both variants avoid requiring `shader-f16`.
+   MedGemma (~4.46 GB) uses a pinned community package on Hugging Face for both weights and library.
    Budget about 2 GB of graphics memory for Qwen and 4 GB for Gemma.
    An adapter is not a guarantee of sufficient memory. Private browsing, storage quotas
    and site data eviction can prevent reuse.

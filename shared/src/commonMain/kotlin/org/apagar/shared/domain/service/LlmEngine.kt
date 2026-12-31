@@ -3,6 +3,8 @@ package org.apagar.shared.domain.service
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import org.apagar.shared.domain.model.BackendPreference
+import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -62,7 +64,10 @@ interface LlmEngine {
      * on-device inference needs a way to give that space back. Default is a no-op for engines that
      * download nothing.
      */
-    suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
+    suspend fun deleteModel(modelId: String): DownloadOutcome = DownloadOutcome.NotAvailable
+
+    /** Available only for engines with independent CPU and GPU variants. */
+    val backendControl: BackendControl? get() = null
 
     /**
      * The models this engine can offer the user, together with the one that will answer.
@@ -83,7 +88,10 @@ interface LlmEngine {
      */
     suspend fun selectModel(modelId: String): Boolean = false
 
-    val cpuThreads: CpuThreadControl? get() = null
+    /** Set reasoning for the next turn without reloading the model or resetting the chat. */
+    val thinkingControl: ThinkingControl? get() = null
+
+    val cpuControl: CpuControl? get() = null
     val instructions: LocalInstructions? get() = null
 
     /**
@@ -112,12 +120,8 @@ interface LlmEngine {
     fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
         generateStream(prompt, tokenBudget).map { GenerationChunk.Text(it) }
 
-    /**
-     * Optional hint that a request is imminent, so the platform can load the model out of band and
-     * shorten the first response's time-to-first-token. Default is a no-op for engines without a
-     * warm-up primitive.
-     */
-    suspend fun warmUp() = Unit
+    /** True only when ready for input. Engines without a separate load step are ready immediately. */
+    suspend fun warmUp(): Boolean = true
 
     /** Discard chat history without shutting down the model itself. */
     fun resetConversation() = Unit
@@ -145,8 +149,17 @@ interface UsageReportingEngine : LlmEngine {
             .map { it.text }
 }
 
-fun interface CpuThreadControl {
-    fun setThreads(count: Int)
+interface BackendControl {
+    fun select(modelId: String, preference: BackendPreference): Boolean
+    suspend fun delete(modelId: String, backend: InferenceBackend): DownloadOutcome
+}
+
+fun interface ThinkingControl {
+    fun setThinking(modelId: String, enabled: Boolean): Boolean
+}
+
+fun interface CpuControl {
+    fun configure(settings: CpuSettings)
 }
 
 /** Keep edits active for this session even when persistent storage is unavailable. */

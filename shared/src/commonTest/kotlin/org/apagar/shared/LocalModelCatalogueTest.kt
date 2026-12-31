@@ -4,11 +4,36 @@ import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LocalModelCatalogueTest {
+    @Test
+    fun freshInstallStartsOnGemma270mButDoesNotReplaceInstalledModels() {
+        val all = LocalModelCatalogue.all
+        val small = LocalModelCatalogue.GEMMA_3_270M
+        val larger = LocalModelCatalogue.GEMMA_4_E2B
+        val medical = LocalModelCatalogue.MEDGEMMA_2_E4B
+        assertEquals(small, LocalModelChooser.defaultModel(all, { it.id }) { false })
+        assertEquals(larger, LocalModelChooser.defaultModel(all, { it.id }) { it == larger })
+        assertEquals(small, LocalModelChooser.defaultModel(all, { it.id }) { it == medical })
+        assertEquals(larger, LocalModelChooser.defaultModel(listOf(larger), { it.id }) { false })
+    }
+
+    @Test
+    fun medGemmaIsOptInAndUsesInstalledRamWithoutChangingOtherModelGates() {
+        val medical = LocalModelCatalogue.MEDGEMMA_2_E4B
+        assertFalse(medical in LocalModelCatalogue.general)
+        assertEquals(medical, LocalModelCatalogue.byId("medgemma-2-e4b"))
+        val eightGiB = 8L * 1024 * 1024 * 1024
+        assertFalse(LocalModelChooser.fits(medical, eightGiB))
+        val installed = 12L * 1024 * 1024 * 1024
+        val choices = LocalModelChooser.choices(eightGiB, installed)
+        assertTrue(choices.single { it.id == medical.id }.enabled)
+        assertFalse(choices.single { it.id == LocalModelCatalogue.GEMMA_4_E2B.id }.enabled)
+    }
 
     @Test
     fun theCatalogueOffersAHighQualityAndALightOption() {
@@ -52,6 +77,20 @@ class LocalModelCatalogueTest {
         // The catalogue stays best-first: a device with plenty of RAM still sees Gemma 4 first.
         val roomy = LocalModelChooser.choices(16L * 1024 * 1024 * 1024)
         assertEquals("gemma-4-e2b", roomy.first().id)
+    }
+
+    @Test
+    fun largerQwenIsAnIndependentVerifiedOptionNotAReplacement() {
+        val larger = assertNotNull(LocalModelCatalogue.byId("qwen3-1.7b"))
+        val smaller = LocalModelCatalogue.QWEN3_0_6B
+        assertTrue(larger.downloadUrl.endsWith("/${larger.fileName}"))
+        assertTrue(Regex("[0-9a-f]{64}").matches(assertNotNull(larger.sha256)))
+        val fourGiB = LocalModelChooser.choices(4L * 1024 * 1024 * 1024)
+        assertTrue(fourGiB.single { it.id == smaller.id }.enabled)
+        assertFalse(fourGiB.single { it.id == larger.id }.enabled)
+        val enabled = LocalModelChooser.choices(8L * 1024 * 1024 * 1024).filter { it.enabled }
+        assertTrue(enabled.any { it.id == larger.id && it.isAppOwned })
+        assertTrue(enabled.any { it.id == smaller.id && it.isAppOwned })
     }
 
     @Test

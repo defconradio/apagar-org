@@ -29,6 +29,7 @@ import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.ThinkingControl
 import org.apagar.shared.domain.service.UsageReportingEngine
 
 /**
@@ -43,10 +44,8 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  * afterwards. [LlmEngine.downloadModel] performs that download and [LlmEngine.deleteModel] removes
  * it again, so a user who no longer wants on-device inference can reclaim the space.
  *
- * Which model is used depends on the device: the catalogue is ordered best-first and the first
- * option whose RAM requirement the device meets is chosen. Inference prefers the GPU backend and
- * falls back to the CPU when the GPU cannot run the model — some devices advertise a GPU that the
- * runtime cannot use.
+ * [LocalModelResolver] chooses a model independently of the menu order. Gemma 3 270M uses the CPU;
+ * other LiteRT models use the GPU without a CPU retry.
  */
 @Suppress("TooManyFunctions")
 class LiteRtLlmEngine(
@@ -61,6 +60,7 @@ class LiteRtLlmEngine(
     /** Owns the loaded runtime, its backend and its conversation. */
     private val runtime = LiteRtRuntime(context)
     private val runtimeMutex = Mutex()
+    private val thinking = LiteRtThinkingPreferences(context.getSharedPreferences("local_ai", Context.MODE_PRIVATE))
 
     /** Works out which model to run and where it lives. */
     private val resolver = LocalModelResolver(
@@ -109,7 +109,7 @@ class LiteRtLlmEngine(
             DownloadOutcome.NotAvailable
         } else {
             withContext(Dispatchers.IO) {
-                ModelDownloader.download(storage.url(), storage.file, onProgress)
+                ModelDownloader.download(storage.url(), storage.file, storage.option, onProgress)
             }
         }
     }
@@ -120,23 +120,29 @@ class LiteRtLlmEngine(
      * An option that does not fit is still listed, disabled and explained: hiding it would leave the
      * user unable to tell a missing model from a broken app.
      */
-    override suspend fun modelMenu(): LocalModelMenu {
-        val effective = resolver.option()?.id
-        val storage = resolver.store()
-        return LocalModelMenu(
-            choices = LocalModelChooser.choices(deviceCapabilities.totalMemoryBytes),
-            effectiveId = effective,
-            // The menu describes the file that is actually on disk, so the action row can offer to
-            // fetch or delete the right one.
-            effectiveModelBytes = storage?.file?.takeIf { it.isFile }?.length(),
+    override suspend fun modelMenu(): LocalModelMenu = withContext(Dispatchers.IO) {
+        val option = resolver.option()
+        LocalModelMenu(
+            choices = LocalModelChooser.choices(
+                deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
+            ).map { choice ->
+                val storage = resolver.storeFor(checkNotNull(LocalModelCatalogue.byId(choice.id)))
+                choice.copy(downloadedBytes = storage.file.takeIf { storage.isDownloaded() }?.length())
+            },
+            effectiveId = option?.id,
+            thinking = option?.let(thinking::configFor)?.enableThinking,
         )
     }
+
+    override val thinkingControl = ThinkingControl(thinking::save)
 
     override suspend fun selectModel(modelId: String): Boolean {
         val option = LocalModelCatalogue.byId(modelId) ?: return false
         // A model the device cannot hold would be killed by the kernel mid-generation, so it is
         // refused here rather than after a multi-gigabyte download.
-        val fits = LocalModelChooser.fits(option, deviceCapabilities.totalMemoryBytes)
+        val fits = LocalModelChooser.fits(
+            option, deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
+        )
         return if (fits) {
             // Switching models invalidates the loaded runtime, so it is released and the next
             // generation loads the new one.
@@ -152,12 +158,14 @@ class LiteRtLlmEngine(
         }
     }
 
-    override suspend fun deleteModel(): DownloadOutcome {
-        val storage = resolver.store() ?: return DownloadOutcome.NotAvailable
+    override suspend fun deleteModel(modelId: String): DownloadOutcome {
+        val option = LocalModelCatalogue.byId(modelId) ?: return DownloadOutcome.NotAvailable
+        val storage = resolver.storeFor(option)
         return withContext(Dispatchers.IO) {
             runtimeMutex.withLock {
+                if (!storage.isDownloaded()) return@withLock DownloadOutcome.NotAvailable
                 // Release the runtime first: a mapped model file cannot be deleted on some platforms.
-                runtime.close()
+                if (resolver.option()?.id == modelId) runtime.close()
                 if (storage.delete()) {
                     return@withLock DownloadOutcome.Completed
                 }
@@ -166,17 +174,23 @@ class LiteRtLlmEngine(
         }
     }
 
-    override fun generateStreamWithUsage(
-        prompt: String,
-        tokenBudget: Int,
-    ): Flow<GenerationChunk> = flow {
+    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         // Keep the native conversation alive until streaming finishes or is cancelled.
         runtimeMutex.withLock {
             // Reuse the loaded engine, not the native conversation containing the last reply.
             runtime.resetConversation()
-            val (active, option) = ensureConversation() ?: return@withLock
+            val (active, option) = ensureConversation() ?: run {
+                emit(GenerationChunk.Failure("No se pudo abrir el modelo local. Revisa la memoria disponible."))
+                return@withLock
+            }
             val last = StringBuilder()
-            active.sendMessageAsync(prompt, extraContext = promptExtras(option))
+            val reasoning = thinking.configFor(option)
+            active.sendMessageStream(
+                prompt,
+                extraContext = reasoning?.let { mapOf("enable_thinking" to it.enableThinking) }.orEmpty(),
+                thinkingConfig = reasoning,
+                maxOutputToken = if (reasoning?.enableThinking == true) THINKING_TURN_LIMIT else null,
+            )
                 .cancelNativeOnStop(active::cancelProcess)
                 .collect { message ->
                     val text = message.textOrEmpty()
@@ -186,19 +200,19 @@ class LiteRtLlmEngine(
                     }
                 }
             if (last.isEmpty()) emit(GenerationChunk.Text(""))
-            // LiteRT-LM 0.19 does not report token accounting, so the caller's character heuristic
-            // stands and the figure is shown as an estimate.
+            // Count only the visible answer, not LiteRT's separate thought channel.
             emit(GenerationChunk.Usage(outputTokens = null, promptTokens = null))
         }
     }.flowOn(Dispatchers.Default)
 
-    override suspend fun warmUp() {
+    override suspend fun warmUp(): Boolean {
         // Let the picker close and skip intermediate selections before entering blocking JNI.
         delay(PRELOAD_DELAY_MS)
-        runtimeMutex.withLock {
-            runCatching { ensureConversation() }.onFailure {
+        return runtimeMutex.withLock {
+            runCatching { ensureConversation() != null }.getOrElse {
                 if (it is CancellationException) throw it
                 Napier.w("El precalentamiento del modelo local falló", it)
+                false
             }
         }
     }
@@ -223,16 +237,8 @@ class LiteRtLlmEngine(
         }
 }
 
-/**
- * Per-model entries for the Jinja chat template, sent with every prompt. The Qwen3 LiteRT-LM
- * conversion exposes `enable_thinking` there; disabling it keeps replies free of reasoning blocks.
- */
-internal fun promptExtras(option: LocalModelOption): Map<String, Any> =
-    if (option == LocalModelCatalogue.QWEN3_0_6B) {
-        mapOf("enable_thinking" to false)
-    } else {
-        emptyMap()
-    }
+/** LiteRT counts both reasoning and answer tokens toward the output limit. */
+private const val THINKING_TURN_LIMIT = 512
 
 /** Delay before a warm-up load, so a model being switched away from never starts loading. */
 private const val PRELOAD_DELAY_MS = 600L

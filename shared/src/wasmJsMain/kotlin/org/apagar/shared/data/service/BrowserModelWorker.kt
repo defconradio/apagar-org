@@ -6,7 +6,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.InferenceBackend
-import org.apagar.shared.domain.service.CpuThreadControl
 import kotlin.js.JsAny
 import kotlin.js.js
 
@@ -15,6 +14,7 @@ internal external interface WorkerReply : JsAny {
     val failed: Boolean
     val failure: String?
     val cached: Boolean
+    val legacy: Boolean
     val unsupported: Boolean
     val bufferMiB: Int?
     val progress: Double?
@@ -43,7 +43,7 @@ private fun sharedMemory(): Boolean = js(
 )
 
 internal fun hasWasmCpu(): Boolean = js(
-    "!!(globalThis.isSecureContext && globalThis.Worker && globalThis.WebAssembly && 'caches' in globalThis)",
+    "!!(globalThis.isSecureContext && globalThis.Worker && globalThis.WebAssembly && navigator.storage?.getDirectory)",
 )
 
 @Suppress("UnusedParameter")
@@ -55,23 +55,30 @@ private fun createWorker(cpu: Boolean): WorkerHandle? = js(
 )
 
 @Suppress("UnusedParameter")
-private fun payload(command: String, modelId: String, prompt: String, threads: Int): JsAny = js(
-    """({command, modelId, threads, messages: command === "generate" ? [{role: "user", content: prompt}] : []})""",
+private fun payload(command: String, modelId: String, prompt: String, threads: Int, thinking: Boolean): JsAny = js(
+    """({command, modelId, threads, thinking,
+        messages: command === "generate" ? [{role: "user", content: prompt}] : []})""",
 )
 
 @Suppress("UnusedParameter")
 private fun request(worker: WorkerHandle, data: JsAny, reply: (WorkerReply) -> Unit): Unit = js(
     """(() => {
-        worker.onmessage = ({data}) => reply(data);
+        // Wasm numeric interop coerces undefined to zero, e.g. a missing GPU limit becomes 0 MiB.
+        worker.onmessage = ({data}) => reply({
+            legacy: false, bufferMiB: null, progress: null, output: null, input: null, threads: null,
+            loadMs: null, firstMs: null, encodeMs: null, prefillMs: null, decodeRate: null,
+            text: null, delta: null, failure: null, ...data
+        });
         worker.onerror = worker.onmessageerror = () => reply({done: true, failed: true, failure: "worker"});
         worker.postMessage(data);
     })()""",
 )
 
 /** A screen owns one runtime at a time. Termination cancels downloads and inference. */
-internal class BrowserModelWorker : CpuThreadControl {
+internal class BrowserModelWorker {
     private val capabilities = CpuSettings(availableThreads(), sharedMemory(), 0)
     private var requested = WebModelSelection.threads().takeIf(capabilities::supports) ?: 0
+    private val thinking = mutableMapOf<String, Boolean>()
     private val singleThreadFallback = mutableSetOf<String>()
 
     fun settingsFor(model: BrowserModel): CpuSettings {
@@ -85,8 +92,22 @@ internal class BrowserModelWorker : CpuThreadControl {
         return capabilities.copy(requested = requested, automatic = automatic)
     }
 
-    override fun setThreads(count: Int) {
-        if (!capabilities.supports(count)) return
+    fun thinkingFor(model: BrowserModel): Boolean? {
+        val default = model.cpuThinkingDefault?.takeIf { model.cpu } ?: return null
+        return thinking.getOrPut(model.id) { WebModelSelection.thinking(model.id) ?: default }
+    }
+
+    fun setThinking(model: BrowserModel, enabled: Boolean): Boolean {
+        if (thinkingFor(model) == null) return false
+        thinking[model.id] = enabled
+        WebModelSelection.saveThinking(model.id, enabled)
+        return true
+    }
+
+    fun configure(model: BrowserModel, settings: CpuSettings) {
+        val count = settings.requested
+        if (!model.cpu || !capabilities.supports(count)) return
+        if (requested == count) return
         close()
         singleThreadFallback.clear()
         requested = count
@@ -104,28 +125,32 @@ internal class BrowserModelWorker : CpuThreadControl {
         onFailure: (String?) -> Unit = {},
         onUpdate: suspend (WorkerReply) -> Unit = {},
     ): WorkerReply? {
-        val threads = if (model.cpu && model.id !in singleThreadFallback) settingsFor(model).threads else 1
+        val settings = if (model.cpu) settingsFor(model) else null
+        val threads = if (model.id in singleThreadFallback) 1 else settings?.threads ?: 1
         var failure: String? = null
-        fun message(count: Int) = payload(command, model.id, prompt, count)
-        val result = runCommand(model, message(threads), { failure = it }, onUpdate)
-        // ORT initializes its pool once. Retry a failed threaded startup in a fresh worker only.
+        fun message(count: Int) = payload(command, model.id, prompt, count, thinkingFor(model) == true)
+        val result = runCommand(model.backend, message(threads), { failure = it }, onUpdate)
+        // Retry a failed threaded startup in a fresh worker only.
         if (threads > 1 && failure == "threads") {
             singleThreadFallback.add(model.id)
-            return runCommand(model, message(1), onFailure, onUpdate)
+            return runCommand(model.backend, message(1), onFailure, onUpdate)
         }
         if (failure != null) onFailure(failure)
         return result
     }
 
+    suspend fun fileCommand(command: String, id: String, runtime: InferenceBackend): WorkerReply? =
+        runCommand(runtime, payload(command, id, "", 1, false), {}, {})
+
     private suspend fun runCommand(
-        model: BrowserModel,
+        runtime: InferenceBackend,
         data: JsAny,
         onFailure: (String?) -> Unit,
         onUpdate: suspend (WorkerReply) -> Unit,
     ): WorkerReply? {
-        if (backend != model.backend) close()
-        backend = model.backend
-        val handle = worker ?: createWorker(backend == InferenceBackend.WASM_CPU)?.also { worker = it } ?: return null
+        if (backend != runtime) close()
+        backend = runtime
+        val handle = worker ?: createWorker(runtime == InferenceBackend.WASM_CPU)?.also { worker = it } ?: return null
         val channel = Channel<WorkerReply>(Channel.UNLIMITED)
         replies = channel
         var result: WorkerReply? = null

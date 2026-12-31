@@ -13,8 +13,16 @@ object LocalModelChooser {
     /** Shown for a catalogue option the device does not have the memory to host. */
     const val NOT_ENOUGH_RAM = "No cabe en este dispositivo: falta memoria."
 
+    /** Keep the picker order independent of the first selection. MedGemma is always opt-in. */
+    fun <T> defaultModel(compatible: List<T>, id: (T) -> String, installed: (T) -> Boolean): T? {
+        val general = compatible.filterNot { id(it) == LocalModelCatalogue.MEDGEMMA_2_E4B.id }
+        return general.firstOrNull(installed)
+            ?: general.firstOrNull { id(it) == LocalModelCatalogue.GEMMA_3_270M.id }
+            ?: general.firstOrNull()
+    }
+
     /** Where the platform model comes from, as the first row of the chooser. */
-    fun platformChoice(support: DeviceSupport): ModelChoice {
+    fun platformChoice(support: DeviceSupport, manager: String = "el sistema"): ModelChoice {
         val canRun = canServe(support.availability)
         return ModelChoice(
             id = PlatformModel.ID,
@@ -22,7 +30,8 @@ object LocalModelChooser {
             subtitle = when (support.availability) {
                 EngineAvailability.DOWNLOADABLE -> "Requiere descarga"
                 EngineAvailability.DOWNLOADING -> "Descargando…"
-                else -> PlatformModel.SUBTITLE
+                EngineAvailability.AVAILABLE -> "Instalado · Administrado por $manager"
+                EngineAvailability.UNAVAILABLE -> support.summary
             },
             enabled = canRun,
             // The platform's own explanation names the missing piece — AICore, the browser version,
@@ -32,8 +41,12 @@ object LocalModelChooser {
     }
 
     /** The platform model as a whole menu, for engines whose only model is the platform's. */
-    fun platformMenu(support: DeviceSupport, requirements: List<String> = emptyList()): LocalModelMenu {
-        val choice = platformChoice(support).copy(requirements = requirements)
+    fun platformMenu(
+        support: DeviceSupport,
+        requirements: List<String> = emptyList(),
+        manager: String = "el sistema",
+    ): LocalModelMenu {
+        val choice = platformChoice(support, manager).copy(requirements = requirements)
         return LocalModelMenu(
             choices = listOf(choice),
             effectiveId = choice.id.takeIf { choice.enabled },
@@ -41,8 +54,8 @@ object LocalModelChooser {
     }
 
     /** The catalogue options this device has the memory to run, best first. */
-    fun choices(deviceMemoryBytes: Long): List<ModelChoice> =
-        LocalModelCatalogue.all.map { option -> choiceFor(option, deviceMemoryBytes) }
+    fun choices(deviceMemoryBytes: Long, installedBytes: Long = deviceMemoryBytes): List<ModelChoice> =
+        LocalModelCatalogue.all.map { option -> choiceFor(option, fits(option, deviceMemoryBytes, installedBytes)) }
 
     /**
      * True when the device can host [option].
@@ -50,15 +63,17 @@ object LocalModelChooser {
      * A device that reports no memory at all is not gated: the value is unknown rather than zero, and
      * refusing every model on an unknown reading would make the chooser useless.
      */
-    fun fits(option: LocalModelOption, deviceMemoryBytes: Long): Boolean =
-        deviceMemoryBytes <= 0L || deviceMemoryBytes >= option.minTotalMemoryBytes
+    fun fits(option: LocalModelOption, deviceMemoryBytes: Long, installedBytes: Long = deviceMemoryBytes): Boolean {
+        val memory = if (option == LocalModelCatalogue.MEDGEMMA_2_E4B) installedBytes else deviceMemoryBytes
+        return memory <= 0L || memory >= option.minTotalMemoryBytes
+    }
 
-    private fun choiceFor(option: LocalModelOption, deviceMemoryBytes: Long): ModelChoice {
-        val fits = fits(option, deviceMemoryBytes)
+    private fun choiceFor(option: LocalModelOption, fits: Boolean): ModelChoice {
+        val runtime = if (option == LocalModelCatalogue.GEMMA_3_270M) "CPU" else "GPU"
         return ModelChoice(
             id = option.id,
             displayName = option.displayName,
-            subtitle = "${option.sizeGigabytes} · necesita ${option.requiredMemoryGigabytes} GB de RAM",
+            subtitle = "$runtime · ${option.sizeGigabytes} · necesita ${option.requiredMemoryGigabytes} GB de RAM",
             enabled = fits,
             blockedReason = if (fits) null else "$NOT_ENOUGH_RAM Requiere ${option.requiredMemoryGigabytes} GB de RAM.",
             isAppOwned = true,

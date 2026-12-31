@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.VoiceAction
+import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
@@ -42,13 +44,16 @@ internal fun ChatSettingsButton(
     onMetricsChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    ChatIconButton(ChatGlyph.SETTINGS, "Ajustes del chat", tint = ChatActionBlue) { open = true }
+    ChatIconButton(
+        ChatGlyph.SETTINGS, "Ajustes del chat", tint = ChatActionBlue, enabled = state.voice?.recording != true,
+    ) { open = true }
     if (!open) return
     val settings = state.modelMenu.cpuSettings
-    val busy = state.isBusy
+    val busy = state.isBusy || state.isPreparing
     var choice by remember(settings) { mutableStateOf(settings?.requested ?: 0) }
     var stats by remember { mutableStateOf(showMetrics) }
     var draft by remember { mutableStateOf(state.globalPrompt) }
+    var language by remember { mutableStateOf(state.voice?.language) }
     val tooLong = PrepareLocalInferenceUseCase.estimateTokens(draft.trim() + "\n\n") >=
         PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET
     AlertDialog(
@@ -58,6 +63,13 @@ internal fun ChatSettingsButton(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GlobalPromptField(draft, tooLong) { draft = it }
+                state.voice?.let { voice ->
+                    if (voice.phase == VoicePhase.DOWNLOADING) {
+                        VoiceInstallProgress(voice.progress) { actions.onVoice(VoiceAction.CANCEL) }
+                    } else {
+                        VoiceOptions(voice, language ?: voice.language, !busy, { language = it }, actions.onVoice)
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().toggleable(stats, role = Role.Switch) { stats = it },
                     verticalAlignment = Alignment.CenterVertically,
@@ -72,7 +84,7 @@ internal fun ChatSettingsButton(
         },
         confirmButton = {
             TextButton(enabled = !tooLong, onClick = {
-                actions.onSaveSettings(draft, settings?.let { choice })
+                actions.onSaveSettings(draft, settings?.let { choice }, language)
                 onMetricsChange(stats)
                 open = false
             }) { Text("Guardar") }

@@ -146,3 +146,27 @@ and duplicate-detection cases, not as proof a new import works.
   each shipped ABI and ELF build ID. The supplied libraries are already stripped;
   Gradle cannot recover their symbols. Verify Play accepts matching symbols for
   the release, or document which libraries remain unsupported.
+
+# AI local - chat regression
+
+- [ ] Investigate reported Markdown decoding/rendering regression in assistant replies on
+  Android and Wasm. Compare streamed and completed replies with the original text in
+  **Copiar conversación**, including headings, lists, emphasis and fenced code. Check
+  typed and dictated prompts and the LiteRT-LM upgrade before identifying the cause.
+
+# Temporary backlog: AI local - MedGemma 2 E4B
+
+- [x] Add [MedGemma 2 E4B](https://developers.google.com/edge/litert-lm/models/medgemma-2)
+  as an optional, non-default text model with Android GPU/CPU and WebLLM WebGPU routes.
+  Google estimates 4-5 GB active memory and recommends 12 GB+ shared-memory devices.
+- [x] Remove camera, photo and video input after slow CPU analysis and an Adreno 710 GPU
+  rendering ANR on RMX3921. Keep TinyASR dictation independent of the text model.
+- [x] Use the shared WebLLM worker instead of a dedicated LiteRT-LM browser runtime.
+- [x] Check laptop eligibility: Chrome on Linux exposes Intel Iris Xe with Vulkan enabled.
+  A CPU-only LiteRT Web experiment aborted while loading weights; keep the WebGPU requirement.
+- [ ] Verify end-to-end generation after the in-app download of the
+  [4.69 GB mixed-precision bundle](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm)
+  and test offline loading, switching, removal and GPU performance on real hardware.
+- [ ] Verify WebLLM text generation on physical WebGPU hardware with the community conversion.
+- [ ] Test English and Spanish with non-sensitive examples. Explain the model's limitations:
+  it is not validated for diagnosis or treatment.

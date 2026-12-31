@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runCurrent
@@ -14,13 +15,17 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.ModelChoice
 import org.apagar.shared.domain.model.PlatformModel
+import org.apagar.shared.domain.model.TokenHeuristic
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
+import org.apagar.shared.presentation.LocalModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,6 +112,17 @@ class HybridLlmEngineTest {
     }
 
     @Test
+    fun preselectsGemma270mWhenNanoAlsoNeedsADownload() = runTest {
+        val gemma = ModelChoice("gemma-3-270m", "Gemma 3 270M", "", enabled = true, isAppOwned = true)
+        val primary = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMINI_NANO)
+        val fallback = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMMA_LITERT, menu = listOf(gemma))
+        val hybrid = HybridLlmEngine(primary, fallback)
+        assertEquals(gemma.id, hybrid.modelMenu().effectiveId)
+        assertFalse(primary.downloadCalled)
+        assertFalse(fallback.downloadCalled)
+    }
+
+    @Test
     fun keepsThePrimaryWhenItOnlyNeedsTheModelDownloaded() = runTest {
         // A downloadable primary is still the better runtime: the user should get Gemini Nano.
         val primary = FakeEngine(EngineAvailability.DOWNLOADABLE, InferenceBackend.GEMINI_NANO)
@@ -178,14 +194,18 @@ class HybridLlmEngineTest {
     }
 
     @Test
-    fun forwardsTheDeletionToTheSelectedEngine() = runTest {
-        val primary = FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE)
+    fun deletionTargetsTheFileEngineEvenWhileNanoIsActive() = runTest {
+        val primary = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO)
         val fallback = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMMA_LITERT)
         val hybrid = HybridLlmEngine(primary, fallback)
 
-        val outcome = hybrid.deleteModel()
+        hybrid.support()
+        assertEquals(DownloadOutcome.NotAvailable, hybrid.deleteModel(PlatformModel.ID))
+        assertFalse(fallback.deleteCalled)
+        val outcome = hybrid.deleteModel(LocalModelCatalogue.GEMMA_3_270M.id)
 
         assertEquals(DownloadOutcome.Completed, outcome)
+        assertEquals(InferenceBackend.GEMINI_NANO, hybrid.backend)
         assertTrue(fallback.deleteCalled)
         assertFalse(primary.deleteCalled)
     }
@@ -222,6 +242,7 @@ class HybridLlmEngineTest {
         var selected: String? = null
             private set
         val prompts = mutableListOf<String>()
+        var failAfterText = false
 
         override suspend fun support(): DeviceSupport {
             supportCalls++
@@ -248,7 +269,7 @@ class HybridLlmEngineTest {
             return menu.any { it.id == modelId }
         }
 
-        override suspend fun deleteModel(): DownloadOutcome {
+        override suspend fun deleteModel(modelId: String): DownloadOutcome {
             deleteCalled = true
             return DownloadOutcome.Completed
         }
@@ -265,6 +286,7 @@ class HybridLlmEngineTest {
             generateCalls++
             prompts += prompt
             chunks.forEach { emit(GenerationChunk.Text(it)) }
+            if (failAfterText) emit(GenerationChunk.Failure("failed"))
         }
 
         override fun close() {
@@ -312,6 +334,25 @@ class HybridLlmEngineTest {
 
         assertEquals(listOf(PlatformModel.ID, "gemma-4-e2b"), menu.choices.map { it.id })
         assertEquals("gemma-4-e2b", menu.effectiveId)
+    }
+
+    @Test
+    fun openingChatDoesNotProbeNanoBeforeSelectingGemma() = runTest {
+        val primary = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO)
+        val gemma = LocalModelCatalogue.GEMMA_3_270M
+        val fallback = FakeEngine(
+            EngineAvailability.DOWNLOADABLE,
+            InferenceBackend.WASM_CPU,
+            menu = listOf(ModelChoice(gemma.id, gemma.displayName, "", enabled = true, isAppOwned = true)),
+        )
+        val useCase = PrepareLocalInferenceUseCase(HybridLlmEngine(primary, fallback))
+
+        LocalModelChoice(useCase).selectGemma3OnOpen()
+
+        assertEquals(EngineAvailability.DOWNLOADABLE, useCase.support().availability)
+        assertEquals(gemma.id, useCase.modelMenu().effectiveId)
+        assertEquals(0, primary.supportCalls)
+        assertFalse(fallback.downloadCalled)
     }
 
     @Test
@@ -364,31 +405,72 @@ class HybridLlmEngineTest {
     }
 
     @Test
-    fun eachTurnSendsOnlyCurrentQuestionEvenAcrossModels() = runTest {
-        // Past turns stay in the visible transcript; the engine prompt carries only the current
-        // question and the optional global prompt — before and after switching models.
+    fun switchingToAndFromNanoStartsFreshAndPreservesGlobalInstructions() = runTest {
+        val nano = ModelChoice(PlatformModel.ID, PlatformModel.DISPLAY_NAME, "", enabled = true)
         val file = ModelChoice("qwen3-0.6b", "Qwen3", "", enabled = true, isAppOwned = true)
         val primary = FakeEngine(
             EngineAvailability.AVAILABLE,
             InferenceBackend.GEMINI_NANO,
-            chunks = listOf("previous answer"),
+            menu = listOf(nano),
+            chunks = listOf("Dime", "Dime el texto del título."),
         )
         val fallback = FakeEngine(
             EngineAvailability.AVAILABLE,
             InferenceBackend.GEMMA_LITERT,
             menu = listOf(file),
+            chunks = listOf("# Hola"),
         )
         val hybrid = HybridLlmEngine(primary, fallback)
         hybrid.support()
-        hybrid.generateStream("first", 4000).toList()
-        hybrid.generateStream("second", 4000).toList()
-        assertEquals(listOf("first", "second"), primary.prompts)
         hybrid.instructions.save("En español")
+        hybrid.generateStream("Escribe un título Markdown.", 4000).toList()
+        assertEquals("En español\n\nEscribe un título Markdown.", primary.prompts.single())
         assertTrue(hybrid.selectModel(file.id))
-        hybrid.generateStream("third", 4000).toList()
-        hybrid.instructions.save("")
-        hybrid.generateStream("fourth", 4000).toList()
-        assertEquals(listOf("En español\n\nthird", "fourth"), fallback.prompts)
+        hybrid.generateStream("El título es Hola.", 4000).toList()
+        assertEquals("En español\n\nEl título es Hola.", fallback.prompts.single())
+        assertTrue(hybrid.selectModel(nano.id))
+        hybrid.generateStream("Otra pregunta", 4000).toList()
+        assertEquals("En español\n\nOtra pregunta", primary.prompts.last())
+        hybrid.resetConversation()
+        hybrid.generateStream("Nuevo tema", 4000).toList()
+        assertEquals("En español\n\nNuevo tema", primary.prompts.last())
+    }
+
+    @Test
+    fun keepsOnlyTwoCompleteExchangesAndIgnoresStoppedAndFailedReplies() = runTest {
+        val engine = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO, listOf("A", "Answer"))
+        val hybrid = HybridLlmEngine(engine, FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE))
+        for (question in listOf("one", "two", "three")) hybrid.generateStream(question, 4000).toList()
+        hybrid.generateStream("stopped", 4000).first()
+        engine.failAfterText = true
+        hybrid.generateStream("failed", 4000).toList()
+        engine.failAfterText = false
+        hybrid.generateStream("four", 4000).toList()
+        assertEquals(
+            "User: two\nAssistant: Answer\n\nUser: three\nAssistant: Answer\n\nUser: four",
+            engine.prompts.last(),
+        )
+    }
+
+    @Test
+    fun historyDropsOldestPairsBeforeCrowdingOutInstructionsOrTheCurrentQuestion() = runTest {
+        val answer = "a".repeat(2_500)
+        val engine = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO, listOf(answer))
+        val hybrid = HybridLlmEngine(engine, FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE))
+        hybrid.instructions.save("Keep this instruction")
+        hybrid.generateStream("oldest", 4000).toList()
+        hybrid.generateStream("recent", 4000).toList()
+        hybrid.generateStream("follow-up", 4000).toList()
+        val input = engine.prompts.last()
+        assertFalse(input.contains("oldest"))
+        assertTrue(input.contains("recent"))
+        assertTrue(input.contains(answer))
+        val question = "q".repeat(13_500)
+        hybrid.generateStream(question, 4000).toList()
+        assertEquals("Keep this instruction\n\n$question", engine.prompts.last())
+        assertTrue(TokenHeuristic.estimate(engine.prompts.last()) <= 4000)
+        hybrid.generateStream("next", 4000).toList()
+        assertEquals("Keep this instruction\n\nnext", engine.prompts.last())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

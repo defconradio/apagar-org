@@ -17,6 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.VoiceAction
+import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
@@ -56,19 +62,21 @@ private const val DISABLED_CONTENT_ALPHA = 0.55f
 internal fun ChatComposer(
     uiState: LocalInferenceUiState,
     showMetrics: Boolean,
-    onPromptChange: (String) -> Unit,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
+    actions: LocalInferenceActions,
 ) {
-    val canSend = uiState.prompt.isNotBlank() && !uiState.isRunning && !uiState.isOverBudget
+    var confirmVoice by remember(uiState.isBusy, uiState.selectedModelId) { mutableStateOf(false) }
     val borderColor = if (uiState.isOverBudget) StampRed else HeroInk
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (confirmVoice) {
+            VoiceInstallPrompt(uiState.canChat, dismiss = { confirmVoice = false }) {
+                confirmVoice = false
+                actions.onVoice(VoiceAction.DOWNLOAD_FROM_MIC)
+            }
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(COMPOSER_CORNER_DP.dp),
@@ -78,36 +86,54 @@ internal fun ChatComposer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(
+                        start = if (uiState.voice == null || uiState.voice.recording) 14.dp else 2.dp,
+                        end = 6.dp, top = 6.dp, bottom = 6.dp,
+                    ),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ComposerTextInput(
-                    prompt = uiState.prompt,
-                    onPromptChange = onPromptChange,
-                    onSubmit = if (canSend) onSend else null,
-                    modifier = Modifier.weight(1f),
-                )
-                ComposerActionButton(
-                    isRunning = uiState.isRunning,
-                    canSend = canSend,
-                    onSend = onSend,
-                    onStop = onStop,
-                )
+                val voice = uiState.voice
+                if (voice != null && voice.recording) {
+                    VoiceRecording(voice, uiState.prompt, actions.onVoice)
+                } else {
+                    VoiceDraftControls(uiState, actions, onInstall = { confirmVoice = true }) {
+                        ComposerTextInput(
+                            prompt = uiState.prompt,
+                            enabled = uiState.canEdit,
+                            onPromptChange = actions.onPromptChange,
+                            onSubmit = if (uiState.canSend) actions.onRun else null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                val listening = voice?.phase == VoicePhase.LISTENING
+                if (voice?.transcribing != true) {
+                    ComposerActionButton(
+                        isRunning = uiState.isRunning,
+                        canSend = uiState.canSend || (listening && uiState.canEdit),
+                        onSend = { if (listening) actions.onVoice(VoiceAction.SEND) else actions.onRun() },
+                        onStop = actions.onStop,
+                    )
+                }
             }
         }
-        if (uiState.isOverBudget || (showMetrics && uiState.prompt.isNotBlank())) {
-            Text(
-                text = "${uiState.estimatedTokens} / ${uiState.tokenBudget} tokens estimados",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = if (uiState.isOverBudget) StampRed else InkMuted,
-                textAlign = TextAlign.End,
-            )
-        }
+        ComposerBudget(uiState, showMetrics)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ComposerBudget(uiState: LocalInferenceUiState, showMetrics: Boolean) {
+    if (uiState.isOverBudget || (showMetrics && uiState.prompt.isNotBlank())) {
+        Text(
+            text = "${uiState.estimatedTokens} / ${uiState.tokenBudget} tokens estimados",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = if (uiState.isOverBudget) StampRed else InkMuted,
+            textAlign = TextAlign.End,
+        )
     }
 }
 
@@ -115,6 +141,7 @@ internal fun ChatComposer(
 @Composable
 private fun ComposerTextInput(
     prompt: String,
+    enabled: Boolean,
     onPromptChange: (String) -> Unit,
     onSubmit: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -122,13 +149,14 @@ private fun ComposerTextInput(
     Box(modifier = modifier.padding(vertical = 8.dp)) {
         if (prompt.isEmpty()) {
             Text(
-                text = "Escribe un mensaje…",
+                text = if (enabled) "Escribe un mensaje…" else "Cargando modelo en memoria…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkMuted,
             )
         }
         BasicTextField(
             value = prompt,
+            enabled = enabled,
             onValueChange = onPromptChange,
             modifier = Modifier
                 .fillMaxWidth()

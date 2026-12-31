@@ -119,5 +119,5 @@ val appModule = module {
     // Koin dependency and ignore its Kotlin default argument.
     viewModel { AuthViewModel(repository = get()) }
     viewModelOf(::InvoiceReceiptViewModel)
-    viewModelOf(::LocalInferenceViewModel)
+    viewModel { LocalInferenceViewModel(get(), getOrNull(), getOrNull()) }
 }

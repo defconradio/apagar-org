@@ -64,8 +64,9 @@ class PrepareLocalInferenceUseCaseTest {
             }
         }
 
-        override suspend fun warmUp() {
+        override suspend fun warmUp(): Boolean {
             warmUpCalls++
+            return true
         }
     }
 

@@ -43,19 +43,16 @@ data class LocalModelMenu(
      * device picks for itself, and the user still needs to see what it picked.
      */
     val effectiveId: String? = null,
-    /**
-     * Bytes the effective model occupies on disk, or null when it is not downloaded.
-     *
-     * Null for a platform-provided model, which the app neither downloads nor can delete.
-     */
-    val effectiveModelBytes: Long? = null,
     val cpuSettings: CpuSettings? = null,
+    /** Null when this model and runtime do not support switching reasoning on and off. */
+    val thinking: Boolean? = null,
 ) {
     /** True when the runtime offers no choice at all. */
     val isEmpty: Boolean get() = choices.isEmpty()
 
     /** The entry that will answer, or null when nothing can run. */
     val effective: ModelChoice? get() = choices.firstOrNull { it.id == effectiveId }
+    val effectiveModelBytes: Long? get() = effective?.downloadedBytes
 
     /**
      * The entry the collapsed trigger should describe.

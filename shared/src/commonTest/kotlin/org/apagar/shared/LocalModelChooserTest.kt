@@ -47,16 +47,21 @@ class LocalModelChooserTest {
         private val downloadedBytes: Long? = null,
         private val canDownload: Boolean = false,
     ) : LlmEngine {
-        var deleteCalls = 0
-            private set
+        val deleted = mutableListOf<String>()
+        val warmedModels = mutableListOf<String?>()
 
-        override suspend fun deleteModel(): DownloadOutcome {
-            deleteCalls++
+        override suspend fun warmUp(): Boolean {
+            warmedModels.add(effective)
+            return true
+        }
+
+        override suspend fun deleteModel(modelId: String): DownloadOutcome {
+            deleted.add(modelId)
             return DownloadOutcome.Completed
         }
 
         override suspend fun support(): DeviceSupport = DeviceSupport(
-            availability = if (downloadedBytes != null) {
+            availability = if (downloadedBytes != null && effective !in deleted) {
                 EngineAvailability.AVAILABLE
             } else {
                 EngineAvailability.DOWNLOADABLE
@@ -70,9 +75,10 @@ class LocalModelChooserTest {
             DownloadOutcome.Completed
 
         override suspend fun modelMenu(): LocalModelMenu = LocalModelMenu(
-            choices = choices,
+            choices = choices.map {
+                it.copy(downloadedBytes = if (it.id in deleted) null else it.downloadedBytes ?: downloadedBytes)
+            },
             effectiveId = effective,
-            effectiveModelBytes = downloadedBytes,
         )
 
         override suspend fun selectModel(modelId: String): Boolean {
@@ -269,11 +275,42 @@ class LocalModelChooserTest {
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
-        viewModel.manageModelFile(ModelFileAction.DELETE)
+        val active = LocalModelCatalogue.GEMMA_3_270M.id
+        viewModel.manageModelFile(ModelFileAction.Delete(active))
         advanceUntilIdle()
 
-        assertEquals(1, engine.deleteCalls)
-        assertFalse(viewModel.uiState.value.isDownloading)
+        assertEquals(listOf(active), engine.deleted)
+        assertFalse(viewModel.uiState.value.isDeleting)
+        assertFalse(viewModel.uiState.value.canChat)
+    }
+
+    @Test
+    fun removingAnInactiveModelPreservesTheLoadedChatAndRejectsDuplicateRequests() = runTest(testDispatcher) {
+        val engine = FakeModelEngine(downloadedBytes = 100L)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        vm.sendPrompt("Hola")
+        advanceUntilIdle()
+        vm.updatePrompt("draft")
+        val chat = vm.uiState.value
+        val active = LocalModelCatalogue.GEMMA_3_270M.id
+        val inactive = LocalModelCatalogue.QWEN3_0_6B.id
+        assertTrue(chat.canDelete(inactive))
+        vm.manageModelFile(ModelFileAction.Delete(inactive))
+        vm.manageModelFile(ModelFileAction.Delete(active))
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.Delete(inactive))
+        vm.manageModelFile(ModelFileAction.Delete("unknown"))
+        advanceUntilIdle()
+
+        val after = vm.uiState.value
+        assertEquals(listOf(inactive), engine.deleted)
+        assertEquals(listOf<String?>(active), engine.warmedModels)
+        assertEquals(active, after.selectedModelId)
+        assertEquals(chat.messages, after.messages)
+        assertEquals("draft", after.prompt)
+        assertTrue(after.canChat && after.canDelete(active))
+        assertFalse(after.canDelete(inactive))
     }
 
     @Test
@@ -282,7 +319,25 @@ class LocalModelChooserTest {
         val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
-        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, viewModel.uiState.value.modelMenu.effectiveId)
+        assertEquals(LocalModelCatalogue.GEMMA_3_270M.id, viewModel.uiState.value.modelMenu.effectiveId)
+    }
+
+    @Test
+    fun openingChatWarmsOnlyGemma3EvenAfterUsingMedGemma() = runTest(testDispatcher) {
+        val gemma = LocalModelCatalogue.GEMMA_3_270M.id
+        val medical = LocalModelCatalogue.MEDGEMMA_2_E4B.id
+        val engine = FakeModelEngine(effective = medical, downloadedBytes = 345_000_000L)
+        val viewModel = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        assertEquals(listOf<String?>(gemma), engine.warmedModels)
+
+        viewModel.selectModel(medical)
+        advanceUntilIdle()
+        assertEquals(medical, viewModel.uiState.value.modelMenu.effectiveId)
+        val reopened = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        assertEquals(gemma, reopened.uiState.value.modelMenu.effectiveId)
+        assertEquals(listOf<String?>(gemma, medical, gemma), engine.warmedModels)
     }
 
     @Test
@@ -300,8 +355,8 @@ class LocalModelChooserTest {
     }
 
     @Test
-    fun aNewViewModelOnTheSameEngineOpensGoogleAgain() = runTest(testDispatcher) {
-        val engine = FakeModelEngine()
+    fun reopeningChatDoesNotRestoreDownloadedQwen() = runTest(testDispatcher) {
+        val engine = FakeModelEngine(downloadedBytes = 613_630_000L)
         val first = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
@@ -312,6 +367,6 @@ class LocalModelChooserTest {
         val reopened = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
         advanceUntilIdle()
 
-        assertEquals(LocalModelCatalogue.GEMMA_4_E2B.id, reopened.uiState.value.modelMenu.effectiveId)
+        assertEquals(LocalModelCatalogue.GEMMA_3_270M.id, reopened.uiState.value.modelMenu.effectiveId)
     }
 }

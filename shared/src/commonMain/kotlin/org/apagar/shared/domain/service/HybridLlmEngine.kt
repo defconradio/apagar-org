@@ -1,13 +1,15 @@
 package org.apagar.shared.domain.service
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.PlatformModel
@@ -16,10 +18,8 @@ import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 /**
  * Routes a request to the best on-device runtime available.
  *
- * The primary engine is preferred whenever it can run — on a device with the AICore service, Gemini
- * Nano is faster and costs nothing to ship. The fallback only takes over when the primary is
- * *incapable*, never when it merely failed: a transient error in the primary is reported to the user
- * instead of being silently masked by a slower model that would hide the real problem.
+ * Prefer an installed platform engine over an automatic file selection. When both need downloads,
+ * start with the lightweight Gemma option. Never switch engines to mask a generation failure.
  *
  * This class is pure Kotlin so the routing rules can be unit tested without a device.
  */
@@ -38,8 +38,9 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
+    private val context = ConversationContext()
     override val instructions = LocalInstructions(initialPrompt, persistPrompt)
-    override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
+    override val cpuControl: CpuControl? get() = resolved?.cpuControl
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -63,11 +64,11 @@ class HybridLlmEngine(
         return engine.downloadModel(onProgress)
     }
 
-    override suspend fun deleteModel(): DownloadOutcome {
-        // The model lives in whichever engine was selected, so the deletion goes there.
-        val engine = resolve() ?: return DownloadOutcome.NotAvailable
-        return engine.deleteModel()
-    }
+    // App-owned files always belong to the file engine, even while Nano is selected.
+    override suspend fun deleteModel(modelId: String): DownloadOutcome =
+        if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteModel(modelId)
+
+    override val backendControl: BackendControl? get() = fallback.backendControl
 
     /**
      * Every model either engine can run, so the chooser shows the whole picture.
@@ -87,10 +88,12 @@ class HybridLlmEngine(
         return LocalModelMenu(
             choices = choices,
             effectiveId = routedMenu?.effectiveId,
-            effectiveModelBytes = routedMenu?.effectiveModelBytes,
             cpuSettings = routedMenu?.cpuSettings,
+            thinking = routedMenu?.thinking,
         )
     }
+
+    override val thinkingControl: ThinkingControl? get() = resolved?.thinkingControl
 
     override suspend fun selectModel(modelId: String): Boolean {
         // The choice goes to the engine that owns that model, which is not necessarily the one that
@@ -108,43 +111,64 @@ class HybridLlmEngine(
         if (accepted) {
             if (resolved !== owner) resolved?.releaseForSwitch()
             resolved = owner
+            // Two catalogue models can share an engine, but never a conversation.
+            context.clear()
         }
         return accepted
     }
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val input = ConversationContext.promptFor(prompt, instructions.prompt)
-        emitAll(engine.generateStreamWithUsage(input, tokenBudget))
+        val input = context.promptFor(prompt, instructions.prompt, tokenBudget)
+        var answer = ""
+        var failed = false
+        engine.generateStreamWithUsage(input, tokenBudget).collect { chunk ->
+            when (chunk) {
+                is GenerationChunk.Text -> answer = chunk.text
+                is GenerationChunk.Failure -> failed = true
+                is GenerationChunk.Usage -> Unit
+            }
+            emit(chunk)
+        }
+        // Text chunks are cumulative snapshots. Only commit the last one after normal completion.
+        currentCoroutineContext().ensureActive()
+        if (!failed) context.remember(prompt, answer)
     }
 
-    override suspend fun warmUp() {
-        resolve()?.warmUp()
-    }
+    override suspend fun warmUp(): Boolean = resolve()?.warmUp() == true
 
     override fun resetConversation() {
+        context.clear()
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
+        context.clear()
         primary.close()
         fallback.close()
     }
 
-    /**
-     * Without an explicit file selection, the primary wins whenever it reports itself as available, as
-     * downloadable, or as currently downloading; the fallback is used only when the primary cannot
-     * run here at all.
-     */
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
-        // The fallback knows its own catalogue, including browser-only ONNX models.
+        // The fallback knows its own catalogue, including browser-only GGUF models.
         val pinned = selection?.load()?.modelId
         val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned
-        val candidates = if (preferFile) listOf(fallback, primary) else listOf(primary, fallback)
-        val engine = candidates.firstOrNull {
-            it.support().availability != EngineAvailability.UNAVAILABLE
+        val engine = if (preferFile && fallback.support().availability != EngineAvailability.UNAVAILABLE) {
+            fallback
+        } else {
+            when (primary.support().availability) {
+                EngineAvailability.UNAVAILABLE -> fallback.takeUnless {
+                    it.support().availability == EngineAvailability.UNAVAILABLE
+                }
+                EngineAvailability.DOWNLOADABLE -> {
+                    val menu = fallback.modelMenu()
+                    if (menu.effectiveId == LocalModelCatalogue.GEMMA_3_270M.id || menu.effectiveModelBytes != null) {
+                        fallback
+                    } else primary
+                }
+                else -> primary
+            }
         }
         resolved = engine
         return engine
