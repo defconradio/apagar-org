@@ -179,13 +179,10 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
 
 internal class MicLanguageDecision {
     private var candidate = ""
-    var remember = false
-        private set
 
     fun confirmed(guess: String, confidence: Float): Boolean {
         val matches = guess.isNotEmpty() && guess == candidate && confidence >= MIN_CANDIDATE
         candidate = if (confidence >= MIN_CANDIDATE) guess else ""
-        remember = matches && confidence >= CONFIDENT
         return matches
     }
 }
@@ -218,9 +215,7 @@ private class VoiceDecoder(private val files: File, language: VoiceLanguage, fro
             push(null, 0)
             if (shortMic && text.isBlank()) retryShortClip()
         }
-        // A tentative language is useful in the live preview, but must not become a preference.
-        val result = if (block == null && mic?.remember == false) "" else lang
-        return Dictation(text, result, elapsed / SAMPLE_RATE)
+        return Dictation(text, lang, elapsed / SAMPLE_RATE)
     }
 
     private fun bufferUntilDetected(block: FloatArray?) {

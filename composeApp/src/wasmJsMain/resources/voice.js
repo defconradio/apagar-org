@@ -213,7 +213,7 @@ function voiceWorker() {
     const sampleRate = 16000, detectionStep = sampleRate / 2;
     let cache, base, x, vad, lid, lang, session, samples = 0, pending = [];
     let candidate = "", nextCheck = sampleRate + detectionStep;
-    let tentative = false, remember = true, recognizer, fromFile, fileSamples = 0;
+    let tentative = false, recognizer, fromFile, fileSamples = 0;
     const decoder = new TextDecoder();
     function str(ptr) {
         const bytes = new Uint8Array(x.memory.buffer);
@@ -273,7 +273,6 @@ function voiceWorker() {
         } else if (final || stable || samples >= limit) {
             lang = guess;
             tentative = !stable;
-            remember = fromFile || (stable && confidence >= 0.7);
         }
         candidate = fromFile || confidence >= 0.05 ? guess : "";
         nextCheck = Math.min(samples + detectionStep, limit);
@@ -360,7 +359,7 @@ function voiceWorker() {
                 startSession(x.tinyasr_alloc(256));
                 events = decodeShortClip();
             }
-            postMessage({ done: true, events: JSON.stringify(events), lang: "", seconds });
+            postMessage({ done: true, events: JSON.stringify(events), lang: fromFile ? "" : lang, seconds });
             return;
         }
         if (session) {
@@ -372,8 +371,7 @@ function voiceWorker() {
         }
         if (final) {
             const events = session ? finish() : "[]";
-            // An empty final language keeps "Detect and remember" armed for the next recording.
-            postMessage({ done: true, events, lang: tentative || !remember ? "" : lang, seconds });
+            postMessage({ done: true, events, lang: fromFile && tentative ? "" : lang, seconds });
         } else if (elapsed % 16000 === 0) postMessage({ seconds, lang });
     }
     // Serialise chunks even while the first detection is loading the chosen model.
