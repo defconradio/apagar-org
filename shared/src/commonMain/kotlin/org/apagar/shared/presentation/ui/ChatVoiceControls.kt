@@ -175,7 +175,7 @@ internal fun RowScope.VoiceRecording(state: VoiceState, draft: String, act: (Voi
     val title = when (state.phase) {
         VoicePhase.STARTING -> "Abriendo micrófono…"
         VoicePhase.LISTENING -> "Escuchando… ${preview.language.uppercase()} · ${preview.seconds} s"
-        VoicePhase.TRANSCRIBING -> if (state.language == VoiceLanguage.AUTO && preview.language.isEmpty()) {
+        VoicePhase.TRANSCRIBING -> if (preview.language.isEmpty()) {
             "Detectando idioma… ${preview.seconds} s"
         } else {
             "Transcribiendo audio… ${preview.language.uppercase()} · ${preview.seconds} s"

@@ -50,6 +50,11 @@ internal class ChatVoice(
     private var job: Job? = null
 
     init {
+        loadVoiceState()
+    }
+
+    // A named scope avoids a Kotlin initializer lambda colliding with D8's ChatVoice$1.
+    private fun loadVoiceState() {
         scope.launch {
             val installed = runCatching { engine.ready() }.getOrDefault(false)
             ensureActive()
@@ -151,15 +156,15 @@ internal class ChatVoice(
                 it.copy(voice = it.voice?.copy(phase = phase, preview = preview))
             }
         }
+        // Only a successful microphone dictation may change the remembered language.
+        if (result.text.isNotBlank() && engine.language == VoiceLanguage.AUTO) {
+            VoiceLanguage.entries.firstOrNull { it.code == result.language }?.let { engine.language = it }
+        }
         appendTranscript(result)
         return result.text.isNotBlank() && state.value.voice?.phase == VoicePhase.FINISHING
     }
 
     private fun appendTranscript(result: Dictation) {
-        // Save only a completed, nonempty dictation, never a provisional guess or a cancelled recording.
-        if (result.text.isNotBlank() && engine.language == VoiceLanguage.AUTO) {
-            VoiceLanguage.entries.firstOrNull { it.code == result.language }?.let { engine.language = it }
-        }
         state.update {
             if (result.text.isBlank()) it.copy(notice = "No se detectó voz. Inténtalo de nuevo.")
             else it.copy(prompt = listOf(it.prompt.trimEnd(), result.text).filter(String::isNotEmpty).joinToString(" "))

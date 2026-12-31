@@ -104,7 +104,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
 
     override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
         stopping = false
-        return recognize { decoder ->
+        return recognize(language) { decoder ->
             val queue = Channel<FloatArray>(capacity = 100)
             // Keep reading the microphone while the decoder opens the selected language model.
             val capture = launch { capture(queue) }
@@ -121,7 +121,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
     }
 
     override suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation =
-        recognize { decoder ->
+        recognize(VoiceLanguage.AUTO) { decoder ->
             val uri = (file as AndroidVoiceFile).uri
             require(uri.scheme == ContentResolver.SCHEME_CONTENT)
             checkNotNull(context.contentResolver.openAssetFileDescriptor(uri, "r")).use { source ->
@@ -134,6 +134,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
         }
 
     private suspend fun recognize(
+        sessionLanguage: VoiceLanguage,
         run: suspend CoroutineScope.(VoiceDecoder) -> Dictation,
     ) = withContext(Dispatchers.IO) {
         try {
@@ -141,7 +142,7 @@ internal class AndroidSpeechEngine(private val context: Context) : SpeechRecogni
         } catch (missing: UnsatisfiedLinkError) {
             throw IllegalStateException("TinyASR ABI", missing)
         }
-        val decoder = VoiceDecoder(files, language)
+        val decoder = VoiceDecoder(files, sessionLanguage)
         try {
             run(decoder)
         } finally {

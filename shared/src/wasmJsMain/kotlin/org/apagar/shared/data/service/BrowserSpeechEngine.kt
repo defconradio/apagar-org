@@ -84,7 +84,8 @@ internal class BrowserSpeechEngine : SpeechRecognitionEngine {
 
     private suspend fun run(command: String, file: JsAny? = null, update: (VoiceEvent) -> Unit): VoiceEvent {
         val events = Channel<VoiceEvent>(Channel.UNLIMITED)
-        val session = startVoice(command, language.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes), file) {
+        val sessionLanguage = if (command == "record") language else VoiceLanguage.AUTO
+        val session = startVoice(command, sessionLanguage.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes), file) {
             events.trySend(it)
         }
         active = session

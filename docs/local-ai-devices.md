@@ -67,9 +67,11 @@ the phone. This checks the mobile browser, not the installed Android app.
 ## Transcribe a file
 
 The paperclip in **AI local** opens the system picker for one audio or video
-file. TinyASR must be installed, but a chat model is not required. The same
-language setting as dictation applies. To redetect, long-press the microphone
-and select **Detectar y recordar** before choosing the file.
+file. TinyASR must be installed, but a chat model is not required. TinyLID
+detects Spanish or English separately for each file. TinyASR transcribes the
+buffered opening in that language, then continues with the rest of the track.
+The language applies to the entire file, not to the next file or microphone
+dictation. There is no need to reset a saved microphone language.
 
 - The app does not upload the file, request microphone permission or analyze
   video frames. Only audio is decoded to mono 16 kHz samples. A cloud-backed

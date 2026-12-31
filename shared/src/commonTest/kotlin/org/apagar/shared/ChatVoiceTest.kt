@@ -48,7 +48,28 @@ class ChatVoiceTest {
         assertEquals("Summarize: final", state.value.prompt)
         assertTrue(state.value.canSend)
         assertTrue(state.value.messages.isEmpty())
-        assertEquals(VoiceLanguage.ES, engine.language)
+        assertEquals(VoiceLanguage.AUTO, engine.language)
+        assertEquals(VoiceLanguage.AUTO, state.value.voice?.language)
+    }
+
+    @Test
+    fun importedSpeechDoesNotChangeTheNextMicrophoneLanguage() = runTest {
+        val state = MutableStateFlow(LocalInferenceUiState())
+        val engine = FakeVoice()
+        val voice = ChatVoice(this, engine, state) { error("No automatic send") }
+        runCurrent()
+        voice.select(VoiceLanguage.ES)
+        engine.finalDictation = Dictation("Good morning", "en")
+        voice.act(VoiceAction.Transcribe(object : VoiceFile {}))
+        runCurrent()
+        engine.finish()
+        runCurrent()
+        assertEquals("Good morning", state.value.prompt)
+        assertEquals(VoiceLanguage.ES, state.value.voice?.language)
+        voice.act(VoiceAction.RECORD)
+        runCurrent()
+        assertEquals(VoiceLanguage.ES, engine.lastRecordingLanguage)
+        voice.act(VoiceAction.CANCEL)
     }
 
     @Test
