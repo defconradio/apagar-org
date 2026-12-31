@@ -4,6 +4,7 @@
 package org.apagar.shared.data.service
 
 import kotlinx.coroutines.await
+import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.service.ChatExchange
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -42,20 +43,54 @@ internal fun chromeMajorVersion(): Int = js(
  * Creates a session, declaring the output language. Chrome warns (and may reduce output quality)
  * when a request omits it: "No output language was specified in a LanguageModel API request."
  */
-private external interface PendingSession : JsAny {
-    val result: Promise<LanguageModelSession>
-    fun abort()
+internal external interface LanguageModelSession : JsAny {
+    val ready: Promise<JsAny?>
+    val progress: Double
+    fun start(prompt: String)
+    fun shift(): String
+    val done: Boolean
+    val failed: Boolean
+    fun destroy()
 }
 
+// Keep the reader and queue local to the session. A stopped turn can still receive a late read.
 @Suppress("UnusedParameter")
-private fun startSession(options: JsAny): PendingSession = js(
+private fun startSession(options: JsAny, download: Boolean): LanguageModelSession = js(
     """(() => {
         const controller = new AbortController();
-        const result = LanguageModel.create({ ...options, signal: controller.signal });
-        return { result, abort() {
-            controller.abort();
-            result.then(session => session.destroy(), () => {});
-        }};
+        const { signal } = controller;
+        const chunks = [];
+        let session, reader, progress = 0, done = false, failed = false;
+        if (download) options.monitor = m => m.addEventListener('downloadprogress', e => { progress = e.loaded; });
+        const ready = LanguageModel.create({ ...options, signal }).then(model => {
+            if (signal.aborted) model.destroy();
+            else session = model;
+        });
+        return {
+            ready,
+            get progress() { return progress; },
+            get done() { return done; },
+            get failed() { return failed; },
+            shift() { return chunks.shift() || ''; },
+            start(prompt) {
+                reader = session.promptStreaming(prompt, { signal }).getReader();
+                const pump = () => reader.read().then(result => {
+                    if (signal.aborted) return;
+                    if (result.done) { done = true; return; }
+                    if (result.value) chunks.push(result.value);
+                    return pump();
+                });
+                pump().catch(() => { failed = true; done = true; });
+            },
+            destroy() {
+                if (signal.aborted) return;
+                if (reader && !done) reader.cancel().catch(() => {});
+                controller.abort();
+                session?.destroy();
+                reader = session = null;
+                chunks.length = 0;
+            }
+        };
     })()"""
 )
 
@@ -66,67 +101,24 @@ private fun addExchange(options: JsAny, question: String, answer: String): Unit 
     )"""
 )
 
+private const val SESSION_TIMEOUT_MS = 90_000L
+
 internal suspend fun createSession(history: List<ChatExchange> = emptyList()): LanguageModelSession {
     val options = sessionOptions()
     history.forEach { addExchange(options, it.question, it.answer) }
-    val pending = startSession(options)
+    val session = startSession(options, download = false)
     var acquired = false
     try {
-        return pending.result.await().also { acquired = true }
+        acquired = withTimeoutOrNull(SESSION_TIMEOUT_MS) {
+            session.ready.await()
+            true
+        } == true
+        check(acquired) { "Gemini Nano session timed out" }
+        return session
     } finally {
-        // A cancelled Kotlin await does not itself cancel Chrome's session creation.
-        if (!acquired) pending.abort()
+        if (!acquired) session.destroy()
     }
 }
 
-/**
- * Starts `LanguageModel.create()` with a download-progress monitor that writes the fraction to
- * `globalThis.__apagarLlmProgress`. Called from a user gesture (button click), as Chrome requires
- * for a first-time model download. Returns a promise that resolves once the model is ready.
- */
-@Suppress("UnusedParameter")
-internal fun beginModelDownload(options: JsAny = sessionOptions()): Promise<JsAny?> = js(
-    "(() => { globalThis.__apagarLlmProgress = 0; " +
-        "return LanguageModel.create({ ...options, monitor(m) { " +
-        "m.addEventListener('downloadprogress', (e) => { globalThis.__apagarLlmProgress = e.loaded; }); " +
-        "} }).then((s) => { s.destroy(); globalThis.__apagarLlmProgress = 1; }); })()"
-)
-
-internal fun currentDownloadProgress(): Double = js("globalThis.__apagarLlmProgress || 0")
-
-/**
- * Starts reading `session.promptStreaming(prompt)` and buffers each chunk in
- * `globalThis.__apagarLlmStream`. The stream is a `ReadableStream` that Wasm interop cannot await, so
- * the read loop stays in JavaScript and Kotlin drains the buffer with [shiftStreamChunk]. Buffering
- * (rather than calling back into Kotlin) keeps the drain cancellable and avoids reviving coroutines
- * from a JavaScript microtask.
- */
-@Suppress("UnusedParameter")
-internal fun startStreamPump(session: LanguageModelSession, prompt: String): Unit = js(
-    "(() => { const state = { chunks: [], done: false, error: false }; " +
-        "globalThis.__apagarLlmStream = state; " +
-        "const reader = session.promptStreaming(prompt).getReader(); " +
-        "const pump = () => reader.read().then(({ done, value }) => { " +
-        "if (done) { state.done = true; return; } if (value) state.chunks.push(value); return pump(); }) " +
-        ".catch(() => { state.error = true; state.done = true; }); " +
-        "return pump(); })()"
-)
-
-/** Next buffered chunk, or an empty string when the buffer is drained. */
-internal fun shiftStreamChunk(): String = js(
-    "(() => { const state = globalThis.__apagarLlmStream; " +
-        "if (!state || state.chunks.length === 0) return ''; return state.chunks.shift(); })()"
-)
-
-internal fun isStreamDone(): Boolean =
-    js("!!(globalThis.__apagarLlmStream && globalThis.__apagarLlmStream.done)")
-
-internal fun streamFailed(): Boolean = js("!!globalThis.__apagarLlmStream?.error")
-
-internal fun clearStreamState(): Unit = js("delete globalThis.__apagarLlmStream")
-
-@OptIn(ExperimentalWasmJsInterop::class)
-internal external interface LanguageModelSession : JsAny {
-    fun promptStreaming(input: String): JsAny
-    fun destroy()
-}
+/** Explicit download only. Do not impose the warm-up timeout on a multi-GB transfer. */
+internal fun beginModelDownload(): LanguageModelSession = startSession(sessionOptions(), download = true)
