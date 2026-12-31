@@ -1,63 +1,41 @@
-// Transformers.js calls put once with the prompt, then once per generated token.
-// Keep the exact IDs for final reconciliation, but decode only a short overlapping
-// window for previews. Token boundaries need not be UTF-8 character boundaries.
-export function createCpuStream(tokenizer, started) {
-    const prepared = performance.now();
-    const ids = [];
-    const decode = tokens => tokenizer.decode(tokens, { skip_special_tokens: true });
-    let input, encoded, first, firstCount, last;
-    let preview = "";
-    let nextUpdate = 0;
-    let windowStart = 0;
-    let windowText = "";
-
-    function publish(text) {
-        if (text === preview) return;
-        const change = text.startsWith(preview) ? { delta: text.slice(preview.length) } : { text };
-        self.postMessage({ ...change, output: ids.length || null });
-        preview = text;
+// Kotlin supplies the complete bounded context. Never retain an earlier chat in the KV cache.
+export async function generate(engine, messages, benchmark, thinking = false, sampling = {}) {
+    const started = performance.now();
+    const stream = await engine.createChatCompletion({
+        messages, stream: true, stream_options: { include_usage: true },
+        cache_prompt: false, chat_template_kwargs: { enable_thinking: thinking },
+        ...sampling,
+        max_tokens: benchmark === "warmup" ? 4 : benchmark ? 32 : 512,
+        ...(benchmark === "greedy" ? { temperature: 0 } : {}),
+        ...(benchmark === "top20" ? { top_k: 20 } : {}),
+    });
+    let first, timing, usage;
+    let pending = "", answer = "", next = 0;
+    for await (const chunk of stream) {
+        usage = chunk.usage ?? usage;
+        timing = chunk.timings ?? timing;
+        // Only the final answer belongs in the chat or the next turn's history.
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (!delta) continue;
+        const now = performance.now();
+        first ??= now;
+        answer += delta;
+        pending += delta;
+        if (now >= next) {
+            self.postMessage({ delta: pending });
+            pending = "";
+            next = now + 80;
+        }
     }
-
+    if (pending) self.postMessage({ delta: pending });
+    if (!answer.trim() && benchmark !== "warmup") throw new Error("empty");
+    const output = usage?.completion_tokens ?? timing?.predicted_n;
+    const rate = timing?.predicted_per_second;
     return {
-        put([tokens]) {
-            if (input === undefined) {
-                input = tokens.length;
-                encoded = performance.now();
-                return;
-            }
-            if (!tokens.length) return;
-            last = performance.now();
-            first ??= last;
-            firstCount ??= tokens.length;
-            ids.push(...tokens);
-            if (last < nextUpdate) return;
-            nextUpdate = last + 80;
-
-            const text = decode(ids.slice(windowStart));
-            if (text.endsWith("\uFFFD")) return;
-            if (!text.startsWith(windowText)) return; // Wait for the authoritative final decode.
-            publish(preview + text.slice(windowText.length));
-            windowText = text;
-            if (ids.length - windowStart >= 32) {
-                windowStart = ids.length - 8;
-                windowText = decode(ids.slice(windowStart));
-            }
-        },
-        end() {
-            // The pipeline decodes the final sequence immediately after this callback.
-        },
-        finish(final) {
-            const answer = final.trim() && final.startsWith(preview) ? final : ids.length ? decode(ids) : final;
-            if (answer.trim()) publish(answer);
-            const elapsed = performance.now() - prepared;
-            return {
-                input, output: ids.length || null, characters: answer.trim().length,
-                firstMs: first == null ? null : Math.round(first - started),
-                encodeMs: Math.round(encoded - prepared),
-                prefillMs: first == null ? null : Math.round(first - encoded),
-                decodeRate: last > first ? (ids.length - firstCount) * 1000 / (last - first) : null,
-                elapsedMs: Math.round(elapsed),
-            };
-        },
+        input: usage?.prompt_tokens ?? timing?.prompt_n, output,
+        characters: answer.trim().length, elapsedMs: Math.round(performance.now() - started),
+        firstMs: first == null ? null : Math.round(first - started),
+        prefillMs: timing ? Math.round(timing.prompt_ms) : null,
+        decodeRate: output > 1 && Number.isFinite(rate) ? rate : null,
     };
 }

@@ -22,7 +22,7 @@ object LocalModelChooser {
     }
 
     /** Where the platform model comes from, as the first row of the chooser. */
-    fun platformChoice(support: DeviceSupport): ModelChoice {
+    fun platformChoice(support: DeviceSupport, manager: String = "el sistema"): ModelChoice {
         val canRun = canServe(support.availability)
         return ModelChoice(
             id = PlatformModel.ID,
@@ -30,7 +30,8 @@ object LocalModelChooser {
             subtitle = when (support.availability) {
                 EngineAvailability.DOWNLOADABLE -> "Requiere descarga"
                 EngineAvailability.DOWNLOADING -> "Descargando…"
-                else -> PlatformModel.SUBTITLE
+                EngineAvailability.AVAILABLE -> "Instalado · Administrado por $manager"
+                EngineAvailability.UNAVAILABLE -> support.summary
             },
             enabled = canRun,
             // The platform's own explanation names the missing piece — AICore, the browser version,
@@ -40,8 +41,12 @@ object LocalModelChooser {
     }
 
     /** The platform model as a whole menu, for engines whose only model is the platform's. */
-    fun platformMenu(support: DeviceSupport, requirements: List<String> = emptyList()): LocalModelMenu {
-        val choice = platformChoice(support).copy(requirements = requirements)
+    fun platformMenu(
+        support: DeviceSupport,
+        requirements: List<String> = emptyList(),
+        manager: String = "el sistema",
+    ): LocalModelMenu {
+        val choice = platformChoice(support, manager).copy(requirements = requirements)
         return LocalModelMenu(
             choices = listOf(choice),
             effectiveId = choice.id.takeIf { choice.enabled },

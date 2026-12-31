@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -40,7 +41,7 @@ class HybridLlmEngine(
     private var resolved: LlmEngine? = null
     private val context = ConversationContext()
     override val instructions = LocalInstructions(initialPrompt, persistPrompt)
-    override val cpuThreads: CpuThreadControl? get() = resolved?.cpuThreads
+    override val cpuControl: CpuControl? get() = resolved?.cpuControl
 
     override val backend: InferenceBackend
         get() = resolved?.backend ?: InferenceBackend.NONE
@@ -64,11 +65,15 @@ class HybridLlmEngine(
         return engine.downloadModel(onProgress)
     }
 
-    override suspend fun deleteModel(): DownloadOutcome {
-        // The model lives in whichever engine was selected, so the deletion goes there.
-        val engine = resolve() ?: return DownloadOutcome.NotAvailable
-        return engine.deleteModel()
-    }
+    // App-owned files always belong to the file engine, even while Nano is selected.
+    override suspend fun deleteModel(modelId: String): DownloadOutcome =
+        if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteModel(modelId)
+
+    override suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome =
+        if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteVariant(modelId, backend)
+
+    override fun selectBackend(modelId: String, preference: BackendPreference): Boolean =
+        modelId != PlatformModel.ID && fallback.selectBackend(modelId, preference)
 
     /**
      * Every model either engine can run, so the chooser shows the whole picture.
@@ -88,10 +93,13 @@ class HybridLlmEngine(
         return LocalModelMenu(
             choices = choices,
             effectiveId = routedMenu?.effectiveId,
-            effectiveModelBytes = routedMenu?.effectiveModelBytes,
             cpuSettings = routedMenu?.cpuSettings,
+            thinking = routedMenu?.thinking,
         )
     }
+
+    override fun setThinking(modelId: String, enabled: Boolean): Boolean =
+        resolved?.setThinking(modelId, enabled) == true
 
     override suspend fun selectModel(modelId: String): Boolean {
         // The choice goes to the engine that owns that model, which is not necessarily the one that

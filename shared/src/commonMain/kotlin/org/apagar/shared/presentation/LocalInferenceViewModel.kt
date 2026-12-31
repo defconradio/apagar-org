@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LlmGenerationResult
@@ -59,15 +60,29 @@ class LocalInferenceViewModel(
     private val modelFiles = LocalModelFiles(
         scope = viewModelScope,
         useCase = prepareLocalInference,
-        onStateChange = { busy, progress ->
-            _uiState.update { it.copy(isDownloading = busy, downloadProgress = progress) }
+        onStateChange = { action, progress ->
+            _uiState.update {
+                it.copy(
+                    isDownloading = action == ModelFileAction.DOWNLOAD,
+                    isDeleting = action is ModelFileAction.Delete,
+                    downloadProgress = progress,
+                )
+            }
         },
         onNotice = { message ->
             _uiState.update { it.copy(notice = message, includeVoice = it.includeVoice && message == null) }
         },
-        onCompleted = { downloaded ->
-            if (downloaded) _uiState.update { it.copy(modelLoad = ModelLoadState.LOADING) }
-            refreshSupport()
+        onCompleted = { action ->
+            val state = _uiState.value
+            if (action is ModelFileAction.Delete && (action.modelId != state.selectedModelId ||
+                    (action.backend != null && action.backend != state.support.backend))
+            ) {
+                val menu = modelChoice.menu()
+                _uiState.update { it.copy(modelMenu = menu) }
+            } else {
+                if (action == ModelFileAction.DOWNLOAD) _uiState.update { it.copy(modelLoad = ModelLoadState.LOADING) }
+                refreshSupport()
+            }
         },
     )
 
@@ -137,6 +152,43 @@ class LocalInferenceViewModel(
         refreshSupport(modelId = modelId)
     }
 
+    /** Pick a runtime before loading a new model. Switching only the runtime keeps the chat. */
+    fun selectBackend(modelId: String, preference: BackendPreference) {
+        val state = _uiState.value
+        val options = state.modelMenu.choices.firstOrNull { it.id == modelId }?.backends ?: return
+        if (state.isBusy || state.isPreparing) return
+        val next = options.resolve(preference) ?: return
+        if (!prepareLocalInference.selectBackend(modelId, preference)) return
+        if (modelId != state.selectedModelId) {
+            selectModel(modelId)
+        } else if (next.backend == options.active) {
+            refreshBackendMenu()
+        } else {
+            _uiState.update { it.copy(isSwitching = true, notice = null, includeVoice = false) }
+            refreshSupport()
+        }
+    }
+
+    private fun refreshBackendMenu() {
+        val current = _uiState.value.modelMenu.effective ?: return
+        if (current.backends == null) return
+        viewModelScope.launch {
+            val menu = modelChoice.menu()
+            _uiState.update { if (it.modelMenu.effective == current) it.copy(modelMenu = menu) else it }
+        }
+    }
+
+    /** Thinking applies to the next request without reloading the model or resetting the chat. */
+    fun setThinking(enabled: Boolean) {
+        val state = _uiState.value
+        val modelId = state.modelMenu.effectiveId ?: return
+        val current = state.modelMenu.thinking ?: return
+        if (state.isBusy || state.isPreparing || current == enabled) return
+        if (prepareLocalInference.setThinking(modelId, enabled)) {
+            _uiState.update { it.copy(modelMenu = it.modelMenu.copy(thinking = enabled)) }
+        }
+    }
+
     fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null) {
         if (language != null) selectVoiceLanguage(language)
         if (prompt.trim() != _uiState.value.globalPrompt) {
@@ -150,13 +202,12 @@ class LocalInferenceViewModel(
             }
         }
         val state = _uiState.value
-        val settings = state.modelMenu.cpuSettings
-        if (settings == null || count == null) return
-        if (state.isBusy || !settings.supports(count) || settings.requested == count) return
+        val settings = state.modelMenu.cpuSettings ?: return
+        if (count == null || state.isBusy || !settings.supports(count) || settings.requested == count) return
         _uiState.update { it.copy(isSwitching = true) }
         viewModelScope.launch {
             preparationJob?.cancelAndJoin()
-            prepareLocalInference.cpuThreads?.setThreads(count)
+            prepareLocalInference.cpuControl?.configure(settings.copy(requested = count))
             refreshSupport()
         }
     }
@@ -208,6 +259,7 @@ class LocalInferenceViewModel(
                             submittedPrompt = trimmed,
                         )
                         if (event.result is LlmGenerationResult.Failed) refreshSupport()
+                        if (event.result is LlmGenerationResult.Success) refreshBackendMenu()
                     }
                 }
             }
@@ -252,23 +304,19 @@ class LocalInferenceViewModel(
      */
     fun manageModelFile(action: ModelFileAction, includeVoice: Boolean = false) {
         val state = _uiState.value
-        val allowed = when (action) {
-            ModelFileAction.DELETE -> state.canStartDeletion
-            ModelFileAction.DOWNLOAD -> state.canDownload
-        }
-        if (!allowed) return
-        dismissNotice()
-        when (action) {
+        val unavailable = when (action) {
             ModelFileAction.DOWNLOAD -> {
+                if (!state.canDownload) return
                 _uiState.update { it.copy(includeVoice = includeVoice && it.voice?.ready == false) }
-                modelFiles.download(
-                    onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
-                    unavailableMessage = DOWNLOAD_UNAVAILABLE,
-                )
+                DOWNLOAD_UNAVAILABLE
             }
-
-            ModelFileAction.DELETE -> modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
+            is ModelFileAction.Delete -> {
+                if (!state.canDelete(action.modelId)) return
+                NOTHING_TO_DELETE
+            }
         }
+        dismissNotice()
+        modelFiles.run(action, unavailable)
     }
 
     override fun onCleared() {

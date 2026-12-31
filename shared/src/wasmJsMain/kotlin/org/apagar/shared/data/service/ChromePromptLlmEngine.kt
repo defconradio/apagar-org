@@ -154,7 +154,7 @@ class ChromePromptLlmEngine : LlmEngine {
         )
         // Chrome's first availability check can take a minute. Listing Nano must not block Gemma.
         val known = browserIssue() ?: lastSupport
-        if (known != null) return LocalModelChooser.platformMenu(known, requirements)
+        if (known != null) return LocalModelChooser.platformMenu(known, requirements, manager = "Chrome")
         val choice = ModelChoice(
             id = PlatformModel.ID,
             displayName = PlatformModel.DISPLAY_NAME,

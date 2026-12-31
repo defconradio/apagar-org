@@ -32,14 +32,18 @@ data class ModelChoice(
     val isAppOwned: Boolean = false,
     /** Compatibility guidance, separate from the actual failure reported by this device. */
     val requirements: List<String> = emptyList(),
-)
+    val downloadedBytes: Long? = null,
+    val backends: BrowserBackends? = null,
+) {
+    val canDelete: Boolean
+        get() = isAppOwned && ((downloadedBytes ?: 0L) > 0L || !backends?.installed.isNullOrEmpty())
+}
 
 /**
  * The model the platform itself provides.
  *
  * Nano is not a file this app owns: it lives inside the `com.google.android.aicore` system service
- * on Android, and inside Chrome on the web. That is exactly why it cannot be offered on hardware
- * the platform does not support — there is nothing for the app to download.
+ * on Android, and inside Chrome on the web. The platform manages its download and storage.
  */
 object PlatformModel {
     /** Identifier for the platform-provided model. */
@@ -47,7 +51,4 @@ object PlatformModel {
 
     /** Name shown for the platform-provided model. */
     const val DISPLAY_NAME = "Gemini Nano"
-
-    /** Where the platform model comes from, shown as its subtitle. */
-    const val SUBTITLE = "Integrado en el sistema · sin descarga"
 }

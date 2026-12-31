@@ -40,7 +40,7 @@ class LocalModelResolver(
     /** The storage for the selected model, or null when no option fits the device. */
     suspend fun store(): LocalModelStore? = option()?.let(::storeFor)
 
-    private fun storeFor(option: LocalModelOption) = LocalModelStore(
+    internal fun storeFor(option: LocalModelOption) = LocalModelStore(
         context = context,
         option = option,
         downloadUrl = config.modelUrl.takeIf { it.isNotBlank() } ?: option.downloadUrl,

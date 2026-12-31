@@ -46,6 +46,7 @@ data class LocalInferenceUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,
+    val isDeleting: Boolean = false,
     val downloadProgress: Float? = null,
     val notice: String? = null,
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
@@ -60,7 +61,8 @@ data class LocalInferenceUiState(
 ) {
     val isPreparing: Boolean get() = modelLoad == ModelLoadState.LOADING
     val isInstallingVoice: Boolean get() = includeVoice && modelLoad == ModelLoadState.READY
-    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || isInstallingVoice || voice?.busy == true
+    val isBusy: Boolean
+        get() = isSwitching || isDownloading || isDeleting || isRunning || isInstallingVoice || voice?.busy == true
     val canSelectModel: Boolean get() = !isBusy || pendingModelId != null
     val selectedModelId: String? get() = pendingModelId ?: modelMenu.effectiveId
     val canEdit: Boolean
@@ -71,11 +73,11 @@ data class LocalInferenceUiState(
     val canSend: Boolean get() = canSubmit && prompt.isNotBlank() && !isOverBudget
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE
-    val canStartDeletion: Boolean
-        get() = !isBusy && !isPreparing && hasDownloadedModel
+    fun canDelete(modelId: String): Boolean =
+        !isBusy && !isPreparing && modelMenu.choices.any { it.id == modelId && it.canDelete }
 
     val hasDownloadedModel: Boolean
-        get() = modelMenu.effective?.isAppOwned == true && (modelMenu.effectiveModelBytes ?: 0L) > 0L
+        get() = modelMenu.effectiveModelBytes != null
 
     val estimatedTokens: Int
         get() = PrepareLocalInferenceUseCase.estimateTokens(prompt.trim())

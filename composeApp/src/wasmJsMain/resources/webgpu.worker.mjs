@@ -1,4 +1,5 @@
 import { CreateMLCEngine, deleteModelAllInfoInCache, hasModelInCache, prebuiltAppConfig } from "@mlc-ai/web-llm";
+import { generate } from "./webgpu-stream.mjs";
 
 // This community conversion is not in WebLLM's built-in catalogue. Pin the package and executable.
 const medicalBase = "https://huggingface.co/adrboaventura/medgemma-2-E4B-it-q4f16_1-MLC/resolve/860afc12874d10a79bb8b6967c9f87668cbec0bc/";
@@ -36,45 +37,21 @@ async function load(model) {
     }
 }
 
-async function generate(model, messages) {
-    if (!engine && !(await hasModelInCache(model, appConfig))) throw new Error("Model evicted");
-    await load(model);
-    // Discard the previous answer's KV cache but keep the model weights loaded.
-    await engine.resetChat();
-    const stream = await engine.chat.completions.create({
-        messages,
-        stream: true,
-        stream_options: { include_usage: true },
-        extra_body: { enable_thinking: false },
-        max_tokens: 512,
-    });
-    let answer = "";
-    for await (const chunk of stream) {
-        const delta = chunk.choices[0]?.delta?.content;
-        if (delta) {
-            answer += delta;
-            self.postMessage({ text: answer });
-        }
-        if (chunk.usage) {
-            self.postMessage({ output: chunk.usage.completion_tokens, input: chunk.usage.prompt_tokens });
-        }
-    }
-}
-
 async function status(model) {
     // Probe the same adapter preference WebLLM uses when loading the model.
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
-    if (!adapter) return { unsupported: true };
+    const cached = await hasModelInCache(model, appConfig);
+    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
+    if (!adapter) return { cached, unsupported: true };
     const record = appConfig.model_list.find(entry => entry.model_id === model);
     if (record.required_features?.some(feature => !adapter.features.has(feature))) {
-        return { failure: "features" };
+        return { cached, failure: "features" };
     }
     const required = record.buffer_size_required_bytes ?? 0;
     const { maxStorageBufferBindingSize, maxBufferSize } = adapter.limits;
     if (Math.min(maxStorageBufferBindingSize, maxBufferSize) < required) {
-        return { bufferMiB: required / (1024 * 1024) };
+        return { cached, bufferMiB: required / (1024 * 1024) };
     }
-    return { cached: await hasModelInCache(model, appConfig) };
+    return { cached };
 }
 
 async function run({ command, modelId, messages }) {
@@ -96,7 +73,9 @@ async function run({ command, modelId, messages }) {
             await deleteModelAllInfoInCache(model, appConfig);
             return { cached: false };
         case "generate":
-            await generate(model, messages);
+            if (!engine && !(await hasModelInCache(model, appConfig))) throw new Error("Model evicted");
+            await load(model);
+            await generate(engine, model, messages, data => self.postMessage(data));
             return {};
         default:
             throw new Error("Unknown model command");

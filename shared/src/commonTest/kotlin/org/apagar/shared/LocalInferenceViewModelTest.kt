@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.setMain
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
+import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
@@ -48,6 +49,7 @@ class LocalInferenceViewModelTest {
         private val delayMs: Long = 0L,
         private val download: DownloadOutcome = DownloadOutcome.Completed,
         var loadSucceeds: Boolean = true,
+        var thinking: Boolean? = null,
     ) : LlmEngine {
         var resetCalls = 0
             private set
@@ -61,6 +63,15 @@ class LocalInferenceViewModelTest {
         override suspend fun support(): DeviceSupport = support
 
         override suspend fun selectModel(modelId: String) = modelId != "unavailable"
+
+        override suspend fun modelMenu() =
+            if (thinking == null) LocalModelMenu() else LocalModelMenu(effectiveId = "gpu", thinking = thinking)
+
+        override fun setThinking(modelId: String, enabled: Boolean): Boolean {
+            if (modelId != "gpu" || thinking == null) return false
+            thinking = enabled
+            return true
+        }
 
         override suspend fun warmUp(): Boolean {
             delay(600L)
@@ -98,6 +109,28 @@ class LocalInferenceViewModelTest {
     }
 
     private val downloadable = DeviceSupport(EngineAvailability.DOWNLOADABLE, "Descarga", canDownload = true)
+
+    @Test
+    fun thinkingCanChangeBetweenGpuTurnsWithoutReloadingOrClearingChat() = runTest(testDispatcher) {
+        val engine = FakeLlmEngine(delayMs = 100, thinking = false)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        advanceUntilIdle()
+        vm.sendPrompt("hello")
+        runCurrent()
+        vm.setThinking(true)
+        assertEquals(false, engine.thinking)
+        advanceUntilIdle()
+        vm.updatePrompt("next")
+        val before = vm.uiState.value
+        assertNull(before.modelMenu.cpuSettings)
+        assertEquals(2, before.messages.size)
+        vm.setThinking(true)
+        advanceUntilIdle()
+        assertEquals(true, engine.thinking)
+        assertEquals(before.copy(modelMenu = before.modelMenu.copy(thinking = true)), vm.uiState.value)
+        assertEquals(1, engine.loads)
+        assertEquals(0, engine.resetCalls)
+    }
 
     @Test
     fun composerAndSettingsShareLanguageWithoutStartingTheMicrophoneOrChangingTheDraft() = runTest(testDispatcher) {

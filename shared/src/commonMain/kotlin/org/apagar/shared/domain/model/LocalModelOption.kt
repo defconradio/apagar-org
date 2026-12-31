@@ -41,12 +41,13 @@ data class LocalModelOption(
 /**
  * The models this app knows how to run.
  *
- * Three general-purpose tiers and a separate, opt-in medical research model:
+ * Four general-purpose models and a separate, opt-in medical research model:
  *
  * * **Gemma 4 E2B** — Google's current open-weights small model. The LiteRT-LM conversion is
  *   published by Google's own AI Edge organisation and is ungated, so it downloads with no token
  *   and no licence click-through. It is large (2.4 GB) and wants a high-RAM device, but it is the
  *   better model.
+ * * **Qwen3 1.7B** — the larger, optional Qwen GPU export with a separate verified download.
  * * **Qwen3 0.6B** — Apache-2.0, small (328 MiB) and cheap in RAM, so it is what an 8 GB device can
  *   actually run. The LiteRT-LM conversion changed names between releases, which also means a
  *   device never mistakes the older INT8 file in its cache for this build.
@@ -68,6 +69,18 @@ object LocalModelCatalogue {
         fileName = "gemma-4-E2B-it.litertlm",
         sizeBytes = 2_366_900_000L,
         minTotalMemoryBytes = 10L * 1024 * 1024 * 1024,
+    )
+
+    val QWEN3_1_7B = LocalModelOption(
+        id = "qwen3-1.7b",
+        displayName = "Qwen3 1.7B",
+        downloadUrl =
+            "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/" +
+                "3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm",
+        fileName = "Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm",
+        sizeBytes = 977_184_032L,
+        minTotalMemoryBytes = 6L * 1024 * 1024 * 1024,
+        sha256 = "2a72330b504a6596d53a2c00923c57173b10f1b83e6a541213ffec08d1fc5de8",
     )
 
     /** Qwen3 0.6B: Apache-2.0 and small enough for an 8 GB device. */
@@ -107,7 +120,7 @@ object LocalModelCatalogue {
         sha256 = "559f7104cf562b26d201019879ab3f122b5566817915bdb3b86099c3e6f4d793",
     )
 
-    val general = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_0_6B)
+    val general = listOf(GEMMA_4_E2B, GEMMA_3_270M, QWEN3_1_7B, QWEN3_0_6B)
     val all = general + MEDGEMMA_2_E4B
 
     /** The option with [id], or null when the id is unknown. */

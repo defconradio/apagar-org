@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,7 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,15 +65,16 @@ internal fun ModelHeader(
     onMetricsChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val thinking = state.modelMenu.thinking
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackArrowButton("Volver desde el chat", actions.onBack)
         Column(
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f, fill = thinking == null)
                 .clickable(enabled = !state.modelMenu.isEmpty, onClickLabel = "Ver modelos") { open = true }
-                .padding(12.dp),
+                .padding(horizontal = if (thinking == null) 12.dp else 8.dp, vertical = 12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -95,6 +101,9 @@ internal fun ModelHeader(
                 )
             }
         }
+        if (thinking != null) {
+            ThinkingSwitch(thinking, !state.isBusy && !state.isPreparing, actions.onThinkingChange)
+        }
     }
     ModelLoadStrip(state)
     Row(
@@ -114,6 +123,40 @@ internal fun ModelHeader(
     }
     if (open) {
         ModelChooser(state, actions, onDismiss = { open = false })
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ThinkingSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val width = LocalWindowInfo.current.containerSize.width
+    val compact = with(LocalDensity.current) { width.toDp() < 380.dp }
+    val modifier = Modifier.heightIn(min = 48.dp).toggleable(
+        value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange,
+    ).padding(horizontal = 4.dp)
+    val content: @Composable () -> Unit = {
+        Text(
+            "Thinking",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (enabled && checked) ChatActionBlue else InkMuted,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = ChatActionBlue,
+                checkedThumbColor = HeroCream,
+                uncheckedTrackColor = HeroCream,
+                uncheckedThumbColor = InkMuted,
+                uncheckedBorderColor = InkMuted,
+            ),
+        )
+    }
+    if (compact) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    } else {
+        Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { content() }
     }
 }
 
@@ -240,7 +283,7 @@ private fun MedGemmaNotice() {
 
 private fun setupLabel(state: LocalInferenceUiState, downloading: Boolean) = when {
     state.isSwitching -> "Cambiando de modelo…"
-    state.isDownloading && state.hasDownloadedModel -> "Eliminando modelo…"
+    state.isDeleting -> "Eliminando modelo…"
     downloading -> "Descargando modelo…"
     state.modelLoad == ModelLoadState.FAILED -> "No se pudo cargar el modelo en memoria."
     state.support.canDownload -> "Descarga el modelo para empezar"

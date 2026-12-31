@@ -3,6 +3,8 @@ package org.apagar.shared.domain.service
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import org.apagar.shared.domain.model.BackendPreference
+import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -62,7 +64,11 @@ interface LlmEngine {
      * on-device inference needs a way to give that space back. Default is a no-op for engines that
      * download nothing.
      */
-    suspend fun deleteModel(): DownloadOutcome = DownloadOutcome.NotAvailable
+    suspend fun deleteModel(modelId: String): DownloadOutcome = DownloadOutcome.NotAvailable
+
+    /** Only runtimes with independent backend downloads support targeted deletion. */
+    suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome =
+        DownloadOutcome.NotAvailable
 
     /**
      * The models this engine can offer the user, together with the one that will answer.
@@ -83,7 +89,12 @@ interface LlmEngine {
      */
     suspend fun selectModel(modelId: String): Boolean = false
 
-    val cpuThreads: CpuThreadControl? get() = null
+    fun selectBackend(modelId: String, preference: BackendPreference): Boolean = false
+
+    /** Set reasoning for the next turn without reloading the model or resetting the chat. */
+    fun setThinking(modelId: String, enabled: Boolean): Boolean = false
+
+    val cpuControl: CpuControl? get() = null
     val instructions: LocalInstructions? get() = null
 
     /**
@@ -141,8 +152,8 @@ interface UsageReportingEngine : LlmEngine {
             .map { it.text }
 }
 
-fun interface CpuThreadControl {
-    fun setThreads(count: Int)
+fun interface CpuControl {
+    fun configure(settings: CpuSettings)
 }
 
 /** Keep edits active for this session even when persistent storage is unavailable. */

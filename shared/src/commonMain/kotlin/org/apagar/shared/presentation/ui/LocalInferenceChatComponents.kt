@@ -1,5 +1,10 @@
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,17 +54,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.presentation.ChatMessage
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ui.theme.DiscountGreen
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroIceBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private const val NOTICE_BG_ALPHA = 0.10f
 
@@ -110,6 +123,8 @@ internal fun ChatMessageFeed(
         return
     }
     val list = rememberLazyListState()
+    // A lazy item can leave composition while the user reads older messages.
+    val waitStarted = remember(messages.last().id) { TimeSource.Monotonic.markNow() }
     var follow by remember(messages.last().id) { mutableStateOf(true) }
     // Only scrolling changes the user's intent. Growing text alone also moves the bottom away.
     LaunchedEffect(list, messages.last().id) {
@@ -142,7 +157,7 @@ internal fun ChatMessageFeed(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                ChatBubble(message, showMetrics, state.isPreparing)
+                ChatBubble(message, showMetrics, state.isPreparing, waitStarted)
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -187,7 +202,7 @@ private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, 
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: Boolean) {
+private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: Boolean, waitStarted: TimeMark) {
     val isUser = message.role == ChatRole.USER
     var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
     val plain = isUser || message.isStreaming || (showMetrics && raw)
@@ -213,7 +228,7 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: 
                 )
             }
             if (message.isStreaming && message.text.isBlank()) {
-                ThinkingIndicator(isPreparing)
+                ThinkingIndicator(isPreparing, waitStarted)
             } else {
                 SelectionContainer {
                     Text(
@@ -266,22 +281,41 @@ private fun MetricsLabel(metrics: InferenceMetrics) {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ThinkingIndicator(isPreparing: Boolean) {
+private fun ThinkingIndicator(isPreparing: Boolean, started: TimeMark) {
+    val elapsed by produceState(started.elapsedNow().inWholeSeconds, started) {
+        while (true) {
+            delay(1.seconds)
+            value = started.elapsedNow().inWholeSeconds
+        }
+    }
+    val phase = rememberInfiniteTransition(label = "reply wait").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1_000, easing = LinearEasing)),
+        label = "reply pulse",
+    )
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(vertical = 2.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(HeroDeepBlue),
-        )
+        Canvas(Modifier.size(22.dp)) {
+            val progress = phase.value
+            val brightness = (0.5 + 0.5 * cos(2 * PI * progress)).toFloat()
+            drawCircle(DiscountGreen, radius = (5 + 6 * progress).dp.toPx(), alpha = 0.5f * (1 - progress))
+            drawCircle(DiscountGreen, radius = (4 + 1.5f * brightness).dp.toPx(), alpha = 0.45f + 0.55f * brightness)
+        }
         Text(
             text = if (isPreparing) "Esperando al modelo…" else "Pensando en el dispositivo…",
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.bodySmall,
             color = InkMuted,
+        )
+        Text(
+            text = "$elapsed s",
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Monospace,
+            color = DiscountGreen,
         )
     }
 }

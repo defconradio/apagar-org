@@ -440,13 +440,15 @@ private fun AppContent(
                                                 )
                                             },
                                             onRetryModel = { localInferenceViewModel.refreshSupport() },
-                                            onDeleteModel = {
+                                            onDeleteModel = { modelId, backend ->
                                                 localInferenceViewModel.manageModelFile(
-                                                    ModelFileAction.DELETE,
+                                                    ModelFileAction.Delete(modelId, backend),
                                                 )
                                             },
                                             onDismissNotice = localInferenceViewModel::dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
+                                            onSelectBackend = localInferenceViewModel::selectBackend,
+                                            onThinkingChange = localInferenceViewModel::setThinking,
                                             onSaveSettings = localInferenceViewModel::saveSettings,
                                             onVoice = localInferenceViewModel.voiceAction,
                                             onVoiceLanguage = localInferenceViewModel.selectVoiceLanguage,

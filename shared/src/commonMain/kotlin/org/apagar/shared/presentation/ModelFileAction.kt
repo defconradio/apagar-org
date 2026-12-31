@@ -1,5 +1,7 @@
 package org.apagar.shared.presentation
 
+import org.apagar.shared.domain.model.InferenceBackend
+
 /**
  * What the user asked for when it comes to the on-device model file.
  *
@@ -7,10 +9,10 @@ package org.apagar.shared.presentation
  * in the ViewModel because they also share the busy state: a second operation started while the
  * first is running would fight over the same file.
  */
-enum class ModelFileAction {
+sealed interface ModelFileAction {
     /** Fetch the model into the app's private storage. */
-    DOWNLOAD,
+    data object DOWNLOAD : ModelFileAction
 
     /** Remove the model, reclaiming the space it occupies. */
-    DELETE,
+    data class Delete(val modelId: String, val backend: InferenceBackend? = null) : ModelFileAction
 }

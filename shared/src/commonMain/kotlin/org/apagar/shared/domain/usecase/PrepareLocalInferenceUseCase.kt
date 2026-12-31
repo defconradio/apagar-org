@@ -3,8 +3,10 @@ package org.apagar.shared.domain.usecase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
+import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LlmGenerationResult
 import org.apagar.shared.domain.model.LocalGenerationEvent
 import org.apagar.shared.domain.model.LocalModelMenu
@@ -39,7 +41,8 @@ class PrepareLocalInferenceUseCase(
      * The model is hundreds of megabytes to a few gigabytes, so a user who no longer wants
      * on-device inference needs a way to give that space back.
      */
-    suspend fun deleteModel(): DownloadOutcome = engine.deleteModel()
+    suspend fun deleteModel(modelId: String, backend: InferenceBackend? = null): DownloadOutcome =
+        if (backend == null) engine.deleteModel(modelId) else engine.deleteVariant(modelId, backend)
 
     /** The models the engine can offer the user, best first, and the one that is pinned. */
     suspend fun modelMenu(): LocalModelMenu = engine.modelMenu()
@@ -47,7 +50,12 @@ class PrepareLocalInferenceUseCase(
     /** Switches to [modelId] when the engine supports it. */
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
-    val cpuThreads get() = engine.cpuThreads
+    fun selectBackend(modelId: String, preference: BackendPreference): Boolean =
+        engine.selectBackend(modelId, preference)
+
+    fun setThinking(modelId: String, enabled: Boolean): Boolean = engine.setThinking(modelId, enabled)
+
+    val cpuControl get() = engine.cpuControl
 
     val globalPrompt: String get() = engine.instructions?.prompt.orEmpty()
     val questionBudget: Int get() = DEFAULT_TOKEN_BUDGET - ConversationContext.reservedTokens(globalPrompt)

@@ -43,7 +43,7 @@ class StubLlmEngine : LlmEngine {
                 subtitle = model.sizeGigabytes,
                 enabled = false,
                 blockedReason = when (model) {
-                    LocalModelCatalogue.GEMMA_3_270M ->
+                    LocalModelCatalogue.GEMMA_3_270M, LocalModelCatalogue.QWEN3_1_7B ->
                         "Necesita la app Android o la versión web con CPU (WASM)."
                     LocalModelCatalogue.QWEN3_0_6B ->
                         "Necesita la app Android o la versión web con WebGPU o CPU (WASM)."

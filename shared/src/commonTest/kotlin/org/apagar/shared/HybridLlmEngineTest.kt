@@ -194,14 +194,18 @@ class HybridLlmEngineTest {
     }
 
     @Test
-    fun forwardsTheDeletionToTheSelectedEngine() = runTest {
-        val primary = FakeEngine(EngineAvailability.UNAVAILABLE, InferenceBackend.NONE)
+    fun deletionTargetsTheFileEngineEvenWhileNanoIsActive() = runTest {
+        val primary = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO)
         val fallback = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMMA_LITERT)
         val hybrid = HybridLlmEngine(primary, fallback)
 
-        val outcome = hybrid.deleteModel()
+        hybrid.support()
+        assertEquals(DownloadOutcome.NotAvailable, hybrid.deleteModel(PlatformModel.ID))
+        assertFalse(fallback.deleteCalled)
+        val outcome = hybrid.deleteModel(LocalModelCatalogue.GEMMA_3_270M.id)
 
         assertEquals(DownloadOutcome.Completed, outcome)
+        assertEquals(InferenceBackend.GEMINI_NANO, hybrid.backend)
         assertTrue(fallback.deleteCalled)
         assertFalse(primary.deleteCalled)
     }
@@ -265,7 +269,7 @@ class HybridLlmEngineTest {
             return menu.any { it.id == modelId }
         }
 
-        override suspend fun deleteModel(): DownloadOutcome {
+        override suspend fun deleteModel(modelId: String): DownloadOutcome {
             deleteCalled = true
             return DownloadOutcome.Completed
         }

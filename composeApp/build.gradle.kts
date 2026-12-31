@@ -22,7 +22,9 @@ kotlin {
     }
     sourceSets {
         wasmJsMain.dependencies {
-            implementation(npm("@huggingface/transformers", "4.3.2"))
+            implementation(npm("@wllama/wllama", "4.1.0"))
+            implementation(npm("@wllama/wllama-compat", "4.1.0"))
+            implementation(npm("@noble/hashes", "2.5.1"))
             implementation(npm("@mlc-ai/web-llm", "0.2.89"))
             implementation(projects.shared)
             implementation(libs.compose.runtime)

@@ -99,6 +99,7 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.litertlm.android)
     androidTestImplementation(libs.kotlinx.coroutines.core)
     androidTestImplementation(libs.androidx.espresso.core)
 

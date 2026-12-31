@@ -59,14 +59,21 @@ class LiteRtRuntimeGuardsTest {
     }
 
     @Test
-    fun qwenAndMedGemmaRequestDirectAnswers() {
-        assertEquals(
-            mapOf("enable_thinking" to false),
-            promptExtras(LocalModelCatalogue.QWEN3_0_6B),
-        )
-        assertEquals(false, promptExtras(LocalModelCatalogue.MEDGEMMA_2_E4B)["enable_thinking"])
-        assertEquals(emptyMap(), promptExtras(LocalModelCatalogue.GEMMA_4_E2B))
-        assertEquals(emptyMap(), promptExtras(LocalModelCatalogue.GEMMA_3_270M))
+    fun onlyThinkingExportsHaveABoundedReasoningMode() {
+        assertNull(LiteRtThinking.forModel(LocalModelCatalogue.GEMMA_3_270M))
+        val qwen = checkNotNull(LiteRtThinking.forModel(LocalModelCatalogue.QWEN3_0_6B))
+        assertEquals(true, qwen.defaultEnabled)
+        assertEquals(false, qwen.config(false).enableThinking)
+        assertEquals(256, qwen.config(true).thinkingTokenBudget)
+        val largerQwen = checkNotNull(LiteRtThinking.forModel(LocalModelCatalogue.QWEN3_1_7B))
+        assertEquals(false, largerQwen.defaultEnabled)
+        assertEquals(256, largerQwen.config(true).thinkingTokenBudget)
+        for (option in listOf(LocalModelCatalogue.MEDGEMMA_2_E4B, LocalModelCatalogue.GEMMA_4_E2B)) {
+            val mode = checkNotNull(LiteRtThinking.forModel(option))
+            assertEquals(false, mode.defaultEnabled)
+            assertEquals(true, mode.config(true).enableThinking)
+            assertEquals(64, mode.config(true).thinkingTokenBudget)
+        }
     }
 
     @Test

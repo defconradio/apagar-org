@@ -80,6 +80,20 @@ class LocalModelCatalogueTest {
     }
 
     @Test
+    fun largerQwenIsAnIndependentVerifiedOptionNotAReplacement() {
+        val larger = assertNotNull(LocalModelCatalogue.byId("qwen3-1.7b"))
+        val smaller = LocalModelCatalogue.QWEN3_0_6B
+        assertTrue(larger.downloadUrl.endsWith("/${larger.fileName}"))
+        assertTrue(Regex("[0-9a-f]{64}").matches(assertNotNull(larger.sha256)))
+        val fourGiB = LocalModelChooser.choices(4L * 1024 * 1024 * 1024)
+        assertTrue(fourGiB.single { it.id == smaller.id }.enabled)
+        assertFalse(fourGiB.single { it.id == larger.id }.enabled)
+        val enabled = LocalModelChooser.choices(8L * 1024 * 1024 * 1024).filter { it.enabled }
+        assertTrue(enabled.any { it.id == larger.id && it.isAppOwned })
+        assertTrue(enabled.any { it.id == smaller.id && it.isAppOwned })
+    }
+
+    @Test
     fun qwenUpgradeDoesNotReuseTheOldInt8File() {
         val model = LocalModelCatalogue.byId("qwen3-0.6b")
         assertNotNull(model)

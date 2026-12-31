@@ -4,6 +4,7 @@ package org.apagar.shared.data.service
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.CpuTiming
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
@@ -12,6 +13,7 @@ import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.service.CpuControl
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.UsageReportingEngine
 
@@ -24,7 +26,10 @@ internal class BrowserLlmEngine : UsageReportingEngine {
 
     private suspend fun initialize() {
         if (initialized) return
-        models.forEach { it.probe(worker) }
+        // Group probes so each worker starts once, without loading weights.
+        models.forEach { it.probe(worker, InferenceBackend.WEBGPU) }
+        models.forEach { it.probe(worker, InferenceBackend.WASM_CPU) }
+        models.forEach { it.activate() }
         val pinned = WebModelSelection.load()?.modelId
         val compatible = models.filter { it.availability != EngineAvailability.UNAVAILABLE }
         model = compatible.firstOrNull { it.id == pinned }
@@ -48,13 +53,12 @@ internal class BrowserLlmEngine : UsageReportingEngine {
 
     override suspend fun modelMenu(): LocalModelMenu {
         initialize()
+        val cpu = model.cpu && model.availability != EngineAvailability.UNAVAILABLE
         return LocalModelMenu(
             choices = models.map { it.choice() },
             effectiveId = model.id.takeIf { model.availability != EngineAvailability.UNAVAILABLE },
-            effectiveModelBytes = model.weightBytes.takeIf { model.cached },
-            cpuSettings = if (model.cpu && model.availability != EngineAvailability.UNAVAILABLE) {
-                worker.settingsFor(model)
-            } else null,
+            cpuSettings = if (cpu) worker.settingsFor(model) else null,
+            thinking = if (cpu) worker.thinkingFor(model) else null,
         )
     }
 
@@ -64,9 +68,19 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             it.id == modelId && it.availability != EngineAvailability.UNAVAILABLE
         } ?: return false
         // Discard the previous model and its conversation before loading another.
-        if (next !== model) worker.close()
+        val previous = model.backend
+        next.activate()
+        if (next !== model || previous != next.backend) worker.close()
         model = next
         WebModelSelection.save(LocalModelSelection(modelId))
+        return true
+    }
+
+    override fun selectBackend(modelId: String, preference: BackendPreference): Boolean {
+        val target = models.firstOrNull { it.id == modelId } ?: return false
+        val previous = target.backend
+        if (!target.choose(preference)) return false
+        if (target === model && previous != target.backend) worker.close()
         return true
     }
 
@@ -77,10 +91,12 @@ internal class BrowserLlmEngine : UsageReportingEngine {
             onProgress(it.progress?.toFloat()?.coerceIn(0f, 1f))
         }
         return if (result?.cached == true) {
-            model.cached = true
+            model.markCached(model.backend, true)
             DownloadOutcome.Completed
         } else if (failure == "quota") {
             DownloadOutcome.Failed("No hay espacio en el navegador. Libera espacio y vuelve a intentarlo.")
+        } else if (failure == "integrity") {
+            DownloadOutcome.Failed("El archivo no coincide con el modelo original. Vuelve a descargarlo.")
         } else {
             val memory = if (model.cpu) "RAM" else "gráfica"
             DownloadOutcome.Failed(
@@ -89,23 +105,47 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         }
     }
 
-    override suspend fun deleteModel(): DownloadOutcome {
-        return if (worker.execute("delete", model) != null) {
-            model.cached = false
+    override suspend fun deleteModel(modelId: String): DownloadOutcome {
+        initialize()
+        val target = models.firstOrNull { it.id == modelId && it.backends == null } ?: return DownloadOutcome.NotAvailable
+        return deleteVariant(modelId, target.backend)
+    }
+
+    override suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome {
+        initialize()
+        val target = models.firstOrNull { it.id == modelId && it.installed(backend) }
+            ?: return DownloadOutcome.NotAvailable
+        val active = target === model && target.backend == backend
+        val remover = if (active) worker else BrowserModelWorker()
+        val deleted = try {
+            remover.fileCommand("delete", target.id, backend) != null
+        } finally {
+            if (remover !== worker) remover.close()
+        }
+        return if (deleted) {
+            if (active) worker.close()
+            target.markCached(backend, false)
             DownloadOutcome.Completed
         } else {
-            DownloadOutcome.Failed("No se pudo eliminar ${model.name} del navegador.")
+            DownloadOutcome.Failed("No se pudo eliminar ${target.name} del navegador.")
         }
     }
 
     override suspend fun warmUp(): Boolean =
         model.cached && worker.execute("warmup", model)?.cached == true
 
-    override val cpuThreads get() = worker
+    override val cpuControl = CpuControl {
+        worker.configure(model, it)
+        models.forEach { entry -> entry.refreshCpuRate(worker) }
+    }
+
+    override fun setThinking(modelId: String, enabled: Boolean): Boolean =
+        model.id == modelId && worker.setThinking(model, enabled)
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         var failure: String? = null
+        var timing: WorkerReply? = null
         val answer = StringBuilder()
         val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
             val text = reply.text
@@ -118,6 +158,7 @@ internal class BrowserLlmEngine : UsageReportingEngine {
                 emit(GenerationChunk.Text(text, reply.output))
             } else {
                 reply.output?.let { count ->
+                    if (count >= MIN_TIMED_TOKENS) timing = reply
                     val cpu = reply.threads?.let {
                         CpuTiming(
                             it, reply.loadMs, reply.firstMs ?: 0, reply.decodeRate?.toFloat(),
@@ -130,7 +171,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         }
         if (result == null) {
             emit(GenerationChunk.Failure(model.failureMessage(failure)))
-            model.probe(worker)
+            model.probe(worker, model.backend)
+        } else {
+            timing?.let { reply -> reply.decodeRate?.let { model.recordRate(it, reply.threads) } }
         }
     }
 
@@ -140,6 +183,10 @@ internal class BrowserLlmEngine : UsageReportingEngine {
     }
 
     override fun close() = worker.close()
+
+    private companion object {
+        const val MIN_TIMED_TOKENS = 8
+    }
 }
 
 private fun BrowserModel.failureMessage(code: String?): String {
@@ -148,7 +195,7 @@ private fun BrowserModel.failureMessage(code: String?): String {
         "load" -> "No se pudo cargar el modelo guardado. Recarga la página e inténtalo de nuevo."
         "tokenizer" -> "No se pudo iniciar el tokenizador del modelo guardado."
         "template" -> "No se pudo preparar el formato de la conversación."
-        "inference" -> "ONNX Runtime no pudo ejecutar el modelo en la CPU."
+        "inference" -> "No se pudo ejecutar el modelo local en la CPU."
         "memory" -> "No hay memoria suficiente. Cierra otras pestañas o elige un modelo más pequeño."
         "timeout" -> "El modelo no respondió durante 3 minutos. Prueba con una pregunta más corta."
         "empty" -> "El modelo terminó sin generar texto visible. Prueba con otra pregunta."
