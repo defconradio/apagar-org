@@ -79,6 +79,13 @@ If no chat model is ready or the prompt is too long, the text stays in the draft
 Remove the speech models separately in chat settings. Web capture needs
 HTTPS or localhost and browser storage.
 
+**Transcribe a file (web and Android):** tap the paperclip to choose one audio
+or video file. If prompted, download TinyASR first, then tap the clip again.
+Only the audio track goes to local speech recognition. This needs neither
+microphone permission nor a chat model. Review and edit the transcript in
+the composer; only pressing Send passes the text to the chatbot. Cancelling
+leaves the original draft intact. [Formats and limitations](docs/local-ai-devices.md#transcribe-a-file).
+
 The web app serves `web/tinyasr.wasm` from its own origin on demand, verifies
 its SHA-256, and reuses previously verified files if installation is interrupted.
 The bundled Android JNI libraries are built from the same

@@ -89,14 +89,24 @@ internal fun ChatComposer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(
+                        start = if (uiState.voice == null || uiState.voice.recording) 14.dp else 2.dp,
+                        end = 6.dp, top = 6.dp, bottom = 6.dp,
+                    ),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val voice = uiState.voice
                 if (voice != null && voice.recording) {
                     VoiceRecording(voice, uiState.prompt, actions.onVoice)
                 } else {
+                    val voiceEnabled = inputEnabled && !uiState.isBusy
+                    if (voice != null) {
+                        val pickFile = rememberVoiceFilePicker { actions.onVoice(VoiceAction.Transcribe(it)) }
+                        ChatIconButton(ChatGlyph.ATTACH, "Transcribir audio o vídeo", enabled = voiceEnabled) {
+                            if (voice.ready) pickFile() else confirmVoice = true
+                        }
+                    }
                     ComposerTextInput(
                         prompt = uiState.prompt,
                         enabled = inputEnabled,
@@ -104,18 +114,19 @@ internal fun ChatComposer(
                         onSubmit = if (uiState.canSend) actions.onRun else null,
                         modifier = Modifier.weight(1f),
                     )
-                    val micEnabled = inputEnabled && !uiState.isBusy
                     voice?.let {
-                        VoiceButton(it, micEnabled, actions.onVoice, actions.onVoiceLanguage) { confirmVoice = true }
+                        VoiceButton(it, voiceEnabled, actions.onVoice, actions.onVoiceLanguage) { confirmVoice = true }
                     }
                 }
                 val listening = voice?.phase == VoicePhase.LISTENING
-                ComposerActionButton(
-                    isRunning = uiState.isRunning,
-                    canSend = uiState.canSend || (listening && inputEnabled),
-                    onSend = { if (listening) actions.onVoice(VoiceAction.SEND) else actions.onRun() },
-                    onStop = actions.onStop,
-                )
+                if (voice?.transcribing != true) {
+                    ComposerActionButton(
+                        isRunning = uiState.isRunning,
+                        canSend = uiState.canSend || (listening && inputEnabled),
+                        onSend = { if (listening) actions.onVoice(VoiceAction.SEND) else actions.onRun() },
+                        onStop = actions.onStop,
+                    )
+                }
             }
         }
         ComposerBudget(uiState, showMetrics)

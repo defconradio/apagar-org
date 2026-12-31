@@ -4,6 +4,9 @@ enum class VoiceLanguage(val code: String) { AUTO("auto"), ES("es"), EN("en") }
 
 data class Dictation(val text: String = "", val language: String = "", val seconds: Int = 0)
 
+/** Temporary picker handle. Only the platform speech decoder may read it. */
+interface VoiceFile
+
 /** One foreground recording at a time. Cancelling the caller discards the audio. */
 interface SpeechRecognitionEngine {
     var language: VoiceLanguage
@@ -11,5 +14,6 @@ interface SpeechRecognitionEngine {
     suspend fun download(progress: (Int) -> Unit)
     suspend fun delete()
     suspend fun record(onUpdate: (Dictation) -> Unit): Dictation
+    suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation
     fun finish()
 }

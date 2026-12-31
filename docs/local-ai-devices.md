@@ -64,6 +64,28 @@ change is needed. To use the same tunnel from a USB-connected Android phone,
 run `adb reverse tcp:8188 tcp:8188` on the computer and open the same URL on
 the phone. This checks the mobile browser, not the installed Android app.
 
+## Transcribe a file
+
+The paperclip in **AI local** opens the system picker for one audio or video
+file. TinyASR must be installed, but a chat model is not required. The same
+language setting as dictation applies. To redetect, long-press the microphone
+and select **Detectar y recordar** before choosing the file.
+
+- The app does not upload the file, request microphone permission or analyze
+  video frames. Only audio is decoded to mono 16 kHz samples. A cloud-backed
+  file picker may need to retrieve the original; use a local file for offline work.
+- Supported containers and codecs depend on the OS and browser. Test with a
+  WAV, an Ogg/Opus voice note or an MP4 with AAC audio. A silent video or a
+  file with no readable audio should not replace the draft.
+- Android reads the first audio track using MediaExtractor and MediaCodec.
+  Browsers decode short files with Web Audio. Files over 48 MiB or longer
+  than ten minutes use silent, real-time playback through an AudioWorklet
+  instead of decoding the whole recording into memory. Keep the app visible.
+- Seconds show audio processed, not remaining time. Cancel with the trash
+  icon. Finished text is appended to the editable draft, never submitted
+  automatically. Review names and numbers, and shorten over-budget text
+  before sending. Only text enters the chat history.
+
 ## Choose a browser backend
 
 Open **Modelos locales** and tap **Motor** under Gemma 4 E2B or Qwen3 0.6B.

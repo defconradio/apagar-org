@@ -4,16 +4,28 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 
-enum class VoiceAction { DOWNLOAD, DOWNLOAD_FROM_MIC, DELETE, RECORD, SEND, CANCEL, DENIED }
-enum class VoicePhase { IDLE, DOWNLOADING, DELETING, STARTING, LISTENING, FINISHING }
+sealed interface VoiceAction {
+    data object DOWNLOAD : VoiceAction
+    data object DOWNLOAD_FROM_MIC : VoiceAction
+    data object DELETE : VoiceAction
+    data object RECORD : VoiceAction
+    data object SEND : VoiceAction
+    data object CANCEL : VoiceAction
+    data object DENIED : VoiceAction
+    data class Transcribe(val file: VoiceFile) : VoiceAction
+}
+
+enum class VoicePhase { IDLE, DOWNLOADING, DELETING, STARTING, LISTENING, FINISHING, TRANSCRIBING }
 
 data class VoiceState(
     val ready: Boolean = false,
@@ -24,7 +36,9 @@ data class VoiceState(
     val preview: Dictation = Dictation(),
 ) {
     val busy get() = phase != VoicePhase.IDLE
-    val recording get() = phase == VoicePhase.STARTING || phase == VoicePhase.LISTENING || phase == VoicePhase.FINISHING
+    val transcribing get() = phase == VoicePhase.TRANSCRIBING
+    val recording get() = transcribing || phase == VoicePhase.STARTING ||
+        phase == VoicePhase.LISTENING || phase == VoicePhase.FINISHING
 }
 
 internal class ChatVoice(
@@ -53,6 +67,7 @@ internal class ChatVoice(
     fun act(action: VoiceAction) {
         val voice = state.value.voice ?: return
         if (state.value.isPreparing && action != VoiceAction.CANCEL) return
+        if (action is VoiceAction.Transcribe && (!voice.ready || !state.value.canEdit)) return
         when (action) {
             VoiceAction.CANCEL -> job?.cancel()
             VoiceAction.DENIED -> state.update { it.copy(notice = "Permite el acceso al micrófono para dictar.") }
@@ -79,6 +94,7 @@ internal class ChatVoice(
         val phase = when (action) {
             VoiceAction.DOWNLOAD, VoiceAction.DOWNLOAD_FROM_MIC -> VoicePhase.DOWNLOADING
             VoiceAction.DELETE -> VoicePhase.DELETING
+            is VoiceAction.Transcribe -> VoicePhase.TRANSCRIBING
             else -> VoicePhase.STARTING
         }
         state.update {
@@ -98,13 +114,23 @@ internal class ChatVoice(
                     engine.delete()
                     installed = false
                 }
-                else -> submit = dictate()
+                is VoiceAction.Transcribe -> {
+                    val result = engine.transcribe(action.file) { preview ->
+                        state.update { it.copy(voice = it.voice?.copy(preview = preview)) }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    appendTranscript(result)
+                }
+                VoiceAction.RECORD -> submit = dictate()
+                else -> error("Unexpected voice action")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             installed = runCatching { engine.ready() }.getOrDefault(false)
-            val message = if (action == VoiceAction.RECORD && installed) {
+            val message = if (action is VoiceAction.Transcribe && installed) {
+                "No se pudo leer el audio. Prueba otro archivo de audio o un vídeo con sonido."
+            } else if (action == VoiceAction.RECORD && installed) {
                 "No se pudo dictar. Comprueba el micrófono y sus permisos."
             } else {
                 "No se pudo preparar TinyASR. Comprueba la conexión y el espacio disponible."
@@ -125,6 +151,11 @@ internal class ChatVoice(
                 it.copy(voice = it.voice?.copy(phase = phase, preview = preview))
             }
         }
+        appendTranscript(result)
+        return result.text.isNotBlank() && state.value.voice?.phase == VoicePhase.FINISHING
+    }
+
+    private fun appendTranscript(result: Dictation) {
         // Save only a completed, nonempty dictation, never a provisional guess or a cancelled recording.
         if (result.text.isNotBlank() && engine.language == VoiceLanguage.AUTO) {
             VoiceLanguage.entries.firstOrNull { it.code == result.language }?.let { engine.language = it }
@@ -133,6 +164,5 @@ internal class ChatVoice(
             if (result.text.isBlank()) it.copy(notice = "No se detectó voz. Inténtalo de nuevo.")
             else it.copy(prompt = listOf(it.prompt.trimEnd(), result.text).filter(String::isNotEmpty).joinToString(" "))
         }
-        return result.text.isNotBlank() && state.value.voice?.phase == VoicePhase.FINISHING
     }
 }

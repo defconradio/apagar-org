@@ -10,6 +10,7 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.presentation.ChatVoice
 import org.apagar.shared.presentation.LocalInferenceUiState
@@ -22,6 +23,34 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatVoiceTest {
+    @Test
+    fun attachmentIsOnlyAnEditableDraftEvenWhenChatIsReady() = runTest {
+        val state = MutableStateFlow(LocalInferenceUiState(prompt = "Summarize:", modelLoad = ModelLoadState.READY))
+        val engine = FakeVoice()
+        val voice = ChatVoice(this, engine, state) { error("An attachment must never send a prompt") }
+        val action = VoiceAction.Transcribe(object : VoiceFile {})
+        runCurrent()
+        voice.act(action)
+        runCurrent()
+        assertTrue(state.value.voice?.transcribing == true)
+        assertFalse(state.value.canSend)
+        voice.act(VoiceAction.SEND)
+        runCurrent()
+        assertTrue(state.value.isBusy)
+        voice.act(VoiceAction.CANCEL)
+        runCurrent()
+        assertEquals("Summarize:", state.value.prompt)
+        assertEquals(VoiceLanguage.AUTO, engine.language)
+        voice.act(action)
+        runCurrent()
+        engine.finish()
+        runCurrent()
+        assertEquals("Summarize: final", state.value.prompt)
+        assertTrue(state.value.canSend)
+        assertTrue(state.value.messages.isEmpty())
+        assertEquals(VoiceLanguage.ES, engine.language)
+    }
+
     @Test
     fun liveCorrectionsReplacePartialWordsWithoutRepeatingCommittedText() {
         val transcript = TinyTranscript()
@@ -116,6 +145,11 @@ class ChatVoiceTest {
         override suspend fun ready() = true
         override suspend fun download(progress: (Int) -> Unit) = Unit
         override suspend fun delete() = Unit
+        override suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation {
+            result = CompletableDeferred()
+            onUpdate(Dictation("file preview", "es"))
+            return result.await()
+        }
         override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
             result = CompletableDeferred()
             lastRecordingLanguage = language

@@ -7,11 +7,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 import kotlin.js.JsAny
 import kotlin.js.js
 
 private const val LANGUAGE = "apagar.voice.language"
+
+internal class BrowserVoiceFile(val file: JsAny) : VoiceFile
 
 private external interface VoiceSession : JsAny {
     fun stop()
@@ -34,8 +37,9 @@ private fun startVoice(
     language: String,
     base: String,
     hashes: String,
+    file: JsAny?,
     reply: (VoiceEvent) -> Unit,
-): VoiceSession = js("globalThis.apagarVoice(command, language, base, JSON.parse(hashes), reply)")
+): VoiceSession = js("globalThis.apagarVoice(command, language, base, JSON.parse(hashes), reply, file)")
 
 internal class BrowserSpeechEngine : SpeechRecognitionEngine {
     private var active: VoiceSession? = null
@@ -59,10 +63,15 @@ internal class BrowserSpeechEngine : SpeechRecognitionEngine {
         active?.stop()
     }
 
-    override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation {
+    override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation = recognize(null, onUpdate)
+
+    override suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation =
+        recognize((file as BrowserVoiceFile).file, onUpdate)
+
+    private suspend fun recognize(file: JsAny?, onUpdate: (Dictation) -> Unit): Dictation {
         val transcript = TinyTranscript()
         var preview = Dictation()
-        run("record") { reply ->
+        run(if (file == null) "record" else "transcribe", file) { reply ->
             preview = Dictation(
                 reply.events?.let(transcript::accept) ?: preview.text,
                 reply.lang ?: preview.language,
@@ -73,9 +82,9 @@ internal class BrowserSpeechEngine : SpeechRecognitionEngine {
         return preview
     }
 
-    private suspend fun run(command: String, update: (VoiceEvent) -> Unit): VoiceEvent {
+    private suspend fun run(command: String, file: JsAny? = null, update: (VoiceEvent) -> Unit): VoiceEvent {
         val events = Channel<VoiceEvent>(Channel.UNLIMITED)
-        val session = startVoice(command, language.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes)) {
+        val session = startVoice(command, language.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes), file) {
             events.trySend(it)
         }
         active = session

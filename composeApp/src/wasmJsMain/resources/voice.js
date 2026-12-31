@@ -1,5 +1,5 @@
 // A session owns the microphone and worker. No audio is persisted or sent over the network.
-globalThis.apagarVoice = function (command, language, base, hashes, reply) {
+globalThis.apagarVoice = function (command, language, base, hashes, reply, file) {
     const cacheName = "apagar-voice-v1";
     // Keep the original Cache Storage key for offline installs. Never fetch it from GitHub.
     const runtime = "https://raw.githubusercontent.com/defconradio/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/web/tinyasr.wasm";
@@ -7,10 +7,18 @@ globalThis.apagarVoice = function (command, language, base, hashes, reply) {
     const files = Object.entries(hashes).map(([name, hash]) => [base + name + ".gz", hash]);
     files.push([runtime, "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7"]);
     const controller = new AbortController();
-    let context, stream, node, worker, stopped = false, closed = false;
+    let context, stream, node, worker, player, stopped = false, closed = false;
     const send = data => { if (!closed) reply({ done: false, failed: false, ready: false, ...data }); };
     const fail = () => send({ done: true, failed: true });
     const release = () => {
+        if (player) {
+            player.onended = player.onerror = null;
+            player.pause();
+            URL.revokeObjectURL(player.src);
+            player.removeAttribute("src");
+            player.load();
+            player = null;
+        }
         stream?.getTracks().forEach(track => track.stop());
         node?.disconnect();
         context?.close().catch(() => {});
@@ -71,6 +79,62 @@ globalThis.apagarVoice = function (command, language, base, hashes, reply) {
         send({ done: true, ready: true });
     }
 
+    function startWorker() {
+        const workerUrl = URL.createObjectURL(new Blob([`(${voiceWorker})()`], { type: "text/javascript" }));
+        try { worker = new Worker(workerUrl); } finally { URL.revokeObjectURL(workerUrl); }
+        worker.onerror = worker.onmessageerror = fail;
+        worker.onmessage = ({ data }) => send(data);
+        worker.postMessage({ cacheName, base, runtime, language, fromFile: command === "transcribe" });
+    }
+
+    async function transcribe() {
+        document.addEventListener("visibilitychange", visibility);
+        // Web Audio decodes an entire file in memory. For long or large media, stream
+        // the local audio track through the same silent worklet as the microphone.
+        player = new Audio();
+        player.preload = "metadata";
+        player.src = URL.createObjectURL(file);
+        await new Promise(resolve => { player.onloadedmetadata = player.onerror = resolve; });
+        if (closed) return;
+        if (file.size > 48 * 1024 * 1024 || player.duration > 600) {
+            if (player.error) return fail();
+            context = new AudioContext();
+            await context.resume();
+            if (closed) return;
+            await connect(context.createMediaElementSource(player));
+            if (closed) return;
+            player.onended = stop;
+            player.onerror = fail;
+            await player.play();
+            return;
+        }
+        release();
+        const decoder = new OfflineAudioContext(1, 1, 16000);
+        const bytes = await file.arrayBuffer();
+        if (closed) return;
+        const audio = await decoder.decodeAudioData(bytes);
+        if (closed) return;
+        startWorker();
+        // Wait for the recognizer before transferring another second of mono samples.
+        let offset = 0;
+        const next = () => {
+            if (offset === audio.length) return worker.postMessage("finish");
+            const pcm = new Float32Array(Math.min(16000, audio.length - offset));
+            for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+                const input = audio.getChannelData(channel);
+                for (let i = 0; i < pcm.length; i++) pcm[i] += input[offset + i] / audio.numberOfChannels;
+            }
+            offset += pcm.length;
+            worker.postMessage({ pcm }, [pcm.buffer]);
+        };
+        worker.onmessage = ({ data }) => {
+            if (closed) return;
+            if (data.next) next();
+            else send(data);
+        };
+        next();
+    }
+
     async function record() {
         document.addEventListener("visibilitychange", visibility);
         context = new AudioContext();
@@ -82,15 +146,14 @@ globalThis.apagarVoice = function (command, language, base, hashes, reply) {
         if (closed) return mic.getTracks().forEach(track => track.stop());
         stream = mic;
         mic.getAudioTracks()[0].onended = fail;
-        const source = context.createMediaStreamSource(mic);
+        await connect(context.createMediaStreamSource(mic));
+    }
+
+    async function connect(source) {
         const url = URL.createObjectURL(new Blob([`(${voiceProcessor})()`], { type: "text/javascript" }));
         try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
         if (closed) return;
-        const workerUrl = URL.createObjectURL(new Blob([`(${voiceWorker})()`], { type: "text/javascript" }));
-        try { worker = new Worker(workerUrl); } finally { URL.revokeObjectURL(workerUrl); }
-        worker.onerror = worker.onmessageerror = fail;
-        worker.onmessage = ({ data }) => send(data);
-        worker.postMessage({ cacheName, base, runtime, language });
+        startWorker();
         node = new AudioWorkletNode(context, "voice-input");
         node.onprocessorerror = fail;
         node.port.onmessage = ({ data }) => {
@@ -103,7 +166,8 @@ globalThis.apagarVoice = function (command, language, base, hashes, reply) {
         source.connect(node).connect(context.destination);
         send({ seconds: 0 });
     }
-    (command === "record" ? record() : manage()).catch(fail);
+    const task = command === "record" ? record : command === "transcribe" ? transcribe : manage;
+    task().catch(fail);
     return { stop, close };
 };
 
@@ -149,7 +213,7 @@ function voiceWorker() {
     const sampleRate = 16000, detectionStep = sampleRate / 2;
     let cache, base, x, vad, lid, lang, session, samples = 0, pending = [];
     let candidate = "", nextCheck = sampleRate + detectionStep;
-    let tentative = false, recognizer;
+    let tentative = false, recognizer, fromFile, fileSamples = 0;
     const decoder = new TextDecoder();
     function str(ptr) {
         const bytes = new Uint8Array(x.memory.buffer);
@@ -168,6 +232,7 @@ function voiceWorker() {
     }
     async function init(config) {
         base = config.base;
+        fromFile = config.fromFile;
         lang = config.language === "auto" ? "" : config.language;
         cache = await caches.open(config.cacheName);
         const module = await (await cache.match(config.runtime)).arrayBuffer();
@@ -221,24 +286,58 @@ function voiceWorker() {
         startSession(err);
     }
     function startSession(err) {
-        session = x.tinyasr_session_new(recognizer, string(lang), x.tinyasr_clock(), 4, 0, err, 256);
+        session = fromFile
+            ? x.tinyasr_file_new(recognizer, string(lang), 4, err, 256)
+            : x.tinyasr_session_new(recognizer, string(lang), x.tinyasr_clock(), 4, 0, err, 256);
         if (!session) throw Error(str(err));
         x.tinyasr_dealloc(err, 256);
+        // Give file VAD a quiet lead-in for speech starting at the first frame.
+        // This is synthetic PCM, not a wall-clock delay or part of language detection.
+        if (fromFile) {
+            fileSamples = 0;
+            push(new Float32Array(sampleRate / 2));
+        }
+    }
+    // The file API returns final word lists, not microphone events. Adapt them to TinyTranscript.
+    function fileEvents() {
+        const events = [];
+        for (let ptr; (ptr = x.tinyasr_file_next(session));) {
+            events.push({ type: "commit", words: JSON.parse(str(ptr)) });
+        }
+        return JSON.stringify(events);
     }
     function push(chunk) {
         const bytes = load(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
-        const events = str(x.tinyasr_session_push(session, bytes[0], chunk.length));
-        x.tinyasr_dealloc(...bytes);
-        return events;
+        try {
+            if (!fromFile) return str(x.tinyasr_session_push(session, bytes[0], chunk.length));
+            x.tinyasr_file_push(session, bytes[0], chunk.length);
+            // File VAD needs lookahead. Drain in five-second windows like the upstream demo.
+            fileSamples += chunk.length;
+            if (fileSamples < 5 * sampleRate) return "[]";
+            fileSamples = 0;
+            return fileEvents();
+        } finally {
+            x.tinyasr_dealloc(...bytes);
+        }
+    }
+    function finish() {
+        if (!fromFile) return str(x.tinyasr_session_finish(session));
+        x.tinyasr_file_finish(session);
+        return fileEvents();
     }
     function decodeShortClip() {
         const events = pending.flatMap(chunk => JSON.parse(push(chunk)));
-        events.push(...JSON.parse(str(x.tinyasr_session_finish(session))));
+        events.push(...JSON.parse(finish()));
         return events;
     }
     let elapsed = 0;
     async function handle(data) {
         if (data.cacheName) return init(data);
+        if (data.pcm) {
+            for (let i = 0; i < data.pcm.length; i += 1600) await handle(data.pcm.subarray(i, i + 1600));
+            postMessage({ next: true });
+            return;
+        }
         const final = data === "finish";
         if (!final) {
             pending.push(data);
@@ -252,7 +351,8 @@ function voiceWorker() {
         if (final && tentative && session && pending.length) {
             let events = decodeShortClip();
             if (!events.some(e => e.type === "commit" && e.words.length)) {
-                x.tinyasr_session_free(session);
+                if (fromFile) x.tinyasr_file_free(session);
+                else x.tinyasr_session_free(session);
                 lang = lang === "en" ? "es" : "en";
                 startSession(x.tinyasr_alloc(256));
                 events = decodeShortClip();
@@ -268,7 +368,7 @@ function voiceWorker() {
             pending = [];
         }
         if (final) {
-            const events = session ? str(x.tinyasr_session_finish(session)) : "[]";
+            const events = session ? finish() : "[]";
             // An empty final language keeps "Detect and remember" armed for the next recording.
             postMessage({ done: true, events, lang: tentative ? "" : lang, seconds });
         } else if (elapsed % 16000 === 0) postMessage({ seconds, lang });

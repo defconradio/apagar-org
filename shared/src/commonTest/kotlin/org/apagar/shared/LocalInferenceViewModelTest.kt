@@ -19,6 +19,7 @@ import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.ChatRole
@@ -105,6 +106,8 @@ class LocalInferenceViewModelTest {
         }
         override suspend fun delete() = Unit
         override suspend fun record(onUpdate: (Dictation) -> Unit): Dictation = error("Unexpected microphone request")
+        override suspend fun transcribe(file: VoiceFile, onUpdate: (Dictation) -> Unit): Dictation =
+            error("Unexpected file request")
         override fun finish() = Unit
     }
 

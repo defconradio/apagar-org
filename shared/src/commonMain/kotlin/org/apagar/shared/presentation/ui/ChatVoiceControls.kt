@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
@@ -48,8 +49,12 @@ import org.apagar.shared.presentation.ui.theme.StampRed
 @Composable
 internal expect fun rememberMicRequest(onResult: (Boolean) -> Unit): () -> Unit
 
+@Composable
+internal expect fun rememberVoiceFilePicker(onResult: (VoiceFile) -> Unit): () -> Unit
+
 private const val VOICE_INFO = "TinyASR · 68,2 MiB. El audio se procesa en este dispositivo y no se guarda."
-private const val MIC_HINT = "Toca el micrófono para dictar. Mantén pulsado para cambiar el idioma."
+private const val MIC_HINT = "Toca el clip para transcribir audio o vídeo, o el micrófono para dictar. " +
+    "Mantén pulsado el micrófono para cambiar el idioma."
 
 @Composable
 internal fun VoiceButton(
@@ -170,6 +175,11 @@ internal fun RowScope.VoiceRecording(state: VoiceState, draft: String, act: (Voi
     val title = when (state.phase) {
         VoicePhase.STARTING -> "Abriendo micrófono…"
         VoicePhase.LISTENING -> "Escuchando… ${preview.language.uppercase()} · ${preview.seconds} s"
+        VoicePhase.TRANSCRIBING -> if (state.language == VoiceLanguage.AUTO && preview.language.isEmpty()) {
+            "Detectando idioma… ${preview.seconds} s"
+        } else {
+            "Transcribiendo audio… ${preview.language.uppercase()} · ${preview.seconds} s"
+        }
         else -> "Transcribiendo…"
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { cancel() }
@@ -184,7 +194,7 @@ internal fun RowScope.VoiceRecording(state: VoiceState, draft: String, act: (Voi
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    ChatIconButton(ChatGlyph.DELETE, "Cancelar dictado", onClick = cancel)
+    ChatIconButton(ChatGlyph.DELETE, if (state.transcribing) "Cancelar transcripción" else "Cancelar dictado", onClick = cancel)
 }
 
 @Composable
