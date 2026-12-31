@@ -438,8 +438,11 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
    keyword should be passed to the new model. Within a single model, up to two
    complete exchanges fit in a 1,024-token estimated history budget.
    **Ajustes del chat → Prompt global** optionally prefixes your own instructions
-   to every question. Leave it empty to disable it. WebLLM and LiteRT reset their
-   internal chat before generation without reloading the weights.
+   to the current question. Leave it empty to disable it. Wllama, WebLLM and
+   LiteRT-LM receive previous questions and answers as separate chat turns, not
+   as a transcript pasted into the latest question. Stopped and failed replies
+   are excluded. WebLLM and LiteRT reset their internal chat before generation
+   without reloading the weights.
 4. Tap the **Nuevo chat** button in the header to clear the chat. To compare speed
    fairly, wait for preparation to finish, then use the same prompt in a new chat
    for each model. The browser may take time to reclaim memory after worker

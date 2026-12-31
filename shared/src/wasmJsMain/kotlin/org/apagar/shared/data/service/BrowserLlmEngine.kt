@@ -14,12 +14,13 @@ import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.service.BackendControl
+import org.apagar.shared.domain.service.ChatTurn
 import org.apagar.shared.domain.service.CpuControl
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.ThinkingControl
-import org.apagar.shared.domain.service.UsageReportingEngine
+import org.apagar.shared.domain.service.TurnBasedEngine
 
-internal class BrowserLlmEngine : UsageReportingEngine {
+internal class BrowserLlmEngine : TurnBasedEngine {
     override val backend: InferenceBackend get() = model.backend
     private val models = BrowserModel.catalogue()
     private var model = models.first()
@@ -148,12 +149,12 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         model.id == modelId && worker.setThinking(model, enabled)
     }
 
-    override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
+    override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow
         var failure: String? = null
         var timing: WorkerReply? = null
         val answer = StringBuilder()
-        val result = worker.execute("generate", model, prompt, onFailure = { failure = it }) { reply ->
+        val result = worker.execute("generate", model, turn, onFailure = { failure = it }) { reply ->
             val text = reply.text
             val delta = reply.delta
             if (delta != null) {

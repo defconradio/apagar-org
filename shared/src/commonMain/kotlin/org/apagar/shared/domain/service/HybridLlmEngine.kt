@@ -119,10 +119,12 @@ class HybridLlmEngine(
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val input = context.promptFor(prompt, instructions.prompt, tokenBudget)
+        val turn = context.turnFor(prompt, instructions.prompt, tokenBudget)
+        val stream = if (engine is TurnBasedEngine) engine.generateTurn(turn)
+        else engine.generateStreamWithUsage(turn.asText(), tokenBudget)
         var answer = ""
         var failed = false
-        engine.generateStreamWithUsage(input, tokenBudget).collect { chunk ->
+        stream.collect { chunk ->
             when (chunk) {
                 is GenerationChunk.Text -> answer = chunk.text
                 is GenerationChunk.Failure -> failed = true
