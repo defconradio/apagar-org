@@ -66,6 +66,7 @@ import org.apagar.shared.presentation.InvoiceReceiptViewModel
 import org.apagar.shared.presentation.InvoiceSaveState
 import org.apagar.shared.presentation.LocalGoogleSignIn
 import org.apagar.shared.presentation.LocalInferenceViewModel
+import org.apagar.shared.presentation.setupProgress
 import org.apagar.shared.presentation.ModelFileAction
 import org.apagar.shared.presentation.QuizScreenStep
 import org.apagar.shared.presentation.navigation.AppDestination
@@ -125,6 +126,7 @@ private fun AppContent(
         else -> DrawerSelection.HOME
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var modelSetupVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val closeLocalAi: () -> Unit = {
         if (navController.currentDestination?.hasRoute<AppDestination.AiTest>() == true &&
@@ -219,6 +221,7 @@ private fun AppContent(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
+                gesturesEnabled = !modelSetupVisible,
                 drawerContent = {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         AppDrawerSheet(
@@ -289,7 +292,7 @@ private fun AppContent(
                         .fillMaxSize()
                         .background(BabyBlue)
                 ) {
-                    AppTopBar(
+                    if (!modelSetupVisible) AppTopBar(
                         accountEmail = accountStore.accounts
                             .find { it.userId == accountStore.activeUserId }
                             ?.email,
@@ -307,7 +310,7 @@ private fun AppContent(
                     ) {
                         val contentWidth = minOf(maxWidth, 1680.dp)
                         val horizontalPadding = if (maxWidth < 600.dp) 16.dp else 24.dp
-                        if (drawerSelection == DrawerSelection.AI) {
+                        if (drawerSelection == DrawerSelection.AI && !modelSetupVisible) {
                             Box(
                                 Modifier.matchParentSize().clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -410,6 +413,11 @@ private fun AppContent(
                                         koinViewModel()
                                     val aiState by localInferenceViewModel.uiState
                                         .collectAsStateWithLifecycle()
+                                    val settingUp = aiState.setupProgress != null
+                                    DisposableEffect(settingUp) {
+                                        modelSetupVisible = settingUp
+                                        onDispose { modelSetupVisible = false }
+                                    }
                                     LocalInferenceScreen(
                                         uiState = aiState,
                                         // The chat already ends above the ticker and navigation bar.
@@ -431,6 +439,7 @@ private fun AppContent(
                                                     includeVoice = includeVoice,
                                                 )
                                             },
+                                            onRetryModel = { localInferenceViewModel.refreshSupport() },
                                             onDeleteModel = {
                                                 localInferenceViewModel.manageModelFile(
                                                     ModelFileAction.DELETE,
@@ -479,7 +488,7 @@ private fun AppContent(
                             }
                         }
                     }
-                    Box(
+                    if (!modelSetupVisible) Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(TICKER_HEIGHT)

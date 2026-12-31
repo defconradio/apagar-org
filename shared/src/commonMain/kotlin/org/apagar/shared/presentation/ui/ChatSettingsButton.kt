@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.VoiceAction
+import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
@@ -47,7 +49,7 @@ internal fun ChatSettingsButton(
     ) { open = true }
     if (!open) return
     val settings = state.modelMenu.cpuSettings
-    val busy = state.isBusy
+    val busy = state.isBusy || state.isPreparing
     var choice by remember(settings) { mutableStateOf(settings?.requested ?: 0) }
     var stats by remember { mutableStateOf(showMetrics) }
     var draft by remember { mutableStateOf(state.globalPrompt) }
@@ -62,8 +64,10 @@ internal fun ChatSettingsButton(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GlobalPromptField(draft, tooLong) { draft = it }
                 state.voice?.let { voice ->
-                    VoiceOptions(voice, language ?: voice.language, !busy, { language = it }) {
-                        actions.onVoice(it)
+                    if (voice.phase == VoicePhase.DOWNLOADING) {
+                        VoiceInstallProgress(voice.progress) { actions.onVoice(VoiceAction.CANCEL) }
+                    } else {
+                        VoiceOptions(voice, language ?: voice.language, !busy, { language = it }, actions.onVoice)
                     }
                 }
                 Row(

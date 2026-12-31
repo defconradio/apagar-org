@@ -17,6 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +64,8 @@ internal fun ChatComposer(
     showMetrics: Boolean,
     actions: LocalInferenceActions,
 ) {
-    val inputEnabled = !uiState.isPreparing
+    val inputEnabled = uiState.canEdit
+    var confirmVoice by remember(uiState.isBusy, uiState.selectedModelId) { mutableStateOf(false) }
     val borderColor = if (uiState.isOverBudget) StampRed else HeroInk
 
     Column(
@@ -69,6 +74,12 @@ internal fun ChatComposer(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (confirmVoice) {
+            VoiceInstallPrompt(uiState.canChat, dismiss = { confirmVoice = false }) {
+                confirmVoice = false
+                actions.onVoice(VoiceAction.DOWNLOAD_FROM_MIC)
+            }
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(COMPOSER_CORNER_DP.dp),
@@ -94,7 +105,9 @@ internal fun ChatComposer(
                         modifier = Modifier.weight(1f),
                     )
                     val micEnabled = inputEnabled && !uiState.isBusy
-                    voice?.let { VoiceButton(it, micEnabled, actions.onVoice, actions.onVoiceLanguage) }
+                    voice?.let {
+                        VoiceButton(it, micEnabled, actions.onVoice, actions.onVoiceLanguage) { confirmVoice = true }
+                    }
                 }
                 val listening = voice?.phase == VoicePhase.LISTENING
                 ComposerActionButton(
@@ -105,18 +118,22 @@ internal fun ChatComposer(
                 )
             }
         }
-        if (uiState.isOverBudget || (showMetrics && uiState.prompt.isNotBlank())) {
-            Text(
-                text = "${uiState.estimatedTokens} / ${uiState.tokenBudget} tokens estimados",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = if (uiState.isOverBudget) StampRed else InkMuted,
-                textAlign = TextAlign.End,
-            )
-        }
+        ComposerBudget(uiState, showMetrics)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ComposerBudget(uiState: LocalInferenceUiState, showMetrics: Boolean) {
+    if (uiState.isOverBudget || (showMetrics && uiState.prompt.isNotBlank())) {
+        Text(
+            text = "${uiState.estimatedTokens} / ${uiState.tokenBudget} tokens estimados",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = if (uiState.isOverBudget) StampRed else InkMuted,
+            textAlign = TextAlign.End,
+        )
     }
 }
 

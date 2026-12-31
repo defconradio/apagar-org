@@ -13,6 +13,7 @@ import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.presentation.ChatVoice
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ModelLoadState
 import org.apagar.shared.presentation.VoiceAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,7 +91,9 @@ class ChatVoiceTest {
     @Test
     fun sendFinalizesAndSubmitsOnceAfterReleasingTheMicrophone() = runTest {
         val support = DeviceSupport(EngineAvailability.AVAILABLE, "Ready")
-        val state = MutableStateFlow(LocalInferenceUiState(support = support, prompt = "Typed"))
+        val state = MutableStateFlow(
+            LocalInferenceUiState(support = support, prompt = "Typed", modelLoad = ModelLoadState.READY),
+        )
         val sent = mutableListOf<String>()
         val voice = ChatVoice(this, FakeVoice(), state) {
             assertFalse(state.value.isBusy)

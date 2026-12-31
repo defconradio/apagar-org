@@ -32,6 +32,12 @@
             android:name="libOpenCL-pixel.so"
             android:required="false" />
 
+        <!-- Opaque so MainActivity stops drawing before LiteRT starts using OpenCL. -->
+        <activity
+            android:name=".ModelLoadingActivity"
+            android:exported="false"
+            android:hardwareAccelerated="false"
+            android:theme="@style/Theme.Aguacate.ModelLoading" />
         <activity
             android:name="org.apagar.androidApp.MainActivity"
             android:exported="true"

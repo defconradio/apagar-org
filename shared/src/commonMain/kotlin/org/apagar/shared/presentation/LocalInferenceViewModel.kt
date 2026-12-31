@@ -8,6 +8,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +32,7 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 class LocalInferenceViewModel(
     private val prepareLocalInference: PrepareLocalInferenceUseCase,
     speech: SpeechRecognitionEngine? = null,
+    private val setupHost: ModelSetupHost? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -59,11 +62,17 @@ class LocalInferenceViewModel(
         onStateChange = { busy, progress ->
             _uiState.update { it.copy(isDownloading = busy, downloadProgress = progress) }
         },
-        onNotice = { message -> _uiState.update { it.copy(notice = message) } },
-        onCompleted = { refreshSupport() },
+        onNotice = { message ->
+            _uiState.update { it.copy(notice = message, includeVoice = it.includeVoice && message == null) }
+        },
+        onCompleted = { downloaded ->
+            if (downloaded) _uiState.update { it.copy(modelLoad = ModelLoadState.LOADING) }
+            refreshSupport()
+        },
     )
 
     init {
+        setupHost?.observe(viewModelScope, uiState) { voiceAction(VoiceAction.CANCEL) }
         refreshSupport(openingChat = true)
     }
 
@@ -73,12 +82,14 @@ class LocalInferenceViewModel(
             // A newer selection can replace a queued one, but cannot bypass the old runtime's cleanup.
             preparationLock.withLock {
                 if (openingChat) modelChoice.selectGemma3OnOpen()
-                if (modelId != null && !modelChoice.select(modelId)) {
+                if (modelId != null) {
+                    val accepted = modelChoice.select(modelId)
                     ensureActive()
                     _uiState.update {
-                        it.copy(isSwitching = false, pendingModelId = null, notice = MODEL_NOT_AVAILABLE)
+                        if (accepted) it.copy(messages = emptyList())
+                        else it.copy(isSwitching = false, pendingModelId = null, notice = MODEL_NOT_AVAILABLE)
                     }
-                    return@withLock
+                    if (!accepted && !_uiState.value.isPreparing) return@withLock
                 }
                 val support = prepareLocalInference.support()
                 val menu = modelChoice.menu()
@@ -91,14 +102,20 @@ class LocalInferenceViewModel(
                         activeModelName = menu.effectiveName,
                         isSwitching = false,
                         pendingModelId = null,
-                        isPreparing = load,
+                        modelLoad = if (load) ModelLoadState.LOADING else ModelLoadState.IDLE,
+                        includeVoice = load && it.includeVoice,
                     )
                 }
                 if (!load) return@withLock
-                try {
-                    prepareLocalInference.warmUp()
-                } finally {
-                    _uiState.update { it.copy(isPreparing = false) }
+                setupHost?.active?.filterNotNull()?.first()?.awaitScreen()
+                val loaded = prepareLocalInference.warmUp()
+                ensureActive()
+                _uiState.update {
+                    it.copy(modelLoad = if (loaded) ModelLoadState.READY else ModelLoadState.FAILED)
+                }
+                if (loaded && _uiState.value.includeVoice) {
+                    voice?.installForModel()
+                    _uiState.update { it.copy(includeVoice = false) }
                 }
             }
         }
@@ -114,7 +131,9 @@ class LocalInferenceViewModel(
     fun selectModel(modelId: String) {
         val current = _uiState.value
         if (!current.canSelectModel || modelId == current.selectedModelId) return
-        _uiState.update { it.copy(isSwitching = true, pendingModelId = modelId, notice = null) }
+        _uiState.update {
+            it.copy(isSwitching = true, pendingModelId = modelId, notice = null, includeVoice = false)
+        }
         refreshSupport(modelId = modelId)
     }
 
@@ -143,7 +162,7 @@ class LocalInferenceViewModel(
     }
 
     fun updatePrompt(value: String) {
-        _uiState.update { if (it.isPreparing) it else it.copy(prompt = value) }
+        _uiState.update { if (it.canEdit) it.copy(prompt = value) else it }
     }
 
     /** Sends the current composer text or the selected starter. */
@@ -178,8 +197,6 @@ class LocalInferenceViewModel(
                     ),
                 )
             }
-            // Reuse an in-flight warm-up rather than loading the weights for a second time.
-            preparationJob?.join()
             prepareLocalInference(trimmed).collect { event ->
                 when (event) {
                     is LocalGenerationEvent.Partial -> _uiState.update { it.streamingReply(assistantMsgId, event) }
@@ -242,13 +259,13 @@ class LocalInferenceViewModel(
         if (!allowed) return
         dismissNotice()
         when (action) {
-            ModelFileAction.DOWNLOAD -> modelFiles.download(
-                onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
-                unavailableMessage = DOWNLOAD_UNAVAILABLE,
-                onDownloaded = {
-                    if (includeVoice && _uiState.value.voice?.ready == false) voice?.act(VoiceAction.DOWNLOAD)
-                },
-            )
+            ModelFileAction.DOWNLOAD -> {
+                _uiState.update { it.copy(includeVoice = includeVoice && it.voice?.ready == false) }
+                modelFiles.download(
+                    onProgress = { fraction -> _uiState.update { it.copy(downloadProgress = fraction) } },
+                    unavailableMessage = DOWNLOAD_UNAVAILABLE,
+                )
+            }
 
             ModelFileAction.DELETE -> modelFiles.delete(unavailableMessage = NOTHING_TO_DELETE)
         }

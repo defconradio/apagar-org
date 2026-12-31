@@ -112,12 +112,8 @@ interface LlmEngine {
     fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> =
         generateStream(prompt, tokenBudget).map { GenerationChunk.Text(it) }
 
-    /**
-     * Optional hint that a request is imminent, so the platform can load the model out of band and
-     * shorten the first response's time-to-first-token. Default is a no-op for engines without a
-     * warm-up primitive.
-     */
-    suspend fun warmUp() = Unit
+    /** True only when ready for input. Engines without a separate load step are ready immediately. */
+    suspend fun warmUp(): Boolean = true
 
     /** Discard chat history without shutting down the model itself. */
     fun resetConversation() = Unit

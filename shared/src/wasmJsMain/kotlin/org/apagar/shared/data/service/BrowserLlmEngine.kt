@@ -98,9 +98,8 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         }
     }
 
-    override suspend fun warmUp() {
-        if (model.cached) worker.execute("warmup", model)
-    }
+    override suspend fun warmUp(): Boolean =
+        model.cached && worker.execute("warmup", model)?.cached == true
 
     override val cpuThreads get() = worker
 

@@ -5,6 +5,7 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ModelLoadState
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -22,10 +23,12 @@ class LocalInferenceUiStateTest {
     }
 
     @Test
-    fun installedFileAllowsChatUntilModelChanges() {
+    fun installedFileRequiresSuccessfulInitializationBeforeChat() {
         val model = LocalModelChooser.choices(Long.MAX_VALUE).first()
         val menu = LocalModelMenu(listOf(model), model.id, effectiveModelBytes = 100L)
-        val state = LocalInferenceUiState(DeviceSupport(EngineAvailability.AVAILABLE, ""), modelMenu = menu)
+        val installed = LocalInferenceUiState(DeviceSupport(EngineAvailability.AVAILABLE, ""), modelMenu = menu)
+        assertFalse(installed.canChat)
+        val state = installed.copy(modelLoad = ModelLoadState.READY)
         assertTrue(state.canChat)
         assertTrue(state.canStartDeletion)
         val deleting = state.copy(isDownloading = true)

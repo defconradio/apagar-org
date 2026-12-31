@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -18,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.VoiceAction
+import org.apagar.shared.presentation.VoicePhase
+import org.apagar.shared.presentation.setupProgress
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroInk
 
@@ -29,6 +33,11 @@ fun LocalInferenceScreen(
     modifier: Modifier = Modifier,
 ) {
     var showMetrics by rememberSaveable { mutableStateOf(false) }
+    val setup = uiState.setupProgress
+    if (setup != null) {
+        ModelInstallationScreen(setup, modifier) { actions.onVoice(VoiceAction.CANCEL) }
+        return
+    }
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Surface(
             modifier = Modifier.widthIn(max = 720.dp).fillMaxSize().padding(vertical = 8.dp),
@@ -41,9 +50,8 @@ fun LocalInferenceScreen(
                 ModelHeader(uiState, actions, showMetrics, onMetricsChange = { showMetrics = it })
                 if (uiState.canChat || uiState.messages.isNotEmpty()) {
                     ChatMessageFeed(
-                        messages = uiState.messages,
+                        state = uiState,
                         showMetrics = showMetrics,
-                        isPreparing = uiState.isPreparing,
                         onSelectStarter = actions.onSelectStarter,
                         modifier = Modifier.weight(1f),
                     )
@@ -51,17 +59,30 @@ fun LocalInferenceScreen(
                 uiState.notice?.let { NoticeBanner(it, actions.onDismissNotice) }
                 if (!uiState.canChat) {
                     ModelSetup(
-                        uiState, actions.onDownloadModel,
+                        uiState, actions,
                         modifier = if (uiState.messages.isEmpty()) Modifier.weight(1f) else Modifier,
                     )
                 }
+                StandaloneVoiceProgress(uiState, actions.onVoice)
                 // Dictation is independent of the chat model; only sending needs the LLM.
-                val canDictate = uiState.voice != null && !uiState.isDownloading && !uiState.isSwitching
+                val canDictate = uiState.voice != null && uiState.canEdit
                 if (uiState.canChat || canDictate) {
                     ChatComposer(uiState, showMetrics, actions)
                 }
             }
         }
-        uiState.voice?.takeIf { it.busy && !it.recording }?.let { VoiceDialog(it, actions.onVoice) }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun StandaloneVoiceProgress(state: LocalInferenceUiState, act: (VoiceAction) -> Unit) {
+    val voice = state.voice ?: return
+    if (voice.phase == VoicePhase.DELETING || (voice.fromMic && state.canChat)) {
+        VoiceDialog(voice, act)
+    } else if (voice.phase == VoicePhase.DOWNLOADING) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            VoiceInstallProgress(voice.progress) { act(VoiceAction.CANCEL) }
+        }
     }
 }

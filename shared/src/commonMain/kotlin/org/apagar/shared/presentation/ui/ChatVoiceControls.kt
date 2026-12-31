@@ -57,8 +57,8 @@ internal fun VoiceButton(
     enabled: Boolean,
     act: (VoiceAction) -> Unit,
     select: (VoiceLanguage) -> Unit,
+    onInstall: () -> Unit,
 ) {
-    var confirm by remember { mutableStateOf(false) }
     var showLanguages by remember(enabled) { mutableStateOf(false) }
     val request = rememberMicRequest { act(if (it) VoiceAction.RECORD else VoiceAction.DENIED) }
     Box(
@@ -67,7 +67,7 @@ internal fun VoiceButton(
             role = Role.Button,
             onLongClickLabel = "Cambiar idioma del dictado",
             onLongClick = { showLanguages = true },
-            onClick = { if (voice.ready) request() else confirm = true },
+            onClick = { if (voice.ready) request() else onInstall() },
         ),
         contentAlignment = Alignment.Center,
     ) {
@@ -90,17 +90,27 @@ internal fun VoiceButton(
             }
         }
     }
-    if (confirm) {
+}
+
+@Composable
+internal fun VoiceInstallPrompt(modelReady: Boolean, dismiss: () -> Unit, install: () -> Unit) {
+    if (modelReady) {
         AlertDialog(
-            onDismissRequest = { confirm = false },
+            onDismissRequest = dismiss,
             containerColor = HeroCream,
             title = { Text("Reconocimiento de voz") },
             text = { Text("$VOICE_INFO\n\nEspañol e inglés. $MIC_HINT") },
             confirmButton = {
-                TextButton(onClick = { confirm = false; act(VoiceAction.DOWNLOAD) }) { Text("Descargar") }
+                TextButton(onClick = install) { Text("Descargar") }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Cancelar") } },
         )
+    } else {
+        Text(VOICE_INFO, style = MaterialTheme.typography.bodySmall)
+        Row {
+            TextButton(onClick = dismiss) { Text("Cancelar") }
+            TextButton(onClick = install) { Text("Descargar TinyASR") }
+        }
     }
 }
 

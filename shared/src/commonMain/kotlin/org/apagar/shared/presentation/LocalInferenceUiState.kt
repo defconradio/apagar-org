@@ -12,6 +12,8 @@ enum class ChatRole {
     ASSISTANT,
 }
 
+enum class ModelLoadState { IDLE, LOADING, READY, FAILED }
+
 /** One message bubble in the local-only AI chat history. */
 data class ChatMessage(
     val id: Long,
@@ -49,18 +51,23 @@ data class LocalInferenceUiState(
     val tokenBudget: Int = PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET,
     val isSwitching: Boolean = false,
     val pendingModelId: String? = null,
-    val isPreparing: Boolean = false,
+    val modelLoad: ModelLoadState = ModelLoadState.IDLE,
+    val includeVoice: Boolean = false,
     /** Name of the model that is answering, shown in the chat bubbles. */
     val activeModelName: String? = null,
     /** The models the user can choose from, and the one that is pinned. */
     val modelMenu: LocalModelMenu = LocalModelMenu(),
 ) {
-    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || voice?.busy == true
+    val isPreparing: Boolean get() = modelLoad == ModelLoadState.LOADING
+    val isInstallingVoice: Boolean get() = includeVoice && modelLoad == ModelLoadState.READY
+    val isBusy: Boolean get() = isSwitching || isDownloading || isRunning || isInstallingVoice || voice?.busy == true
     val canSelectModel: Boolean get() = !isBusy || pendingModelId != null
     val selectedModelId: String? get() = pendingModelId ?: modelMenu.effectiveId
-    val canChat: Boolean
-        get() = !isSwitching && !isDownloading && support.availability == EngineAvailability.AVAILABLE
-    val canSubmit: Boolean get() = canChat && !isPreparing && !isBusy
+    val canEdit: Boolean
+        get() = !isSwitching && !isDownloading && !isInstallingVoice &&
+            !isPreparing && modelLoad != ModelLoadState.FAILED
+    val canChat: Boolean get() = canEdit && modelLoad == ModelLoadState.READY
+    val canSubmit: Boolean get() = canChat && !isBusy
     val canSend: Boolean get() = canSubmit && prompt.isNotBlank() && !isOverBudget
     val canDownload: Boolean
         get() = !isBusy && support.canDownload && support.availability == EngineAvailability.DOWNLOADABLE

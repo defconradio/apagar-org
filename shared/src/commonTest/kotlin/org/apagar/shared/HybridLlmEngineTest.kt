@@ -15,6 +15,7 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.model.ModelChoice
@@ -23,6 +24,8 @@ import org.apagar.shared.domain.model.TokenHeuristic
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
+import org.apagar.shared.presentation.LocalModelChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -330,6 +333,25 @@ class HybridLlmEngineTest {
     }
 
     @Test
+    fun openingChatDoesNotProbeNanoBeforeSelectingGemma() = runTest {
+        val primary = FakeEngine(EngineAvailability.AVAILABLE, InferenceBackend.GEMINI_NANO)
+        val gemma = LocalModelCatalogue.GEMMA_3_270M
+        val fallback = FakeEngine(
+            EngineAvailability.DOWNLOADABLE,
+            InferenceBackend.WASM_CPU,
+            menu = listOf(ModelChoice(gemma.id, gemma.displayName, "", enabled = true, isAppOwned = true)),
+        )
+        val useCase = PrepareLocalInferenceUseCase(HybridLlmEngine(primary, fallback))
+
+        LocalModelChoice(useCase).selectGemma3OnOpen()
+
+        assertEquals(EngineAvailability.DOWNLOADABLE, useCase.support().availability)
+        assertEquals(gemma.id, useCase.modelMenu().effectiveId)
+        assertEquals(0, primary.supportCalls)
+        assertFalse(fallback.downloadCalled)
+    }
+
+    @Test
     fun choosingALocalModelReachesTheEngineThatOwnsIt() = runTest {
         val primary = FakeEngine(
             EngineAvailability.UNAVAILABLE,
@@ -379,11 +401,13 @@ class HybridLlmEngineTest {
     }
 
     @Test
-    fun markdownFollowUpIncludesBothSidesAcrossModelsAndNewChatClearsThem() = runTest {
+    fun switchingToAndFromNanoStartsFreshAndPreservesGlobalInstructions() = runTest {
+        val nano = ModelChoice(PlatformModel.ID, PlatformModel.DISPLAY_NAME, "", enabled = true)
         val file = ModelChoice("qwen3-0.6b", "Qwen3", "", enabled = true, isAppOwned = true)
         val primary = FakeEngine(
             EngineAvailability.AVAILABLE,
             InferenceBackend.GEMINI_NANO,
+            menu = listOf(nano),
             chunks = listOf("Dime", "Dime el texto del título."),
         )
         val fallback = FakeEngine(
@@ -399,14 +423,13 @@ class HybridLlmEngineTest {
         assertEquals("En español\n\nEscribe un título Markdown.", primary.prompts.single())
         assertTrue(hybrid.selectModel(file.id))
         hybrid.generateStream("El título es Hola.", 4000).toList()
-        assertEquals(
-            "En español\n\nUser: Escribe un título Markdown.\nAssistant: Dime el texto del título.\n\n" +
-                "User: El título es Hola.",
-            fallback.prompts.single(),
-        )
+        assertEquals("En español\n\nEl título es Hola.", fallback.prompts.single())
+        assertTrue(hybrid.selectModel(nano.id))
+        hybrid.generateStream("Otra pregunta", 4000).toList()
+        assertEquals("En español\n\nOtra pregunta", primary.prompts.last())
         hybrid.resetConversation()
         hybrid.generateStream("Nuevo tema", 4000).toList()
-        assertEquals("En español\n\nNuevo tema", fallback.prompts.last())
+        assertEquals("En español\n\nNuevo tema", primary.prompts.last())
     }
 
     @Test

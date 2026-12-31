@@ -17,7 +17,7 @@ class LocalModelFiles(
     private val useCase: PrepareLocalInferenceUseCase,
     private val onStateChange: (isBusy: Boolean, progress: Float?) -> Unit,
     private val onNotice: (String?) -> Unit,
-    private val onCompleted: () -> Unit,
+    private val onCompleted: (downloaded: Boolean) -> Unit,
 ) {
     /** True while a download or a deletion is in flight. */
     var isBusy: Boolean = false
@@ -28,19 +28,18 @@ class LocalModelFiles(
      *
      * The progress is reported as a fraction, so the UI does not have to know the file size.
      */
-    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String, onDownloaded: () -> Unit) {
+    fun download(onProgress: (Float?) -> Unit, unavailableMessage: String) {
         if (isBusy) return
         scope.launch {
             isBusy = true
             onStateChange(true, 0f)
-            val outcome = try {
-                useCase.downloadModel(onProgress)
+            try {
+                // Publish the loading stage before dropping the download flag, keeping one setup window.
+                report(useCase.downloadModel(onProgress), unavailableMessage, downloaded = true)
             } finally {
                 onStateChange(false, null)
                 isBusy = false
             }
-            report(outcome, unavailableMessage)
-            if (outcome == DownloadOutcome.Completed) onDownloaded()
         }
     }
 
@@ -53,15 +52,15 @@ class LocalModelFiles(
             val outcome = useCase.deleteModel()
             onStateChange(false, null)
             isBusy = false
-            report(outcome, unavailableMessage)
+            report(outcome, unavailableMessage, downloaded = false)
         }
     }
 
     /** Turns a download or deletion outcome into the user-facing message. */
-    private fun report(outcome: DownloadOutcome, unavailableMessage: String) {
+    private fun report(outcome: DownloadOutcome, unavailableMessage: String, downloaded: Boolean) {
         when (outcome) {
             DownloadOutcome.Completed -> {
-                onCompleted()
+                onCompleted(downloaded)
                 onNotice(null)
             }
             DownloadOutcome.NotAvailable -> onNotice(unavailableMessage)

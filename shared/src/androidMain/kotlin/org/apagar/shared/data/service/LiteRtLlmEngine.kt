@@ -43,9 +43,8 @@ import org.apagar.shared.domain.service.UsageReportingEngine
  * afterwards. [LlmEngine.downloadModel] performs that download and [LlmEngine.deleteModel] removes
  * it again, so a user who no longer wants on-device inference can reclaim the space.
  *
- * [LocalModelResolver] chooses a model independently of the menu order. Inference prefers the GPU and
- * falls back to the CPU when the GPU cannot run the model — some devices advertise a GPU that the
- * runtime cannot use.
+ * [LocalModelResolver] chooses a model independently of the menu order. Gemma 3 270M uses the CPU;
+ * other LiteRT models use the GPU without a CPU retry.
  */
 @Suppress("TooManyFunctions")
 class LiteRtLlmEngine(
@@ -195,13 +194,14 @@ class LiteRtLlmEngine(
         }
     }.flowOn(Dispatchers.Default)
 
-    override suspend fun warmUp() {
+    override suspend fun warmUp(): Boolean {
         // Let the picker close and skip intermediate selections before entering blocking JNI.
         delay(PRELOAD_DELAY_MS)
-        runtimeMutex.withLock {
-            runCatching { ensureConversation() }.onFailure {
+        return runtimeMutex.withLock {
+            runCatching { ensureConversation() != null }.getOrElse {
                 if (it is CancellationException) throw it
                 Napier.w("El precalentamiento del modelo local falló", it)
+                false
             }
         }
     }

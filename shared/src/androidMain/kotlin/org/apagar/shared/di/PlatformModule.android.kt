@@ -12,6 +12,7 @@ import org.apagar.shared.domain.repository.LocalModelSelectionRepository as Sele
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.presentation.ModelSetupHost
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -23,8 +24,9 @@ private val geminiNanoEngine = named("geminiNano")
 private val gemmaEngine = named("gemma")
 private const val GLOBAL_PROMPT = "global_prompt"
 
-// Only the Android application host has a microphone and a storage Context.
-val androidSpeechModule = module {
+// Only the Android application host provides the microphone and the native loading screen.
+val androidHostModule = module {
+    single { ModelSetupHost() }
     factory<SpeechRecognitionEngine> { AndroidSpeechEngine(get()) }
 }
 

@@ -23,6 +23,10 @@ import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.LocalInferenceViewModel
 import org.apagar.shared.presentation.ModelFileAction
+import org.apagar.shared.presentation.ModelLoadState
+import org.apagar.shared.presentation.ModelSetupHost
+import org.apagar.shared.presentation.SetupStage
+import org.apagar.shared.presentation.setupProgress
 import org.apagar.shared.presentation.VoiceAction
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -43,6 +47,7 @@ class LocalInferenceViewModelTest {
         private val chunks: List<String> = listOf("Hola", "Hola mundo"),
         private val delayMs: Long = 0L,
         private val download: DownloadOutcome = DownloadOutcome.Completed,
+        var loadSucceeds: Boolean = true,
     ) : LlmEngine {
         var resetCalls = 0
             private set
@@ -55,11 +60,12 @@ class LocalInferenceViewModelTest {
 
         override suspend fun support(): DeviceSupport = support
 
-        override suspend fun selectModel(modelId: String) = true
+        override suspend fun selectModel(modelId: String) = modelId != "unavailable"
 
-        override suspend fun warmUp() {
+        override suspend fun warmUp(): Boolean {
             delay(600L)
             loads++
+            return loadSucceeds
         }
 
         override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
@@ -82,6 +88,8 @@ class LocalInferenceViewModelTest {
         override suspend fun ready() = installed
         override suspend fun download(progress: (Int) -> Unit) {
             downloads++
+            progress(50)
+            delay(200L)
             installed = true
         }
         override suspend fun delete() = Unit
@@ -109,7 +117,7 @@ class LocalInferenceViewModelTest {
     }
 
     @Test
-    fun optInDownloadsVoiceOnlyAfterTheChatModelCompletes() = runTest(testDispatcher) {
+    fun optInWaitsForModelInitializationAndVoiceInstallationBeforeUnlockingChat() = runTest(testDispatcher) {
         val speech = TestSpeech()
         val model = FakeLlmEngine(downloadable, delayMs = 500)
         val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), speech)
@@ -118,10 +126,111 @@ class LocalInferenceViewModelTest {
         runCurrent()
         assertTrue(vm.uiState.value.isDownloading)
         assertEquals(0, speech.downloads)
+        advanceTimeBy(500L)
+        runCurrent()
+        assertFalse(vm.uiState.value.isDownloading)
+        assertTrue(vm.uiState.value.isPreparing)
+        vm.voiceAction(VoiceAction.DOWNLOAD)
+        runCurrent()
+        assertEquals(0, speech.downloads)
+        assertFalse(vm.uiState.value.canChat)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(1, model.loads)
+        assertTrue(vm.uiState.value.isInstallingVoice)
+        assertEquals(50, vm.uiState.value.voice?.progress)
+        assertFalse(vm.uiState.value.canEdit)
+        vm.sendPrompt("Not yet")
+        assertTrue(vm.uiState.value.messages.isEmpty())
         advanceUntilIdle()
         assertEquals(1, speech.downloads)
         assertTrue(vm.uiState.value.canChat)
         assertTrue(vm.uiState.value.voice?.ready == true)
+    }
+
+    @Test
+    fun nativeSetupWaitsForBothWindowsAndKeepsOneSessionUntilVoiceFinishes() = runTest(testDispatcher) {
+        val host = ModelSetupHost()
+        val model = FakeLlmEngine(downloadable, delayMs = 500)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), TestSpeech(), host)
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = true)
+        runCurrent()
+        val session = assertNotNull(host.active.value)
+        assertEquals(SetupStage.DOWNLOAD, session.progress.value.stage)
+        session.chatStopped()
+        advanceUntilIdle()
+        assertEquals(SetupStage.INITIALIZE, session.progress.value.stage)
+        assertEquals(0, model.loads)
+        session.initializationDrawn()
+        advanceTimeBy(650L)
+        assertEquals(session, host.active.value)
+        assertEquals(SetupStage.VOICE, session.progress.value.stage)
+        assertEquals(1, model.loads)
+        advanceUntilIdle()
+        assertNull(host.active.value)
+        assertTrue(vm.uiState.value.canChat)
+    }
+
+    @Test
+    fun cachedModelWaitsForChatToStopAndDismissesTheWindowOnLoadFailure() = runTest(testDispatcher) {
+        val host = ModelSetupHost()
+        val model = FakeLlmEngine(loadSucceeds = false)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), setupHost = host)
+        runCurrent()
+        val session = assertNotNull(host.active.value)
+        session.initializationDrawn()
+        advanceUntilIdle()
+        assertEquals(0, model.loads)
+        session.chatStopped()
+        advanceUntilIdle()
+        assertNull(host.active.value)
+        assertEquals(ModelLoadState.FAILED, vm.uiState.value.modelLoad)
+    }
+
+    @Test
+    fun failedInitializationKeepsVoiceQueuedUntilAnExplicitRetrySucceeds() = runTest(testDispatcher) {
+        val speech = TestSpeech()
+        val model = FakeLlmEngine(downloadable, loadSucceeds = false)
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(model), speech)
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = true)
+        advanceUntilIdle()
+        assertEquals(ModelLoadState.FAILED, vm.uiState.value.modelLoad)
+        assertFalse(vm.uiState.value.canChat)
+        assertEquals(0, speech.downloads)
+        model.loadSucceeds = true
+        vm.refreshSupport()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canChat)
+        assertEquals(1, speech.downloads)
+    }
+
+    @Test
+    fun switchingDuringInitializationDoesNotInstallVoiceForTheNextModel() = runTest(testDispatcher) {
+        val speech = TestSpeech()
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine(downloadable)), speech)
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = true)
+        runCurrent()
+        assertTrue(vm.uiState.value.isPreparing)
+        vm.selectModel("another")
+        advanceUntilIdle()
+        assertEquals(0, speech.downloads)
+        assertTrue(vm.uiState.value.canChat)
+    }
+
+    @Test
+    fun cancellingOptionalVoiceLeavesInitializedChatUsable() = runTest(testDispatcher) {
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine(downloadable)), TestSpeech())
+        advanceUntilIdle()
+        vm.manageModelFile(ModelFileAction.DOWNLOAD, includeVoice = true)
+        advanceTimeBy(650L)
+        assertTrue(vm.uiState.value.isInstallingVoice)
+        vm.voiceAction(VoiceAction.CANCEL)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canChat)
+        assertFalse(vm.uiState.value.voice!!.ready)
     }
 
     @Test
@@ -211,6 +320,28 @@ class LocalInferenceViewModelTest {
         vm.sendPrompt()
         advanceUntilIdle()
         assertEquals("edited", vm.uiState.value.messages.first().text)
+    }
+
+    @Test
+    fun modelSwitchHidesHistoryImmediatelyAndClearsItOnlyOnAcceptance() = runTest(testDispatcher) {
+        val vm = LocalInferenceViewModel(PrepareLocalInferenceUseCase(FakeLlmEngine()))
+        advanceUntilIdle()
+        vm.sendPrompt("First question")
+        advanceUntilIdle()
+        val original = vm.uiState.value.messages
+        assertEquals(2, original.size)
+        vm.selectModel("unavailable")
+        assertEquals(SetupStage.CHECK, vm.uiState.value.setupProgress?.stage)
+        advanceUntilIdle()
+        assertEquals(original, vm.uiState.value.messages)
+        vm.selectModel("another")
+        assertEquals(SetupStage.CHECK, vm.uiState.value.setupProgress?.stage)
+        runCurrent()
+        assertTrue(vm.uiState.value.isPreparing)
+        assertTrue(vm.uiState.value.messages.isEmpty())
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canChat)
+        assertTrue(vm.uiState.value.messages.isEmpty())
     }
 
     @Test

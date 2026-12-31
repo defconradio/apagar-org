@@ -64,7 +64,7 @@ object LocalModelChooser {
     }
 
     private fun choiceFor(option: LocalModelOption, fits: Boolean): ModelChoice {
-        val runtime = if (option == LocalModelCatalogue.GEMMA_3_270M) "CPU" else "GPU o CPU"
+        val runtime = if (option == LocalModelCatalogue.GEMMA_3_270M) "CPU" else "GPU"
         return ModelChoice(
             id = option.id,
             displayName = option.displayName,

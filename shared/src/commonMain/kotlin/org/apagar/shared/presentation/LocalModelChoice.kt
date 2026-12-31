@@ -28,12 +28,8 @@ class LocalModelChoice(private val useCase: PrepareLocalInferenceUseCase) {
      */
     suspend fun select(modelId: String): Boolean = useCase.selectModel(modelId)
 
-    /** Start each chat on the small model before warm-up, never on the last manual choice. */
+    /** Select before resolving the previous route. Unsupported models are rejected by the engine. */
     suspend fun selectGemma3OnOpen() {
-        val current = menu()
-        val initial = LocalModelCatalogue.GEMMA_3_270M.id
-        if (current.effectiveId != initial && current.choices.any { it.id == initial && it.enabled }) {
-            select(initial)
-        }
+        select(LocalModelCatalogue.GEMMA_3_270M.id)
     }
 }

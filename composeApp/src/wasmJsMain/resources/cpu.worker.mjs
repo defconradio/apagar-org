@@ -159,7 +159,7 @@ async function run({ command, modelId, messages, benchmark, variant }) {
             return { cached: true };
         case "warmup":
             if (!generator && await cached(model)) await load(model, false);
-            return {};
+            return { cached: loadedModel === model };
         case "benchmarkDownload": {
             // Only a dedicated comparison worker can fetch a pinned, non-catalogue export.
             const alternate = alternatives.get(`${modelId}:${variant}`);

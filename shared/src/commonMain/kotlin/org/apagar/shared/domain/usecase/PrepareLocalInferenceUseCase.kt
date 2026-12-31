@@ -1,5 +1,6 @@
 package org.apagar.shared.domain.usecase
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.apagar.shared.domain.model.DeviceSupport
@@ -53,11 +54,15 @@ class PrepareLocalInferenceUseCase(
 
     fun saveGlobalPrompt(value: String): Boolean = engine.instructions?.save(value) == true
 
-    /**
-     * Prepares the on-device model for an imminent request. Safe to call repeatedly; the engine decides
-     * whether it has anything to do.
-     */
-    suspend fun warmUp() = engine.warmUp()
+    /** A model can be installed on disk but fail to initialize in memory. */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun warmUp(): Boolean = try {
+        engine.warmUp()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     fun resetConversation() = engine.resetConversation()
 

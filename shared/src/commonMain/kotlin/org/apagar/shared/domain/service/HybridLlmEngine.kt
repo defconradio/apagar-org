@@ -109,6 +109,8 @@ class HybridLlmEngine(
         if (accepted) {
             if (resolved !== owner) resolved?.releaseForSwitch()
             resolved = owner
+            // Two catalogue models can share an engine, but never a conversation.
+            context.clear()
         }
         return accepted
     }
@@ -131,9 +133,7 @@ class HybridLlmEngine(
         if (!failed) context.remember(prompt, answer)
     }
 
-    override suspend fun warmUp() {
-        resolve()?.warmUp()
-    }
+    override suspend fun warmUp(): Boolean = resolve()?.warmUp() == true
 
     override fun resetConversation() {
         context.clear()

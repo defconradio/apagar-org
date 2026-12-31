@@ -51,8 +51,9 @@ class LocalModelChooserTest {
             private set
         val warmedModels = mutableListOf<String?>()
 
-        override suspend fun warmUp() {
+        override suspend fun warmUp(): Boolean {
             warmedModels.add(effective)
+            return true
         }
 
         override suspend fun deleteModel(): DownloadOutcome {

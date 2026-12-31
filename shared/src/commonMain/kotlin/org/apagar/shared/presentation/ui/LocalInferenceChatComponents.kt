@@ -49,8 +49,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.InferenceMetrics
+import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.presentation.ChatMessage
 import org.apagar.shared.presentation.ChatRole
+import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroIceBlue
@@ -61,7 +63,7 @@ import org.apagar.shared.presentation.ui.theme.StampRed
 private const val NOTICE_BG_ALPHA = 0.10f
 
 private const val STARTERS_PER_PAGE = 3
-private val STARTER_PAGES = listOf(
+private val GENERAL_STARTERS = listOf(
     "¿Tengo que pagar la deuda pública o puedo alistarme en el ejército?",
     "El Estado pide prestado y yo pago. ¿Esto es socialismo o mala suerte?",
     "Explícame la deuda pública",
@@ -73,17 +75,38 @@ private val STARTER_PAGES = listOf(
     "Dame tres ideas para ahorrar",
 ).chunked(STARTERS_PER_PAGE)
 
+private val MEDICAL_STARTERS = listOf(
+    "Triaje simulado: fiebre, confusión y presión de 85/50 mmHg. ¿Qué prioridad le das y por qué?",
+    "Caso clínico: dolor torácico súbito que se irradia a la espalda y pulsos desiguales. " +
+        "¿Qué emergencia sospechas y qué especialista debe intervenir de inmediato?",
+    "Dos pacientes tienen anemia y hierro bajo. Uno tiene ferritina alta y el otro baja. " +
+        "¿Cómo explicas la diferencia?",
+    "Triaje simulado: tras un golpe en la cabeza, un paciente que hablaba con normalidad " +
+        "ahora está somnoliento. ¿Qué cambia en su prioridad?",
+    "Caso clínico: un paciente perdió el habla hace 40 minutos. La angio-TC muestra una arteria " +
+        "cerebral ocluida. ¿Qué equipo debe valorar una trombectomía y por qué urge?",
+    "Gasometría: pH 7,25, bicarbonato 12 mmol/L y PaCO2 26 mmHg. " +
+        "¿Cómo compruebas si la compensación respiratoria es adecuada?",
+    "Triaje simulado: un niño con asma ya no tiene sibilancias, pero sigue respirando con esfuerzo. " +
+        "¿Por qué podría estar empeorando?",
+    "Caso clínico: dolor ocular intenso, halos de colores y náuseas. " +
+        "¿Qué urgencia debes descartar y a qué especialista avisas?",
+    "Una familia tiene dolor de cabeza y mareos al encender la calefacción. " +
+        "¿Por qué una saturación de oxígeno del 99 % podría ser engañosa?",
+).chunked(STARTERS_PER_PAGE)
+
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatMessageFeed(
-    messages: List<ChatMessage>,
+    state: LocalInferenceUiState,
     showMetrics: Boolean,
-    isPreparing: Boolean,
     onSelectStarter: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val messages = state.messages
     if (messages.isEmpty()) {
-        EmptyChatState(onSelectStarter, modifier)
+        val medical = state.modelMenu.effectiveId == LocalModelCatalogue.MEDGEMMA_2_E4B.id
+        EmptyChatState(medical, onSelectStarter, modifier)
         return
     }
     val list = rememberLazyListState()
@@ -119,7 +142,7 @@ internal fun ChatMessageFeed(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                ChatBubble(message, showMetrics, isPreparing)
+                ChatBubble(message, showMetrics, state.isPreparing)
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -133,15 +156,16 @@ internal fun ChatMessageFeed(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier = Modifier) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
+private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, modifier: Modifier = Modifier) {
+    val pages = if (medical) MEDICAL_STARTERS else GENERAL_STARTERS
+    var page by rememberSaveable(medical) { mutableIntStateOf(0) }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
         SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
-        STARTER_PAGES[page].forEach { suggestion ->
+        pages[page].forEach { suggestion ->
             Surface(
                 onClick = { onSelectStarter(suggestion) },
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
@@ -156,7 +180,7 @@ private fun EmptyChatState(onSelectStarter: (String) -> Unit, modifier: Modifier
             }
         }
         ChatIconButton(ChatGlyph.REFRESH, "Ver otras preguntas") {
-            page = (page + 1) % STARTER_PAGES.size
+            page = (page + 1) % pages.size
         }
     }
 }

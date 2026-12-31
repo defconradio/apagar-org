@@ -36,12 +36,7 @@ class LiteRtRuntime(private val context: Context) {
     /**
      * Loads the model at [modelPath] and opens a conversation on it.
      *
-     * The GPU backend is preferred and the CPU is the fallback: some devices advertise a GPU the
-     * runtime cannot use, which surfaces as a failure when the engine is initialized. The CPU
-     * backend works everywhere, just slower.
-     *
-     * Returns null when neither backend can be initialized, for example because the model file is
-     * missing, corrupt or half-downloaded.
+     * Returns null if the selected backend cannot initialize the model.
      */
     fun open(modelPath: String, option: LocalModelOption): Conversation? {
         if (loadedPath != modelPath) close()
@@ -63,14 +58,12 @@ class LiteRtRuntime(private val context: Context) {
     private fun loadModel(modelPath: String, option: LocalModelOption): Conversation? {
         // Gemma 3 270M ships a generic CPU Q8 conversion: there is no GPU graph to delegate.
         if (option == LocalModelCatalogue.GEMMA_3_270M) return create(Backend.CPU(), modelPath)
-        val gpu = create(Backend.GPU(), modelPath)
-        return if (gpu != null) {
+        Napier.i("Inicializando ${option.id} con GPU sin respaldo de CPU")
+        return create(Backend.GPU(), modelPath)?.also {
             Napier.i("El modelo local se ejecuta con el backend GPU")
-            gpu
-        } else {
-            Napier.w("El backend GPU no está disponible; se usará la CPU")
-            create(Backend.CPU(), modelPath)
         }
+        // CPU retry disabled for the GPU-only test:
+        // ?: create(Backend.CPU(), modelPath)
     }
 
     /** Releases the runtime. Safe to call when nothing is loaded. */
@@ -107,9 +100,8 @@ class LiteRtRuntime(private val context: Context) {
 /**
  * Runs [block], treating the failures LiteRT-LM reports for an unusable model — a JNI error such as
  * a GPU graph it cannot delegate, or an [IllegalStateException] for a missing, corrupt or
- * half-downloaded file — as a recoverable miss: [onFailure] cleans up and logs, and the caller
- * retries another backend or reports an empty stream instead of crashing. Cancellation is rethrown
- * untouched.
+ * half-downloaded file — as a recoverable miss: [onFailure] cleans up and logs the failure.
+ * Cancellation is rethrown untouched.
  */
 internal inline fun <T> tryConversation(onFailure: (RuntimeException) -> Unit, block: () -> T): T? =
     try {

@@ -3,6 +3,7 @@ package org.apagar.shared.presentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -11,7 +12,7 @@ import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.apagar.shared.domain.service.VoiceLanguage
 
-enum class VoiceAction { DOWNLOAD, DELETE, RECORD, SEND, CANCEL, DENIED }
+enum class VoiceAction { DOWNLOAD, DOWNLOAD_FROM_MIC, DELETE, RECORD, SEND, CANCEL, DENIED }
 enum class VoicePhase { IDLE, DOWNLOADING, DELETING, STARTING, LISTENING, FINISHING }
 
 data class VoiceState(
@@ -19,6 +20,7 @@ data class VoiceState(
     val language: VoiceLanguage = VoiceLanguage.AUTO,
     val phase: VoicePhase = VoicePhase.IDLE,
     val progress: Int = 0,
+    val fromMic: Boolean = false,
     val preview: Dictation = Dictation(),
 ) {
     val busy get() = phase != VoicePhase.IDLE
@@ -50,7 +52,7 @@ internal class ChatVoice(
 
     fun act(action: VoiceAction) {
         val voice = state.value.voice ?: return
-        if (state.value.isPreparing && (action == VoiceAction.RECORD || action == VoiceAction.SEND)) return
+        if (state.value.isPreparing && action != VoiceAction.CANCEL) return
         when (action) {
             VoiceAction.CANCEL -> job?.cancel()
             VoiceAction.DENIED -> state.update { it.copy(notice = "Permite el acceso al micrófono para dictar.") }
@@ -64,18 +66,29 @@ internal class ChatVoice(
         }
     }
 
+    /** Cancelling the optional voice step must not cancel the already loaded chat model. */
+    suspend fun installForModel() {
+        val voice = state.value.voice ?: return
+        if (voice.ready || voice.busy) return
+        coroutineScope {
+            job = launch { execute(VoiceAction.DOWNLOAD, voice) }
+        }
+    }
+
     private suspend fun execute(action: VoiceAction, voice: VoiceState) {
         val phase = when (action) {
-            VoiceAction.DOWNLOAD -> VoicePhase.DOWNLOADING
+            VoiceAction.DOWNLOAD, VoiceAction.DOWNLOAD_FROM_MIC -> VoicePhase.DOWNLOADING
             VoiceAction.DELETE -> VoicePhase.DELETING
             else -> VoicePhase.STARTING
         }
-        state.update { it.copy(voice = voice.copy(phase = phase), notice = null) }
+        state.update {
+            it.copy(voice = voice.copy(phase = phase, fromMic = action == VoiceAction.DOWNLOAD_FROM_MIC), notice = null)
+        }
         var installed = voice.ready
         var submit = false
         try {
             when (action) {
-                VoiceAction.DOWNLOAD -> {
+                VoiceAction.DOWNLOAD, VoiceAction.DOWNLOAD_FROM_MIC -> {
                     engine.download { percent ->
                         state.update { it.copy(voice = it.voice?.copy(progress = percent)) }
                     }

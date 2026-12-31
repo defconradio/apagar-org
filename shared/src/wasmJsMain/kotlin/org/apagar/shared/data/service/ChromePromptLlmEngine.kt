@@ -19,6 +19,8 @@ import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceUnavailableReason
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.ModelChoice
+import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.service.LlmEngine
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
@@ -60,6 +62,8 @@ private suspend fun availabilitySupport(): DeviceSupport =
             summary = summaryFor(status),
             canDownload = availability == EngineAvailability.DOWNLOADABLE,
         )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (e: Throwable) {
         Napier.w("LanguageModel.availability() falló", e)
         DeviceSupport(
@@ -123,8 +127,9 @@ private fun toAvailability(status: String): EngineAvailability = when (status) {
 class ChromePromptLlmEngine : LlmEngine {
 
     private var warmedSession: LanguageModelSession? = null
+    private var lastSupport: DeviceSupport? = null
 
-    override suspend fun support(): DeviceSupport = when {
+    private fun browserIssue(): DeviceSupport? = when {
         !isSecureContext() -> DeviceSupport(
             availability = EngineAvailability.UNAVAILABLE,
             summary = "Gemini Nano requiere una conexión segura. Abre https://apagar.org en Chrome de escritorio " +
@@ -133,27 +138,41 @@ class ChromePromptLlmEngine : LlmEngine {
         )
         !hasLanguageModel() -> unsupportedBrowser()
         chromeMajorVersion() in 1 until MIN_CHROME_VERSION -> outdatedChrome()
-        else -> availabilitySupport()
+        else -> null
     }
 
-    override suspend fun modelMenu(): LocalModelMenu = LocalModelChooser.platformMenu(
-        support(),
-        listOf(
+    override suspend fun support(): DeviceSupport =
+        browserIssue() ?: availabilitySupport().also { lastSupport = it }
+
+    override suspend fun modelMenu(): LocalModelMenu {
+        val requirements = listOf(
             "Chrome $MIN_CHROME_VERSION+ de escritorio con la API de Gemini Nano. Usa HTTPS o localhost.",
             "Windows 10 u 11, macOS 13+, Linux o Chromebook Plus (ChromeOS 16389.0.0+).",
             "CPU: 4 núcleos y 16 GB de RAM como mínimo, o GPU con más de 4 GB de memoria gráfica.",
             "22 GB libres en el disco del perfil de Chrome. Descarga inicial con conexión sin límite de datos.",
             "No necesita WebGPU. En Android usa la app nativa con AICore, no Chrome móvil.",
-        ),
-    )
+        )
+        // Chrome's first availability check can take a minute. Listing Nano must not block Gemma.
+        val known = browserIssue() ?: lastSupport
+        if (known != null) return LocalModelChooser.platformMenu(known, requirements)
+        val choice = ModelChoice(
+            id = PlatformModel.ID,
+            displayName = PlatformModel.DISPLAY_NAME,
+            subtitle = "Chrome comprobará la disponibilidad al seleccionar",
+            enabled = true,
+            requirements = requirements,
+        )
+        return LocalModelMenu(choices = listOf(choice))
+    }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
         coroutineScope {
-            val availability = support().availability
-            if (availability != EngineAvailability.DOWNLOADABLE) {
-                return@coroutineScope DownloadOutcome.NotAvailable
+            when (support().availability) {
+                // Chrome may have finished a browser-wide download since the button appeared.
+                EngineAvailability.AVAILABLE -> DownloadOutcome.Completed
+                EngineAvailability.DOWNLOADABLE -> downloadAndWait(onProgress)
+                else -> DownloadOutcome.NotAvailable
             }
-            downloadAndWait(onProgress)
         }
 
     /**
@@ -161,9 +180,10 @@ class ChromePromptLlmEngine : LlmEngine {
      * dominates the first request's latency, and it is wasted work to pay it after the click.
      */
     @Suppress("TooGenericExceptionCaught")
-    override suspend fun warmUp() {
-        if (warmedSession != null) return
-        if (support().availability != EngineAvailability.AVAILABLE) return
+    override suspend fun warmUp(): Boolean {
+        if (warmedSession != null || support().availability != EngineAvailability.AVAILABLE) {
+            return warmedSession != null
+        }
         warmedSession = try {
             createSession()
         } catch (cancelled: CancellationException) {
@@ -172,6 +192,7 @@ class ChromePromptLlmEngine : LlmEngine {
             Napier.w("No se pudo precalentar la sesión local", e)
             null
         }
+        return warmedSession != null
     }
 
     @Suppress("TooGenericExceptionCaught")

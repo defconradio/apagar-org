@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.presentation.LocalInferenceUiState
+import org.apagar.shared.presentation.ModelLoadState
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
@@ -84,7 +86,6 @@ internal fun ModelHeader(
             }
             when {
                 state.isSwitching -> TimedModelStatus("Cambiando de modelo…", state.activeModelName)
-                state.isPreparing -> TimedModelStatus("Cargando modelo en memoria…", state.activeModelName)
                 state.canChat -> Text(
                     if (state.modelMenu.effectiveId == LocalModelCatalogue.MEDGEMMA_2_E4B.id) {
                         "Investigación · No es consejo médico"
@@ -139,7 +140,7 @@ private fun TimedModelStatus(label: String, modelName: String?) {
 private fun ModelLoadStrip(state: LocalInferenceUiState) {
     // Reserve the strip even when idle so the feed below does not jump when loading starts.
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(6.dp)) {
-        if (state.isSwitching || state.isPreparing) {
+        if (state.isSwitching) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,7 +157,7 @@ private fun ModelLoadStrip(state: LocalInferenceUiState) {
 @Composable
 internal fun ModelSetup(
     state: LocalInferenceUiState,
-    onDownload: (includeVoice: Boolean) -> Unit,
+    actions: LocalInferenceActions,
     modifier: Modifier = Modifier,
 ) {
     val downloading = state.isDownloading || state.support.availability == EngineAvailability.DOWNLOADING
@@ -168,12 +169,26 @@ internal fun ModelSetup(
         if (state.messages.isEmpty()) SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
         val label = setupLabel(state, downloading)
         Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (downloading && !state.hasDownloadedModel) {
-            DownloadProgress(state.downloadProgress)
-        } else if (state.canDownload) {
-            ModelDownloadControls(state, onDownload)
+        when {
+            state.modelLoad == ModelLoadState.FAILED && !state.isBusy ->
+                TextButton(onClick = actions.onRetryModel) { Text("Reintentar carga") }
+            downloading && !state.hasDownloadedModel -> DownloadProgress(state.downloadProgress)
+            state.canDownload -> ModelDownloadControls(state, actions.onDownloadModel)
         }
     }
+}
+
+@Suppress("FunctionNaming", "MagicNumber")
+@Composable
+internal fun VoiceInstallProgress(progress: Int?, onCancel: () -> Unit) {
+    val installing = progress != null
+    Text(
+        if (installing) "Instalando TinyASR…" else "TinyASR · Esperando al modelo",
+        style = MaterialTheme.typography.titleMedium,
+        color = if (installing) HeroInk else InkMuted,
+    )
+    DownloadProgress((progress ?: 0) / 100f)
+    if (installing) TextButton(onClick = onCancel) { Text("Cancelar instalación de voz") }
 }
 
 @Suppress("FunctionNaming")
@@ -227,13 +242,14 @@ private fun setupLabel(state: LocalInferenceUiState, downloading: Boolean) = whe
     state.isSwitching -> "Cambiando de modelo…"
     state.isDownloading && state.hasDownloadedModel -> "Eliminando modelo…"
     downloading -> "Descargando modelo…"
+    state.modelLoad == ModelLoadState.FAILED -> "No se pudo cargar el modelo en memoria."
     state.support.canDownload -> "Descarga el modelo para empezar"
     else -> state.support.summary
 }
 
 @Suppress("FunctionNaming", "MagicNumber")
 @Composable
-private fun DownloadProgress(progress: Float?) {
+internal fun DownloadProgress(progress: Float?) {
     if (progress == null) {
         LinearProgressIndicator(color = HeroDeepBlue)
     } else {

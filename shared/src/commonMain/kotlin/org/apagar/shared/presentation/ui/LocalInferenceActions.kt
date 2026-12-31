@@ -14,6 +14,7 @@ data class LocalInferenceActions(
     val onStop: () -> Unit,
     val onClear: () -> Unit,
     val onDownloadModel: (includeVoice: Boolean) -> Unit,
+    val onRetryModel: () -> Unit,
     val onDeleteModel: () -> Unit,
     val onDismissNotice: () -> Unit,
     val onSelectModel: (String) -> Unit,

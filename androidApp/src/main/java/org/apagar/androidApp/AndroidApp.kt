@@ -1,7 +1,7 @@
 package org.apagar.androidApp
 
 import android.app.Application
-import org.apagar.shared.di.androidSpeechModule
+import org.apagar.shared.di.androidHostModule
 import org.apagar.shared.di.initKoin
 import org.apagar.shared.di.initLogger
 import org.apagar.shared.domain.service.AndroidAuthBrowserBridge
@@ -20,7 +20,7 @@ class AndroidApp : Application() {
                 androidLogger()
             }
             androidContext(this@AndroidApp)
-            modules(androidSpeechModule)
+            modules(androidHostModule)
         }
     }
 }
