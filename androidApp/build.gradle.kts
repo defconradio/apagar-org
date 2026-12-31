@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.MultipleArtifact
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -12,7 +13,14 @@ val googleWebClientId = providers.gradleProperty("GOOGLE_ID").orElse(providers.e
     text.lineSequence().map { it.trim().removePrefix("export ") }.firstOrNull { it.substringBefore('=').trim() == "GOOGLE_ID" }?.substringAfter('=')?.trim()?.trim('"', '\'').orEmpty()
 }).orElse("").get().takeIf { it.matches(Regex("[0-9]+-[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com")) }.orEmpty()
 
+val withNativeSymbols = providers.gradleProperty("nativeSymbols").isPresent
+
 android {
+    if (withNativeSymbols) {
+        ndkVersion = "27.3.13750724"
+        ndkPath = providers.environmentVariable("ANDROID_NDK_HOME").orNull
+            ?: error("Set ANDROID_NDK_HOME to Android NDK r27d for -PnativeSymbols.")
+    }
     compileSdk = 36
     namespace = "org.apagar.androidApp"
 
@@ -28,6 +36,7 @@ android {
 
     buildTypes {
         getByName("release") {
+            if (withNativeSymbols) ndk.debugSymbolLevel = "FULL"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -55,7 +64,37 @@ android {
         jniLibs {
             keepDebugSymbols.add("**/libandroidx.graphics.path.so")
             keepDebugSymbols.add("**/libdatastore_shared_counter.so")
+            // Already stripped by Google. Re-stripping changes ELF padding and makes
+            // AGP emit a spurious .dbg with no symbols or line information.
+            keepDebugSymbols.add("**/liblitertlm_jni.so")
+            // LiteRT-LM 0.21 ships no 32-bit JNI bridge. Keep AndroidX on all ABIs.
+            excludes += setOf(
+                "lib/armeabi-v7a/libLiteRt.so",
+                "lib/armeabi-v7a/libLiteRtClGlAccelerator.so",
+                "lib/armeabi-v7a/liblitert_jni.so",
+            )
         }
+    }
+}
+
+abstract class PrepareNativeSymbols : Exec() {
+    @get:OutputDirectory
+    abstract val metadata: DirectoryProperty
+}
+
+// The checked-in JNI binaries are stripped. AGP cannot recover their DWARF itself.
+if (withNativeSymbols) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+        val prepare = tasks.register<PrepareNativeSymbols>("prepareReleaseNativeSymbols") {
+            val script = rootProject.file("scripts/prepare_android_symbols.sh")
+            inputs.file(script)
+            inputs.dir("src/main/jniLibs")
+            inputs.files(rootProject.files("build/voice-tools/symbols", "build/llama-tools/symbols"))
+            commandLine("bash", script)
+            argumentProviders.add(CommandLineArgumentProvider { listOf(metadata.get().asFile.absolutePath) })
+        }
+        variant.artifacts.use(prepare).wiredWith(PrepareNativeSymbols::metadata)
+            .toAppendTo(MultipleArtifact.NATIVE_DEBUG_METADATA)
     }
 }
 

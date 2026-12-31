@@ -39,10 +39,44 @@ configuration and your phone, then choose **Run**. After downloading Qwen,
 reopen chat. Gemma 3 270M should be selected where supported. Select Qwen
 again and check that the existing download loads without another transfer.
 
-For a release build, run `./gradlew :androidApp:assembleRelease :androidApp:bundleRelease`.
-Gradle produces an unsigned APK and Android App Bundle. Sign them outside the
-repository before distribution. Install updates through the original channel:
+For Google Play, follow [Native release symbols](#native-release-symbols).
+Gradle produces unsigned artifacts. Sign them outside the repository before
+distribution. Install updates through the original channel:
 debug, GitHub and Google Play builds can use different signing certificates.
+
+## Native release symbols
+
+On Linux, set `ANDROID_NDK_HOME` to NDK r27d (27.3.13750724). Use GNU binutils,
+Python 3.9+, CMake, Ninja and Rust 1.101 with both Android targets. Ordinary
+debug builds use the checked-in stripped libraries and need no native tools.
+
+```bash
+rustup target add aarch64-linux-android x86_64-linux-android
+scripts/build_voice_android.sh
+scripts/build_llama_android.sh
+./gradlew -PnativeSymbols :androidApp:bundleRelease :androidApp:mergeReleaseNativeDebugMetadata
+python3 scripts/verify_android_symbols.py \
+  androidApp/build/outputs/bundle/release/androidApp-release.aab \
+  androidApp/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+```
+
+The two rebuild scripts update `jniLibs` and preserve unstripped copies under
+`build/{voice,llama}-tools/symbols/`. Skip rebuilding if the matching copies
+already exist. Do not run `clean` in between. `-PnativeSymbols` rejects stale
+or missing copies. Without the flag the regular build **omits** these symbols.
+Add `:androidApp:assembleRelease` to the Gradle command for a universal APK.
+
+The AAB includes Play metadata, not additional installed libraries. Archive
+the ZIP with the exact signed bundle and R8 mapping off Git. Re-run verification
+with the signed AAB before upload. Use the ZIP only for the matching release;
+it cannot repair Alpha 6. See [Google Play's symbol instructions](https://developer.android.com/build/include-native-symbols).
+
+Only TinyASR and llama.cpp have source lines for both 64-bit ABIs. The
+LiteRT-LM 0.21.0 AAR, LiteRT 2.5.0 and AndroidX libraries are already stripped.
+No matching symbol package was found on Google Maven or in the upstream
+LiteRT-LM release. Play may still report incomplete vendor coverage. Recheck
+the 32-bit exclusions if LiteRT-LM adds a 32-bit JNI bridge or another
+dependency starts using LiteRT directly.
 
 ## Android CPU
 

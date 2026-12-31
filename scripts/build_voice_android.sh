@@ -15,12 +15,13 @@ for target in aarch64-linux-android x86_64-linux-android; do
     abi=x86_64
     if [[ "$target" == aarch64-linux-android ]]; then abi=arm64-v8a; fi
     dest="$root/androidApp/src/main/jniLibs/$abi"
-    mkdir -p "$dest"
+    symbols="$tools/symbols/$abi"
+    mkdir -p "$dest" "$symbols"
     cargo build --manifest-path "$src/Cargo.toml" --features c-api --target "$target" --profile dev \
-        --config 'profile.dev.opt-level=2' --config 'profile.dev.debug=false' --config 'profile.dev.panic="abort"'
-    "$bin/${target}26-clang" -shared -fPIC -I"$src/include" "$root/androidApp/src/main/cpp/tinyasr_jni.c" \
+        --config 'profile.dev.opt-level=2' --config 'profile.dev.debug=1' --config 'profile.dev.panic="abort"'
+    "$bin/${target}26-clang" -g -shared -fPIC -I"$src/include" "$root/androidApp/src/main/cpp/tinyasr_jni.c" \
         "$src/target/$target/debug/libtinyasr.a" -ldl -lm -llog \
-        -Wl,--exclude-libs,ALL,--gc-sections,-z,defs,-z,max-page-size=16384,-soname,libtinyasr.so \
-        -o "$dest/libtinyasr.so"
-    "$bin/llvm-strip" --strip-unneeded "$dest/libtinyasr.so"
+        -Wl,--build-id=sha1,--exclude-libs,ALL,--gc-sections,-z,defs,-z,max-page-size=16384,-soname,libtinyasr.so \
+        -o "$symbols/libtinyasr.so"
+    "$bin/llvm-strip" --strip-unneeded -o "$dest/libtinyasr.so" "$symbols/libtinyasr.so"
 done

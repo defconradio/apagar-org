@@ -141,6 +141,19 @@ and duplicate-detection cases, not as proof a new import works.
 
 # Android release diagnostics
 
+## Alpha 7 - native symbols and download size
+
+- [x] Preserve TinyASR and llama.cpp symbols before stripping ARM64 and x86-64.
+- [x] Embed and export matching `native-debug-symbols.zip` with `-PnativeSymbols`.
+  [Release steps and JNI verification](docs/local-ai-devices.md#native-release-symbols).
+- [x] Check LiteRT-LM 0.21.0 vendor symbols. No matching debug package found.
+- [x] Remove three unused ARMv7 LiteRT libraries, retaining AndroidX on all ABIs.
+  `bundletool` 1.18.3 estimates versus Alpha 6: RMX3921 16.84 -> 19.04 MB
+  including llama.cpp; ARMv7 minimum 10.63 -> 5.78 MB.
+- [ ] Verify the signed Alpha 7 AAB against its ZIP and confirm symbol coverage in Play Console.
+
+## Earlier releases
+
 - [ ] Follow up on Google Play's missing native debug symbols warning for Alpha 4 (version code 3).
   Check LiteRT-LM, AndroidX Graphics Path and DataStore for vendor symbols matching
   each shipped ABI and ELF build ID. The supplied libraries are already stripped;
