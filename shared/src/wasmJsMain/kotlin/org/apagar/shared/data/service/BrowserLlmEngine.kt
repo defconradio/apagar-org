@@ -13,8 +13,10 @@ import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelSelection
+import org.apagar.shared.domain.service.BackendControl
 import org.apagar.shared.domain.service.CpuControl
 import org.apagar.shared.domain.service.GenerationChunk
+import org.apagar.shared.domain.service.ThinkingControl
 import org.apagar.shared.domain.service.UsageReportingEngine
 
 internal class BrowserLlmEngine : UsageReportingEngine {
@@ -76,14 +78,6 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         return true
     }
 
-    override fun selectBackend(modelId: String, preference: BackendPreference): Boolean {
-        val target = models.firstOrNull { it.id == modelId } ?: return false
-        val previous = target.backend
-        if (!target.choose(preference)) return false
-        if (target === model && previous != target.backend) worker.close()
-        return true
-    }
-
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
         if (!support().canDownload) return DownloadOutcome.NotAvailable
         var failure: String? = null
@@ -107,27 +101,38 @@ internal class BrowserLlmEngine : UsageReportingEngine {
 
     override suspend fun deleteModel(modelId: String): DownloadOutcome {
         initialize()
-        val target = models.firstOrNull { it.id == modelId && it.backends == null } ?: return DownloadOutcome.NotAvailable
-        return deleteVariant(modelId, target.backend)
+        val target = models.firstOrNull { it.id == modelId && it.backends == null }
+            ?: return DownloadOutcome.NotAvailable
+        return backendControl.delete(modelId, target.backend)
     }
 
-    override suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome {
-        initialize()
-        val target = models.firstOrNull { it.id == modelId && it.installed(backend) }
-            ?: return DownloadOutcome.NotAvailable
-        val active = target === model && target.backend == backend
-        val remover = if (active) worker else BrowserModelWorker()
-        val deleted = try {
-            remover.fileCommand("delete", target.id, backend) != null
-        } finally {
-            if (remover !== worker) remover.close()
+    override val backendControl: BackendControl = object : BackendControl {
+        override fun select(modelId: String, preference: BackendPreference): Boolean {
+            val target = models.firstOrNull { it.id == modelId } ?: return false
+            val previous = target.backend
+            val accepted = target.choose(preference)
+            if (accepted && target === model && previous != target.backend) worker.close()
+            return accepted
         }
-        return if (deleted) {
-            if (active) worker.close()
-            target.markCached(backend, false)
-            DownloadOutcome.Completed
-        } else {
-            DownloadOutcome.Failed("No se pudo eliminar ${target.name} del navegador.")
+
+        override suspend fun delete(modelId: String, backend: InferenceBackend): DownloadOutcome {
+            initialize()
+            val target = models.firstOrNull { it.id == modelId && it.installed(backend) }
+                ?: return DownloadOutcome.NotAvailable
+            val active = target === model && target.backend == backend
+            val remover = if (active) worker else BrowserModelWorker()
+            val deleted = try {
+                remover.fileCommand("delete", target.id, backend) != null
+            } finally {
+                if (remover !== worker) remover.close()
+            }
+            return if (deleted) {
+                if (active) worker.close()
+                target.markCached(backend, false)
+                DownloadOutcome.Completed
+            } else {
+                DownloadOutcome.Failed("No se pudo eliminar ${target.name} del navegador.")
+            }
         }
     }
 
@@ -139,8 +144,9 @@ internal class BrowserLlmEngine : UsageReportingEngine {
         models.forEach { entry -> entry.refreshCpuRate(worker) }
     }
 
-    override fun setThinking(modelId: String, enabled: Boolean): Boolean =
+    override val thinkingControl = ThinkingControl { modelId, enabled ->
         model.id == modelId && worker.setThinking(model, enabled)
+    }
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         if (support().availability != EngineAvailability.AVAILABLE) return@flow

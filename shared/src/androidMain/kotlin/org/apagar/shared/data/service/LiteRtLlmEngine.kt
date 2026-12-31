@@ -29,6 +29,7 @@ import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.ThinkingControl
 import org.apagar.shared.domain.service.UsageReportingEngine
 
 /**
@@ -133,7 +134,7 @@ class LiteRtLlmEngine(
         )
     }
 
-    override fun setThinking(modelId: String, enabled: Boolean): Boolean = thinking.save(modelId, enabled)
+    override val thinkingControl = ThinkingControl(thinking::save)
 
     override suspend fun selectModel(modelId: String): Boolean {
         val option = LocalModelCatalogue.byId(modelId) ?: return false

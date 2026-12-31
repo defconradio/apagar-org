@@ -15,6 +15,8 @@ import org.apagar.shared.domain.service.VoiceFile
 internal class AndroidVoiceFile(val uri: Uri) : VoiceFile
 
 private const val POLL_US = 10_000L
+private const val PCM_16_SCALE = 32768f
+private const val PCM_8_CENTER = 128
 
 /** Decode only the first audio track. No URL input, temporary copy or video decoder. */
 internal suspend fun decodeAudioTrack(source: AssetFileDescriptor, emit: (FloatArray) -> Unit) {
@@ -45,31 +47,38 @@ private suspend fun MediaCodec.decode(extractor: MediaExtractor, emit: (FloatArr
     var inputDone = false
     while (true) {
         currentCoroutineContext().ensureActive()
-        if (!inputDone) {
-            val index = dequeueInputBuffer(POLL_US)
-            if (index >= 0) {
-                val size = extractor.readSampleData(checkNotNull(getInputBuffer(index)), 0)
-                if (size < 0) {
-                    queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    inputDone = true
-                } else {
-                    queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
-                    extractor.advance()
-                }
-            }
-        }
+        if (!inputDone) inputDone = queueNextSample(extractor)
         val index = dequeueOutputBuffer(info, if (inputDone) POLL_US else 0L)
-        if (index < 0) continue
-        try {
-            if (info.size > 0) {
-                pcm.accept(checkNotNull(getOutputBuffer(index)).order(ByteOrder.nativeOrder()), getOutputFormat(index))
-            }
-        } finally {
-            releaseOutputBuffer(index, false)
+        if (index >= 0) {
+            drainOutput(index, info, pcm)
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
-        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
     }
     pcm.finish()
+}
+
+/** Returns true only after queuing end-of-stream, not when waiting for a free buffer. */
+private fun MediaCodec.queueNextSample(extractor: MediaExtractor): Boolean {
+    val index = dequeueInputBuffer(POLL_US)
+    if (index < 0) return false
+    val size = extractor.readSampleData(checkNotNull(getInputBuffer(index)), 0)
+    if (size < 0) {
+        queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+    } else {
+        queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+        extractor.advance()
+    }
+    return size < 0
+}
+
+private fun MediaCodec.drainOutput(index: Int, info: MediaCodec.BufferInfo, pcm: SpeechPcm) {
+    try {
+        if (info.size > 0) {
+            pcm.accept(checkNotNull(getOutputBuffer(index)).order(ByteOrder.nativeOrder()), getOutputFormat(index))
+        }
+    } finally {
+        releaseOutputBuffer(index, false)
+    }
 }
 
 /** Preserve fractional sample position across codec buffers, including 44.1 kHz input. */
@@ -97,8 +106,9 @@ private class SpeechPcm(private val emit: (FloatArray) -> Unit) {
             repeat(channels) {
                 mono += when (encoding) {
                     AudioFormat.ENCODING_PCM_FLOAT -> pcm.float
-                    AudioFormat.ENCODING_PCM_16BIT -> pcm.short / 32768f
-                    AudioFormat.ENCODING_PCM_8BIT -> ((pcm.get().toInt() and 255) - 128) / 128f
+                    AudioFormat.ENCODING_PCM_16BIT -> pcm.short / PCM_16_SCALE
+                    AudioFormat.ENCODING_PCM_8BIT ->
+                        (pcm.get().toUByte().toInt() - PCM_8_CENTER) / PCM_8_CENTER.toFloat()
                     else -> error("Unsupported PCM encoding")
                 }
             }

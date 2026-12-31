@@ -112,18 +112,14 @@ internal fun ModelHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatIconButton(
-            glyph = ChatGlyph.NEW_CHAT,
-            label = "Nuevo chat",
-            tint = ChatActionBlue,
+            ChatGlyph.NEW_CHAT, "Nuevo chat", ChatActionBlue,
             enabled = state.messages.isNotEmpty() && state.voice?.recording != true,
             onClick = actions.onClear,
         )
         ChatSettingsButton(state, actions, showMetrics, onMetricsChange)
         ChatTranscriptButton(state.messages)
     }
-    if (open) {
-        ModelChooser(state, actions, onDismiss = { open = false })
-    }
+    if (open) ModelChooser(state, actions, onDismiss = { open = false })
 }
 
 @Suppress("FunctionNaming")

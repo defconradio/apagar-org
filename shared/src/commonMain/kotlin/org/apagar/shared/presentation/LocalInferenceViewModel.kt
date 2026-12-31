@@ -47,6 +47,10 @@ class LocalInferenceViewModel(
 
     val voiceAction: (VoiceAction) -> Unit = { voice?.act(it) }
     val selectVoiceLanguage: (VoiceLanguage) -> Unit = { voice?.select(it) }
+    val updatePrompt: (String) -> Unit = { value ->
+        _uiState.update { if (it.canEdit) it.copy(prompt = value) else it }
+    }
+    val dismissNotice: () -> Unit = { _uiState.update { it.copy(notice = null) } }
 
     private var generationJob: Job? = null
     private var preparationJob: Job? = null
@@ -74,9 +78,7 @@ class LocalInferenceViewModel(
         },
         onCompleted = { action ->
             val state = _uiState.value
-            if (action is ModelFileAction.Delete && (action.modelId != state.selectedModelId ||
-                    (action.backend != null && action.backend != state.support.backend))
-            ) {
+            if (action is ModelFileAction.Delete && !action.targetsActiveModel(state)) {
                 val menu = modelChoice.menu()
                 _uiState.update { it.copy(modelMenu = menu) }
             } else {
@@ -155,26 +157,15 @@ class LocalInferenceViewModel(
     /** Pick a runtime before loading a new model. Switching only the runtime keeps the chat. */
     fun selectBackend(modelId: String, preference: BackendPreference) {
         val state = _uiState.value
-        val options = state.modelMenu.choices.firstOrNull { it.id == modelId }?.backends ?: return
         if (state.isBusy || state.isPreparing) return
-        val next = options.resolve(preference) ?: return
-        if (!prepareLocalInference.selectBackend(modelId, preference)) return
+        val changed = modelChoice.selectBackend(state.modelMenu, modelId, preference) ?: return
         if (modelId != state.selectedModelId) {
             selectModel(modelId)
-        } else if (next.backend == options.active) {
-            refreshBackendMenu()
+        } else if (!changed) {
+            modelChoice.refreshBackendMenu(viewModelScope, _uiState)
         } else {
             _uiState.update { it.copy(isSwitching = true, notice = null, includeVoice = false) }
             refreshSupport()
-        }
-    }
-
-    private fun refreshBackendMenu() {
-        val current = _uiState.value.modelMenu.effective ?: return
-        if (current.backends == null) return
-        viewModelScope.launch {
-            val menu = modelChoice.menu()
-            _uiState.update { if (it.modelMenu.effective == current) it.copy(modelMenu = menu) else it }
         }
     }
 
@@ -182,9 +173,10 @@ class LocalInferenceViewModel(
     fun setThinking(enabled: Boolean) {
         val state = _uiState.value
         val modelId = state.modelMenu.effectiveId ?: return
-        val current = state.modelMenu.thinking ?: return
-        if (state.isBusy || state.isPreparing || current == enabled) return
-        if (prepareLocalInference.setThinking(modelId, enabled)) {
+        val current = state.modelMenu.thinking
+        val unchanged = current == null || current == enabled
+        if (state.isBusy || state.isPreparing || unchanged) return
+        if (prepareLocalInference.thinkingControl?.setThinking(modelId, enabled) == true) {
             _uiState.update { it.copy(modelMenu = it.modelMenu.copy(thinking = enabled)) }
         }
     }
@@ -202,18 +194,14 @@ class LocalInferenceViewModel(
             }
         }
         val state = _uiState.value
-        val settings = state.modelMenu.cpuSettings ?: return
-        if (count == null || state.isBusy || !settings.supports(count) || settings.requested == count) return
+        val settings = state.modelMenu.cpuSettings?.takeUnless { state.isBusy } ?: return
+        if (count == null || !settings.supports(count) || settings.requested == count) return
         _uiState.update { it.copy(isSwitching = true) }
         viewModelScope.launch {
             preparationJob?.cancelAndJoin()
             prepareLocalInference.cpuControl?.configure(settings.copy(requested = count))
             refreshSupport()
         }
-    }
-
-    fun updatePrompt(value: String) {
-        _uiState.update { if (it.canEdit) it.copy(prompt = value) else it }
     }
 
     /** Sends the current composer text or the selected starter. */
@@ -259,7 +247,9 @@ class LocalInferenceViewModel(
                             submittedPrompt = trimmed,
                         )
                         if (event.result is LlmGenerationResult.Failed) refreshSupport()
-                        if (event.result is LlmGenerationResult.Success) refreshBackendMenu()
+                        if (event.result is LlmGenerationResult.Success) {
+                            modelChoice.refreshBackendMenu(viewModelScope, _uiState)
+                        }
                     }
                 }
             }
@@ -290,10 +280,6 @@ class LocalInferenceViewModel(
         _uiState.update {
             it.copy(messages = emptyList(), isRunning = false, notice = null)
         }
-    }
-
-    fun dismissNotice() {
-        _uiState.update { it.copy(notice = null) }
     }
 
     /**

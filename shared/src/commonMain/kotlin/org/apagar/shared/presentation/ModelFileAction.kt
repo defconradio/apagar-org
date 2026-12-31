@@ -14,5 +14,8 @@ sealed interface ModelFileAction {
     data object DOWNLOAD : ModelFileAction
 
     /** Remove the model, reclaiming the space it occupies. */
-    data class Delete(val modelId: String, val backend: InferenceBackend? = null) : ModelFileAction
+    data class Delete(val modelId: String, val backend: InferenceBackend? = null) : ModelFileAction {
+        fun targetsActiveModel(state: LocalInferenceUiState): Boolean =
+            modelId == state.selectedModelId && (backend == null || backend == state.support.backend)
+    }
 }

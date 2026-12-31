@@ -93,8 +93,7 @@ internal class BrowserModelWorker {
     }
 
     fun thinkingFor(model: BrowserModel): Boolean? {
-        if (!model.cpu) return null
-        val default = model.cpuThinkingDefault ?: return null
+        val default = model.cpuThinkingDefault?.takeIf { model.cpu } ?: return null
         return thinking.getOrPut(model.id) { WebModelSelection.thinking(model.id) ?: default }
     }
 

@@ -428,7 +428,7 @@ private fun AppContent(
                                         ),
                                         actions = LocalInferenceActions(
                                             onBack = closeLocalAi,
-                                            onPromptChange = localInferenceViewModel::updatePrompt,
+                                            onPromptChange = localInferenceViewModel.updatePrompt,
                                             onRun = { localInferenceViewModel.sendPrompt() },
                                             onSelectStarter = localInferenceViewModel::sendPrompt,
                                             onStop = localInferenceViewModel::stop,
@@ -445,7 +445,7 @@ private fun AppContent(
                                                     ModelFileAction.Delete(modelId, backend),
                                                 )
                                             },
-                                            onDismissNotice = localInferenceViewModel::dismissNotice,
+                                            onDismissNotice = localInferenceViewModel.dismissNotice,
                                             onSelectModel = localInferenceViewModel::selectModel,
                                             onSelectBackend = localInferenceViewModel::selectBackend,
                                             onThinkingChange = localInferenceViewModel::setThinking,

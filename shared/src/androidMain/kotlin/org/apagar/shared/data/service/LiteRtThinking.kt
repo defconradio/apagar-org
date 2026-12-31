@@ -5,12 +5,15 @@ import com.google.ai.edge.litertlm.ThinkingConfig
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelOption
 
+private const val QWEN_THINKING_TOKENS = 256
+private const val GEMMA_THINKING_TOKENS = 64
+
 /** Only enable exports whose chat templates support a separate thought channel. */
 internal enum class LiteRtThinking(val defaultEnabled: Boolean, val budget: Int) {
-    QWEN_SMALL(true, 256),
-    QWEN_LARGE(false, 256),
-    GEMMA_4(false, 64),
-    MEDGEMMA(false, 64);
+    QWEN_SMALL(true, QWEN_THINKING_TOKENS),
+    QWEN_LARGE(false, QWEN_THINKING_TOKENS),
+    GEMMA_4(false, GEMMA_THINKING_TOKENS),
+    MEDGEMMA(false, GEMMA_THINKING_TOKENS);
 
     fun config(enabled: Boolean) = ThinkingConfig(enableThinking = enabled, thinkingTokenBudget = budget)
 

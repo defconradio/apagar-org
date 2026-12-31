@@ -301,7 +301,7 @@ private fun ThinkingIndicator(isPreparing: Boolean, started: TimeMark) {
     ) {
         Canvas(Modifier.size(22.dp)) {
             val progress = phase.value
-            val brightness = (0.5 + 0.5 * cos(2 * PI * progress)).toFloat()
+            val brightness = ((1 + cos(2 * PI * progress)) / 2).toFloat()
             drawCircle(DiscountGreen, radius = (5 + 6 * progress).dp.toPx(), alpha = 0.5f * (1 - progress))
             drawCircle(DiscountGreen, radius = (4 + 1.5f * brightness).dp.toPx(), alpha = 0.45f + 0.55f * brightness)
         }

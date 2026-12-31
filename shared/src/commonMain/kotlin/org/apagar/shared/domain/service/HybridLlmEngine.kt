@@ -4,7 +4,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
@@ -69,11 +68,7 @@ class HybridLlmEngine(
     override suspend fun deleteModel(modelId: String): DownloadOutcome =
         if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteModel(modelId)
 
-    override suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome =
-        if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteVariant(modelId, backend)
-
-    override fun selectBackend(modelId: String, preference: BackendPreference): Boolean =
-        modelId != PlatformModel.ID && fallback.selectBackend(modelId, preference)
+    override val backendControl: BackendControl? get() = fallback.backendControl
 
     /**
      * Every model either engine can run, so the chooser shows the whole picture.
@@ -98,8 +93,7 @@ class HybridLlmEngine(
         )
     }
 
-    override fun setThinking(modelId: String, enabled: Boolean): Boolean =
-        resolved?.setThinking(modelId, enabled) == true
+    override val thinkingControl: ThinkingControl? get() = resolved?.thinkingControl
 
     override suspend fun selectModel(modelId: String): Boolean {
         // The choice goes to the engine that owns that model, which is not necessarily the one that
@@ -157,7 +151,7 @@ class HybridLlmEngine(
 
     private suspend fun resolve(): LlmEngine? {
         resolved?.let { return it }
-        // The fallback knows its own catalogue, including browser-only ONNX models.
+        // The fallback knows its own catalogue, including browser-only GGUF models.
         val pinned = selection?.load()?.modelId
         val preferFile = pinned != null && fallback.modelMenu().effectiveId == pinned
         val engine = if (preferFile && fallback.support().availability != EngineAvailability.UNAVAILABLE) {

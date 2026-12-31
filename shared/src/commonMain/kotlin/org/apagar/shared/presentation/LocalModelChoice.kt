@@ -1,5 +1,10 @@
 package org.apagar.shared.presentation
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
@@ -27,6 +32,23 @@ class LocalModelChoice(private val useCase: PrepareLocalInferenceUseCase) {
      * the choice is left untouched.
      */
     suspend fun select(modelId: String): Boolean = useCase.selectModel(modelId)
+
+    fun refreshBackendMenu(scope: CoroutineScope, state: MutableStateFlow<LocalInferenceUiState>) {
+        val current = state.value.modelMenu.effective ?: return
+        if (current.backends == null) return
+        scope.launch {
+            val updated = menu()
+            state.update { if (it.modelMenu.effective == current) it.copy(modelMenu = updated) else it }
+        }
+    }
+
+    /** Null rejects the selection; an accepted preference need not change the running backend. */
+    fun selectBackend(menu: LocalModelMenu, modelId: String, preference: BackendPreference): Boolean? {
+        val options = menu.choices.firstOrNull { it.id == modelId }?.backends
+        val next = options?.resolve(preference) ?: return null
+        val accepted = useCase.backendControl?.select(modelId, preference) == true
+        return if (accepted) next.backend != options.active else null
+    }
 
     /** Select before resolving the previous route. Unsupported models are rejected by the engine. */
     suspend fun selectGemma3OnOpen() {

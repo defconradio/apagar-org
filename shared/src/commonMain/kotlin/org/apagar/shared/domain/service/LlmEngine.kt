@@ -66,9 +66,8 @@ interface LlmEngine {
      */
     suspend fun deleteModel(modelId: String): DownloadOutcome = DownloadOutcome.NotAvailable
 
-    /** Only runtimes with independent backend downloads support targeted deletion. */
-    suspend fun deleteVariant(modelId: String, backend: InferenceBackend): DownloadOutcome =
-        DownloadOutcome.NotAvailable
+    /** Available only for engines with independent CPU and GPU variants. */
+    val backendControl: BackendControl? get() = null
 
     /**
      * The models this engine can offer the user, together with the one that will answer.
@@ -89,10 +88,8 @@ interface LlmEngine {
      */
     suspend fun selectModel(modelId: String): Boolean = false
 
-    fun selectBackend(modelId: String, preference: BackendPreference): Boolean = false
-
     /** Set reasoning for the next turn without reloading the model or resetting the chat. */
-    fun setThinking(modelId: String, enabled: Boolean): Boolean = false
+    val thinkingControl: ThinkingControl? get() = null
 
     val cpuControl: CpuControl? get() = null
     val instructions: LocalInstructions? get() = null
@@ -150,6 +147,15 @@ interface UsageReportingEngine : LlmEngine {
         generateStreamWithUsage(prompt, tokenBudget)
             .filterIsInstance<GenerationChunk.Text>()
             .map { it.text }
+}
+
+interface BackendControl {
+    fun select(modelId: String, preference: BackendPreference): Boolean
+    suspend fun delete(modelId: String, backend: InferenceBackend): DownloadOutcome
+}
+
+fun interface ThinkingControl {
+    fun setThinking(modelId: String, enabled: Boolean): Boolean
 }
 
 fun interface CpuControl {

@@ -3,7 +3,6 @@ package org.apagar.shared.domain.usecase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.InferenceBackend
@@ -42,7 +41,8 @@ class PrepareLocalInferenceUseCase(
      * on-device inference needs a way to give that space back.
      */
     suspend fun deleteModel(modelId: String, backend: InferenceBackend? = null): DownloadOutcome =
-        if (backend == null) engine.deleteModel(modelId) else engine.deleteVariant(modelId, backend)
+        if (backend == null) engine.deleteModel(modelId)
+        else backendControl?.delete(modelId, backend) ?: DownloadOutcome.NotAvailable
 
     /** The models the engine can offer the user, best first, and the one that is pinned. */
     suspend fun modelMenu(): LocalModelMenu = engine.modelMenu()
@@ -50,10 +50,9 @@ class PrepareLocalInferenceUseCase(
     /** Switches to [modelId] when the engine supports it. */
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
-    fun selectBackend(modelId: String, preference: BackendPreference): Boolean =
-        engine.selectBackend(modelId, preference)
+    val backendControl get() = engine.backendControl
 
-    fun setThinking(modelId: String, enabled: Boolean): Boolean = engine.setThinking(modelId, enabled)
+    val thinkingControl get() = engine.thinkingControl
 
     val cpuControl get() = engine.cpuControl
 

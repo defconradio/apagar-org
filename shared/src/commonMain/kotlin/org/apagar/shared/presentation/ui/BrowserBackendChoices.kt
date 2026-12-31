@@ -32,16 +32,20 @@ import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import kotlin.math.roundToInt
 
+private const val BYTES_PER_MB = 1_000_000
+private const val RATE_TENTHS = 10.0
+private const val HALF_TURN_DEGREES = 180f
+
 internal val InferenceBackend.browserLabel: String
     get() = if (this == InferenceBackend.WASM_CPU) "CPU" else "WebGPU"
 
-internal fun BrowserVariant.fileSize(): String = "${bytes / 1_000_000} MB"
+internal fun BrowserVariant.fileSize(): String = "${bytes / BYTES_PER_MB} MB"
 
-private fun BrowserVariant.description(): String {
-    blockedReason?.let { return it }
-    if (!cached) return "Descarga aparte · ${fileSize()}"
-    val rate = decodeRate?.let { "${(it * 10).roundToInt() / 10.0} tok/s" } ?: "Sin medición"
-    return "Descargado · $rate"
+private fun BrowserVariant.description(): String = when {
+    blockedReason != null -> blockedReason
+    !cached -> "Descarga aparte · ${fileSize()}"
+    decodeRate == null -> "Descargado · Sin medición"
+    else -> "Descargado · ${(decodeRate * RATE_TENTHS).roundToInt() / RATE_TENTHS} tok/s"
 }
 
 @Suppress("FunctionNaming")
@@ -69,7 +73,7 @@ internal fun BrowserBackendChoices(
             color = if (enabled) HeroDeepBlue else InkMuted,
             maxLines = 1,
         )
-        DropdownChevronIcon(Modifier.size(16.dp).rotate(if (expanded) 180f else 0f))
+        DropdownChevronIcon(Modifier.size(16.dp).rotate(if (expanded) HALF_TURN_DEGREES else 0f))
     }
     if (!expanded) return
     val recommended = options.resolve(BackendPreference.AUTO)?.backend?.browserLabel ?: return

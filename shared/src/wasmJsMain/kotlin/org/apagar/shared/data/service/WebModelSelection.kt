@@ -5,11 +5,7 @@ import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
 
-internal object WebModelSelection : LocalModelSelectionRepository {
-    private const val KEY = "apagar.web.model"
-    private const val THREADS = "apagar.web.cpuThreads"
-    private const val THINKING = "apagar.web.cpu.thinking"
-    private const val PROMPT = "apagar.web.globalPrompt"
+internal object WebBackendPreferences {
     private const val BACKEND = "apagar.web.backend"
     private const val RATE = "apagar.web.decode.v1"
 
@@ -30,6 +26,13 @@ internal object WebModelSelection : LocalModelSelectionRepository {
     fun saveRate(id: String, threads: Int?, rate: Double) {
         runCatching { localStorage.setItem("$RATE.$id.${threads ?: "gpu"}", rate.toString()) }
     }
+}
+
+internal object WebModelSelection : LocalModelSelectionRepository {
+    private const val KEY = "apagar.web.model"
+    private const val THREADS = "apagar.web.cpuThreads"
+    private const val THINKING = "apagar.web.cpu.thinking"
+    private const val PROMPT = "apagar.web.globalPrompt"
 
     fun globalPrompt(): String = runCatching { localStorage.getItem(PROMPT) }.getOrNull().orEmpty()
 

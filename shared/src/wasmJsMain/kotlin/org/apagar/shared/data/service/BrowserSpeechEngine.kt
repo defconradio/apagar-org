@@ -32,14 +32,18 @@ private external interface VoiceEvent : JsAny {
 }
 
 @Suppress("UnusedParameter")
+private fun voiceAssets(base: String, hashes: String): JsAny = js("({base, hashes: JSON.parse(hashes)})")
+
+private val assets = voiceAssets(VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes))
+
+@Suppress("UnusedParameter")
 private fun startVoice(
     command: String,
     language: String,
-    base: String,
-    hashes: String,
+    files: JsAny,
     file: JsAny?,
     reply: (VoiceEvent) -> Unit,
-): VoiceSession = js("globalThis.apagarVoice(command, language, base, JSON.parse(hashes), reply, file)")
+): VoiceSession = js("globalThis.apagarVoice(command, language, files.base, files.hashes, reply, file)")
 
 internal class BrowserSpeechEngine : SpeechRecognitionEngine {
     private var active: VoiceSession? = null
@@ -85,7 +89,7 @@ internal class BrowserSpeechEngine : SpeechRecognitionEngine {
     private suspend fun run(command: String, file: JsAny? = null, update: (VoiceEvent) -> Unit): VoiceEvent {
         val events = Channel<VoiceEvent>(Channel.UNLIMITED)
         val sessionLanguage = if (command == "record") language else VoiceLanguage.AUTO
-        val session = startVoice(command, sessionLanguage.code, VoiceFiles.BASE, Json.encodeToString(VoiceFiles.hashes), file) {
+        val session = startVoice(command, sessionLanguage.code, assets, file) {
             events.trySend(it)
         }
         active = session

@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
+import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.VoiceState
@@ -57,7 +58,28 @@ private const val MIC_HINT = "Toca el clip para transcribir audio o vídeo, o el
     "Mantén pulsado el micrófono para cambiar el idioma."
 
 @Composable
-internal fun VoiceButton(
+internal fun VoiceDraftControls(
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
+    onInstall: () -> Unit,
+    input: @Composable () -> Unit,
+) {
+    val voice = state.voice
+    val enabled = state.canEdit && !state.isBusy
+    if (voice != null) {
+        val pickFile = rememberVoiceFilePicker { actions.onVoice(VoiceAction.Transcribe(it)) }
+        ChatIconButton(ChatGlyph.ATTACH, "Transcribir audio o vídeo", enabled = enabled) {
+            if (voice.ready) pickFile() else onInstall()
+        }
+    }
+    input()
+    if (voice != null) {
+        VoiceButton(voice, enabled, actions.onVoice, actions.onVoiceLanguage, onInstall)
+    }
+}
+
+@Composable
+private fun VoiceButton(
     voice: VoiceState,
     enabled: Boolean,
     act: (VoiceAction) -> Unit,
@@ -194,7 +216,8 @@ internal fun RowScope.VoiceRecording(state: VoiceState, draft: String, act: (Voi
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    ChatIconButton(ChatGlyph.DELETE, if (state.transcribing) "Cancelar transcripción" else "Cancelar dictado", onClick = cancel)
+    val label = if (state.transcribing) "Cancelar transcripción" else "Cancelar dictado"
+    ChatIconButton(ChatGlyph.DELETE, label, onClick = cancel)
 }
 
 @Composable

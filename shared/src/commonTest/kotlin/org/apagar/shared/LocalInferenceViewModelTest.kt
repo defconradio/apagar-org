@@ -19,6 +19,7 @@ import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.service.Dictation
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
+import org.apagar.shared.domain.service.ThinkingControl
 import org.apagar.shared.domain.service.VoiceFile
 import org.apagar.shared.domain.service.VoiceLanguage
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
@@ -68,10 +69,10 @@ class LocalInferenceViewModelTest {
         override suspend fun modelMenu() =
             if (thinking == null) LocalModelMenu() else LocalModelMenu(effectiveId = "gpu", thinking = thinking)
 
-        override fun setThinking(modelId: String, enabled: Boolean): Boolean {
-            if (modelId != "gpu" || thinking == null) return false
-            thinking = enabled
-            return true
+        override val thinkingControl = ThinkingControl { modelId, enabled ->
+            val supported = modelId == "gpu" && thinking != null
+            if (supported) thinking = enabled
+            supported
         }
 
         override suspend fun warmUp(): Boolean {

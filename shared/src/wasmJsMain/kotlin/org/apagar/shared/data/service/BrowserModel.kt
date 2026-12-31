@@ -30,7 +30,7 @@ internal class BrowserModel private constructor(
         legacy && !cached -> "La versión ONNX anterior no es compatible. Descarga GGUF · ${weights.description}"
         else -> "CPU (WASM) · GGUF · ${weights.description}"
     }
-    private var preference = WebModelSelection.preference(id)
+    private var preference = WebBackendPreferences.preference(id)
     private val variants = mutableMapOf<InferenceBackend, BrowserVariant>()
     private val active get() = variants.getValue(backend)
     val cached get() = active.cached
@@ -65,7 +65,9 @@ internal class BrowserModel private constructor(
             else -> null
         }
         val threads = if (isCpu) worker.settingsFor(this).threads else null
-        variants[runtime] = BrowserVariant(runtime, file.bytes, result?.cached == true, reason, WebModelSelection.rate(id, threads))
+        variants[runtime] = BrowserVariant(
+            runtime, file.bytes, result?.cached == true, reason, WebBackendPreferences.rate(id, threads),
+        )
     }
 
     private fun gpuIssue(result: WorkerReply?): String? = when {
@@ -89,7 +91,7 @@ internal class BrowserModel private constructor(
         val next = backends?.resolve(mode) ?: return false
         preference = mode
         backend = next.backend
-        WebModelSelection.savePreference(id, mode)
+        WebBackendPreferences.savePreference(id, mode)
         return true
     }
 
@@ -103,7 +105,7 @@ internal class BrowserModel private constructor(
     fun refreshCpuRate(worker: BrowserModelWorker) {
         val variant = variants[InferenceBackend.WASM_CPU] ?: return
         val threads = worker.settingsFor(this).threads
-        variants[variant.backend] = variant.copy(decodeRate = WebModelSelection.rate(id, threads))
+        variants[variant.backend] = variant.copy(decodeRate = WebBackendPreferences.rate(id, threads))
     }
 
     fun recordRate(rate: Double, threads: Int?) {
@@ -111,7 +113,7 @@ internal class BrowserModel private constructor(
         val previous = active.decodeRate
         val smoothed = if (previous == null) rate else (previous + rate) / 2
         variants[backend] = active.copy(decodeRate = smoothed)
-        WebModelSelection.saveRate(id, threads, smoothed)
+        WebBackendPreferences.saveRate(id, threads, smoothed)
     }
 
     private fun subtitle(): String {

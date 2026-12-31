@@ -36,10 +36,10 @@ class ThinkingDeviceTest {
         runBlocking {
             try {
                 check(engine.modelMenu().thinking != null)
-                assertFalse(engine.setThinking(LocalModelCatalogue.GEMMA_3_270M.id, true))
+                assertFalse(engine.thinkingControl.setThinking(LocalModelCatalogue.GEMMA_3_270M.id, true))
                 assertTrue(engine.warmUp())
                 for (enabled in listOf(false, true)) {
-                    assertTrue(engine.setThinking(model.id, enabled))
+                    assertTrue(engine.thinkingControl.setThinking(model.id, enabled))
                     assertEquals(enabled, engine.modelMenu().thinking)
                     val reopened = LiteRtLlmEngine(context, config)
                     assertEquals(enabled, reopened.modelMenu().thinking)

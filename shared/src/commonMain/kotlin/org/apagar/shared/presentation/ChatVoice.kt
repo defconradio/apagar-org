@@ -70,9 +70,10 @@ internal class ChatVoice(
     }
 
     fun act(action: VoiceAction) {
-        val voice = state.value.voice ?: return
-        if (state.value.isPreparing && action != VoiceAction.CANCEL) return
-        if (action is VoiceAction.Transcribe && (!voice.ready || !state.value.canEdit)) return
+        val current = state.value
+        val voice = current.voice ?: return
+        val blockedFile = action is VoiceAction.Transcribe && (!voice.ready || !current.canEdit)
+        if (blockedFile || (current.isPreparing && action != VoiceAction.CANCEL)) return
         when (action) {
             VoiceAction.CANCEL -> job?.cancel()
             VoiceAction.DENIED -> state.update { it.copy(notice = "Permite el acceso al micrófono para dictar.") }
@@ -80,7 +81,7 @@ internal class ChatVoice(
                 state.update { it.copy(voice = voice.copy(phase = VoicePhase.FINISHING)) }
                 engine.finish()
             }
-            else -> if (!state.value.isBusy && job?.isActive != true) {
+            else -> if (!current.isBusy && job?.isActive != true) {
                 job = scope.launch { execute(action, voice) }
             }
         }
@@ -133,13 +134,7 @@ internal class ChatVoice(
             throw cancelled
         } catch (_: Exception) {
             installed = runCatching { engine.ready() }.getOrDefault(false)
-            val message = if (action is VoiceAction.Transcribe && installed) {
-                "No se pudo leer el audio. Prueba otro archivo de audio o un vídeo con sonido."
-            } else if (action == VoiceAction.RECORD && installed) {
-                "No se pudo dictar. Comprueba el micrófono y sus permisos."
-            } else {
-                "No se pudo preparar TinyASR. Comprueba la conexión y el espacio disponible."
-            }
+            val message = failureMessage(action, installed)
             state.update { it.copy(notice = message) }
         } finally {
             val idle = voice.copy(ready = installed, language = engine.language)
@@ -147,6 +142,13 @@ internal class ChatVoice(
         }
         // Release the recording busy state before entering the normal send path.
         if (submit && state.value.canSend) sendPrompt()
+    }
+
+    private fun failureMessage(action: VoiceAction, installed: Boolean): String = when {
+        installed && action is VoiceAction.Transcribe ->
+            "No se pudo leer el audio. Prueba otro archivo de audio o un vídeo con sonido."
+        installed && action == VoiceAction.RECORD -> "No se pudo dictar. Comprueba el micrófono y sus permisos."
+        else -> "No se pudo preparar TinyASR. Comprueba la conexión y el espacio disponible."
     }
 
     private suspend fun dictate(): Boolean {
