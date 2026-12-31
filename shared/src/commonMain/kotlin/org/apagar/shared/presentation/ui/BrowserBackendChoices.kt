@@ -3,6 +3,7 @@ package org.apagar.shared.presentation.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,8 @@ import org.apagar.shared.domain.model.BackendPreference
 import org.apagar.shared.domain.model.BrowserBackends
 import org.apagar.shared.domain.model.BrowserVariant
 import org.apagar.shared.domain.model.InferenceBackend
+import org.apagar.shared.domain.model.ModelFamily
+import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
@@ -50,17 +53,60 @@ private fun BrowserVariant.description(): String = when {
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun BrowserBackendChoices(
-    options: BrowserBackends,
+internal fun ModelFamily.VariantChoices(
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
     expanded: Boolean,
-    enabled: Boolean,
+    onDismiss: () -> Unit,
     onToggle: () -> Unit,
-    onSelect: (BackendPreference) -> Unit,
 ) {
-    val auto = options.preference == BackendPreference.AUTO
+    val current = current(state.selectedModelId)
+    val enabled = !state.isBusy && !state.isPreparing
+    VariantToggle(label(current.edition?.runtime), expanded, enabled, onToggle)
+    if (!expanded) return
+    Column(
+        Modifier.fillMaxWidth().selectableGroup()
+            .background(HeroDeepBlue.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp),
+    ) {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Estándar", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = HeroInk)
+            ModelRemoval(standard, state, actions, onDismiss)
+        }
+        if (standard.backends != null && standard.enabled) {
+            StandardBackends(standard.backends, current == standard, enabled) { mode ->
+                actions.onSelectBackend(standard.id, mode)
+                onDismiss()
+            }
+        } else {
+            BackendRow(
+                standard.displayName, standard.blockedReason ?: standard.subtitle,
+                current == standard, enabled && standard.enabled,
+            ) {
+                actions.onSelectModel(standard.id)
+                onDismiss()
+            }
+        }
+        CommunityChoices(this@VariantChoices, state, actions, onDismiss)
+    }
+}
+
+private fun ModelFamily.label(edition: String?): String {
+    val options = standard.backends
+    return when {
+        edition != null -> "Abliterated · $edition"
+        options == null -> "Versión: Estándar"
+        options.preference == BackendPreference.AUTO -> "Motor: Auto · ${options.active.browserLabel}"
+        else -> "Motor: ${options.active.browserLabel}"
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun VariantToggle(label: String, expanded: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.padding(start = 34.dp).heightIn(min = 48.dp)
-            .clickable(enabled, role = Role.Button, onClickLabel = "Elegir motor", onClick = onToggle)
+            .clickable(enabled, role = Role.Button, onClickLabel = "Elegir motor o versión", onClick = onToggle)
             .padding(bottom = 6.dp)
             .background(HeroDeepBlue.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -68,33 +114,71 @@ internal fun BrowserBackendChoices(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "Motor: " + (if (auto) "Auto · " else "") + options.active.browserLabel,
+            label,
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelLarge,
             color = if (enabled) HeroDeepBlue else InkMuted,
-            maxLines = 1,
         )
         DropdownChevronIcon(Modifier.size(16.dp).rotate(if (expanded) HALF_TURN_DEGREES else 0f))
     }
-    if (!expanded) return
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun StandardBackends(
+    options: BrowserBackends,
+    standard: Boolean,
+    enabled: Boolean,
+    onSelect: (BackendPreference) -> Unit,
+) {
     val recommended = options.resolve(BackendPreference.AUTO)?.backend?.browserLabel ?: return
-    Column(
-        Modifier.fillMaxWidth().selectableGroup()
-            .background(HeroDeepBlue.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp),
-    ) {
-        BackendRow(
-            "Automático · $recommended",
-            "Usa lo instalado. Si ambos tienen mediciones, elige el más rápido.",
-            auto, enabled,
-        ) { onSelect(BackendPreference.AUTO) }
-        BackendRow(
-            "CPU", options.cpu.description(), options.preference == BackendPreference.CPU,
-            enabled && options.cpu.blockedReason == null,
-        ) { onSelect(BackendPreference.CPU) }
-        BackendRow(
-            "WebGPU", options.gpu.description(), options.preference == BackendPreference.WEBGPU,
-            enabled && options.gpu.blockedReason == null,
-        ) { onSelect(BackendPreference.WEBGPU) }
+    val selected = options.preference.takeIf { standard }
+    BackendRow(
+        "Automático · $recommended",
+        "Usa lo instalado. Si ambos tienen mediciones, elige el más rápido.",
+        selected == BackendPreference.AUTO, enabled,
+    ) { onSelect(BackendPreference.AUTO) }
+    BackendRow(
+        "CPU", options.cpu.description(), selected == BackendPreference.CPU,
+        enabled && options.cpu.blockedReason == null,
+    ) { onSelect(BackendPreference.CPU) }
+    BackendRow(
+        "WebGPU", options.gpu.description(), selected == BackendPreference.WEBGPU,
+        enabled && options.gpu.blockedReason == null,
+    ) { onSelect(BackendPreference.WEBGPU) }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun CommunityChoices(
+    family: ModelFamily,
+    state: LocalInferenceUiState,
+    actions: LocalInferenceActions,
+    onDismiss: () -> Unit,
+) {
+    if (family.editions.isEmpty()) return
+    Text("Abliterated · Experimental", fontWeight = FontWeight.Bold, color = HeroInk)
+    Text(
+        "Versiones de la comunidad con menos restricciones. Pueden dar respuestas inseguras. " +
+            "Cambiar de versión inicia otro chat.",
+        style = MaterialTheme.typography.bodySmall,
+        color = InkMuted,
+    )
+    family.editions.forEach { choice ->
+        val edition = checkNotNull(choice.edition)
+        val detail = choice.blockedReason ?: if (choice.canDelete) "Descargado" else choice.subtitle
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                BackendRow(
+                    "${edition.runtime} · ${edition.publisher}", detail, state.selectedModelId == choice.id,
+                    choice.enabled && !state.isBusy && !state.isPreparing,
+                ) {
+                    actions.onSelectModel(choice.id)
+                    onDismiss()
+                }
+            }
+            ModelRemoval(choice, state, actions, onDismiss)
+        }
     }
 }
 

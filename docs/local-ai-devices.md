@@ -98,8 +98,8 @@ dictation. There is no need to reset a saved microphone language.
 
 Open **Modelos locales** and tap **Motor** under Gemma 4 E2B or Qwen3 0.6B.
 Choose a backend before loading the model, even if another model is active.
-Unsupported options show the reason. Models with only one runtime have no
-selector. The chat header, Android runtimes and Gemini Nano are unchanged.
+Unsupported options show the reason. Models with a single runtime and a
+community edition use **Versión** instead. Gemini Nano has neither control.
 
 - **CPU** uses Wllama and the existing thread and Thinking settings.
   **WebGPU** uses WebLLM. Switching releases the previous worker and keeps
@@ -117,6 +117,28 @@ selector. The chat header, Android runtimes and Gemini Nano are unchanged.
   latency, reasoning time or accuracy.
 - The trash icon names the installed variant. If both are present, select
   which file to remove before confirming. The other download is not removed.
+
+## Experimental community editions
+
+In **Modelos locales**, expand **Motor** or **Versión** and look for
+**Abliterated · Experimental**. These are third-party modifications with
+fewer safeguards. They can produce unsafe or inaccurate replies. They are
+never chosen by **Automático**. Select a specific edition, then use the
+download button. Changing editions starts a new chat. Expand the same menu
+to return to **Estándar** or delete an edition independently.
+
+| Model | Browser CPU (GGUF) | Browser WebGPU | Android (LiteRT-LM) |
+|---|---|---|---|
+| Gemma 3 270M | Huihui, 253 MB | — | — |
+| Gemma 4 E2B | Huihui, 3.43 GB | — | csabag76, 2.59 GB |
+| Qwen3 0.6B | mlabonne, 397 MB | Jay0628, ~350 MB, FP16 | — |
+| Qwen3 1.7B | mlabonne, 1.11 GB | — | — |
+
+Sizes are approximate, in decimal units. CPU conversions come from
+mradermacher (Gemma) and bartowski (Qwen). Editions from different publishers
+are not interchangeable. The Qwen WebGPU edition requires `shader-f16`;
+use CPU instead on systems affected by the Intel FP16 driver reset described
+below. Standard Qwen WebGPU still uses FP32. No extra model is bundled.
 
 ## Compare CPU models
 

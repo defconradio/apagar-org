@@ -21,7 +21,7 @@ internal enum class LiteRtThinking(val defaultEnabled: Boolean, val budget: Int)
         fun forModel(option: LocalModelOption?): LiteRtThinking? = when (option) {
             LocalModelCatalogue.QWEN3_0_6B -> QWEN_SMALL
             LocalModelCatalogue.QWEN3_1_7B -> QWEN_LARGE
-            LocalModelCatalogue.GEMMA_4_E2B -> GEMMA_4
+            LocalModelCatalogue.GEMMA_4_E2B, LocalModelCatalogue.GEMMA_4_COMMUNITY -> GEMMA_4
             LocalModelCatalogue.MEDGEMMA_2_E4B -> MEDGEMMA
             else -> null
         }

@@ -1,7 +1,10 @@
 package org.apagar.shared
 
+import org.apagar.shared.domain.model.CommunityEdition
 import org.apagar.shared.domain.model.LocalModelCatalogue
 import org.apagar.shared.domain.model.LocalModelChooser
+import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.model.families
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +13,31 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LocalModelCatalogueTest {
+    @Test
+    fun installedCommunityModelsNeverBecomeAutomaticSelections() {
+        val ids = CommunityEdition.entries.map { it.id }
+        assertNull(LocalModelChooser.defaultModel(ids, { it }) { true })
+        val standard = LocalModelCatalogue.GEMMA_3_270M.id
+        assertEquals(standard, LocalModelChooser.defaultModel(ids + standard, { it }) { it in ids })
+    }
+
+    @Test
+    fun communityGemmaHasItsOwnVerifiedDownloadAndSharesTheStandardRow() {
+        val standard = LocalModelCatalogue.GEMMA_4_E2B
+        val variant = LocalModelCatalogue.GEMMA_4_COMMUNITY
+        assertFalse(variant in LocalModelCatalogue.general)
+        assertTrue(variant.downloadUrl.endsWith("/${variant.fileName}"))
+        assertTrue(Regex("[0-9a-f]{64}").matches(assertNotNull(variant.sha256)))
+        val menu = LocalModelMenu(choices = LocalModelChooser.choices(16L * 1024 * 1024 * 1024))
+        val families = menu.families()
+        assertFalse(families.any { it.standard.id == variant.id })
+        val gemma = families.single { it.standard.id == standard.id }
+        assertEquals(variant.id, gemma.current(variant.id).id)
+        assertEquals(standard.id, gemma.current(null).id)
+        assertEquals(standard.id, gemma.current(standard.id).id)
+        assertEquals(standard.minTotalMemoryBytes, variant.minTotalMemoryBytes)
+    }
+
     @Test
     fun freshInstallStartsOnGemma270mButDoesNotReplaceInstalledModels() {
         val all = LocalModelCatalogue.all

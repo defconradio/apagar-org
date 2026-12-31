@@ -81,7 +81,8 @@ internal fun ModelHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = state.activeModelName ?: "Modelos locales",
+                    text = state.modelMenu.effective?.edition?.let { LocalModelCatalogue.byId(it.baseId)?.displayName }
+                        ?: state.activeModelName ?: "Modelos locales",
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -93,9 +94,7 @@ internal fun ModelHeader(
             when {
                 state.isSwitching -> TimedModelStatus("Cambiando de modelo…", state.activeModelName)
                 state.canChat -> Text(
-                    if (state.modelMenu.effectiveId == LocalModelCatalogue.MEDGEMMA_2_E4B.id) {
-                        "Investigación · No es consejo médico"
-                    } else "En tu dispositivo",
+                    state.modelStatus,
                     style = MaterialTheme.typography.labelMedium,
                     color = HeroDeepBlue,
                 )
@@ -121,6 +120,16 @@ internal fun ModelHeader(
     }
     if (open) ModelChooser(state, actions, onDismiss = { open = false })
 }
+
+private val LocalInferenceUiState.modelStatus: String
+    get() {
+        val edition = modelMenu.effective?.edition
+        return when {
+            edition != null -> "Abliterated · ${edition.runtime}"
+            modelMenu.effectiveId == LocalModelCatalogue.MEDGEMMA_2_E4B.id -> "Investigación · No es consejo médico"
+            else -> "En tu dispositivo"
+        }
+    }
 
 @Suppress("FunctionNaming")
 @Composable
