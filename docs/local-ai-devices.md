@@ -103,9 +103,11 @@ decimal MB and GB for both **Por descargar** and **Descargado**.
 Keep the chat open. **Pausar** retains completed files. Android can resume
 partial transfers; the browser may restart the interrupted file. The browser
 checks estimated site quota, not total disk space. If the files exceed that
-estimate, confirming **Descargar todos** requests persistent storage. Allow
-it in Firefox to lift the default site limit. Each transfer rechecks the
-estimate; completed files are kept if the next file cannot fit. **Descargar todos** stays
+estimate, confirming **Descargar todos** requests persistent storage. Firefox
+may offer a higher limit if you allow it. Even if you decline, the browser
+downloads the smallest files first and rechecks space before each transfer.
+If the next file cannot fit, completed files stay installed. Retry after the
+quota increases to fetch the rest. **Descargar todos** stays
 visible but disabled when all compatible versions are downloaded.
 The adjacent trash icon previews the installed file count and estimated size.
 Confirm **Eliminar todos** to remove downloaded chat models for both runtimes,
@@ -535,7 +537,7 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
 
 1. Start a new chat. Tell Qwen “La palabra clave es AVELLANA.” Wait for a complete
    reply. The message stays visible in the transcript.
-2. Switch to Gemma 3. **Cargando modelo en memoria…** means the cached model is loading.
+2. Switch to Gemma 3. **Cargando en memoria…** means the cached model is loading.
    Wait until preparation finishes before typing or dictating.
 3. Confirm the transcript and context are empty on an accepted switch. No
    keyword should be passed to the new model. Within a single model, up to two
@@ -551,6 +553,17 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
    fairly, wait for preparation to finish, then use the same prompt in a new chat
    for each model. The browser may take time to reclaim memory after worker
    termination.
+5. In Chrome, switch from Nano to a downloaded CPU model once before sending
+   anything, then again after stopping a reply. The new model should open with
+   no Nano text. Reselect Nano and check that it can answer a fresh question.
+   Switching releases the app's session, not Chrome's shared model service.
+   A visible service process alone does not mean a chat session is still open.
+
+Nano availability and local session creation each have a 90-second timeout.
+This limit does not apply to the explicit model download. Run
+`./gradlew :shared:wasmJsBrowserTest` to check delayed creation and active
+stream cancellation with a simulated Prompt API. Those tests do not measure
+Chrome's physical RAM or GPU usage.
 
 ## Follow the WebGPU path
 
