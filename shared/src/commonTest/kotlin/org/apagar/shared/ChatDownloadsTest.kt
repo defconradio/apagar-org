@@ -3,6 +3,7 @@ package org.apagar.shared
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,6 +28,43 @@ import org.apagar.shared.presentation.ChatDownloads
 import org.apagar.shared.presentation.LocalInferenceUiState
 
 class ChatDownloadsTest {
+    @Test
+    fun browserQuotaIsRecheckedAfterConsentAndBeforeEachFile() = runTest {
+        var free = 10_662_943_626L
+        var requests = 0
+        val fetched = mutableListOf<Long>()
+        val queue = object : ModelDownloadQueue() {
+            override val estimatedQuota = true
+            override suspend fun usableBytes() = free
+            override suspend fun requestPersistence() { requests++ }
+            override suspend fun pending() = listOf(
+                3_427_874_272L, 3_106_738_272L, 1_107_409_472L, 1_107_408_832L, 806_058_272L,
+                396_705_472L, 396_704_704L, 253_115_520L, 253_115_424L,
+            ).filterNot { it in fetched }.map { size ->
+                PendingModel(size.toString(), "GGUF", size) {
+                    fetched.add(size)
+                    free -= size
+                    DownloadOutcome.Completed
+                }
+            }
+        }
+        val plan = queue.preview()
+        assertEquals(192_186_614L, plan.remainingBytes - plan.availableBytes)
+        assertTrue(plan.canStart)
+        assertFalse(plan.fits)
+        assertEquals(8, plan.estimatedCount)
+        assertEquals(0, requests)
+        assertIs<DownloadOutcome.Failed>(queue.downloadAll(plan) {})
+        assertEquals(1, requests)
+        assertEquals(8, fetched.size)
+        assertEquals(3_106_738_272L, fetched.last())
+        free = 10_737_418_240L
+        assertEquals(DownloadOutcome.Completed, queue.downloadAll(queue.preview()) {})
+        assertEquals(9, fetched.distinct().size)
+        assertEquals(3_427_874_272L, fetched.last())
+        assertEquals(1, requests)
+    }
+
     @Test
     fun pauseKeepsTheDraftAndRefreshesCompletedFilesWithoutASecondBatch() = runTest {
         val state = MutableStateFlow(LocalInferenceUiState(prompt = "Unsent draft"))

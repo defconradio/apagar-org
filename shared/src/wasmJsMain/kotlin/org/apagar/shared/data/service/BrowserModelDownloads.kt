@@ -25,10 +25,23 @@ private fun storageBudget(): Promise<StorageBudget> = js(
     })()""",
 )
 
+// Firefox can lift the site's group limit. A denial is not a failed file transfer.
+private fun persistStorage(): Promise<JsAny?> = js(
+    """(async () => {
+        try { await navigator.storage.persist(); } catch (_) {}
+    })()""",
+)
+
 internal class BrowserModelDownloads(
     private val worker: BrowserModelWorker,
     private val catalogue: suspend () -> List<BrowserModel>,
 ) : ModelDownloadQueue() {
+    override val estimatedQuota = true
+
+    override suspend fun requestPersistence() {
+        persistStorage().await()
+    }
+
     override suspend fun usableBytes() = storageBudget().await().bytes.toLong()
 
     override suspend fun pending() = catalogue().flatMap { model ->
@@ -48,12 +61,17 @@ internal class BrowserModelDownloads(
         // WebLLM loads weights on download. Never reuse an engine for another model.
         worker.close()
         return try {
-            val result = worker.fileCommand("download", model.id, backend) { report(it.progress?.toFloat()) }
-            if (result?.cached == true) {
-                model.markCached(backend, true)
-                DownloadOutcome.Completed
-            } else {
-                DownloadOutcome.Failed("No se pudo descargar el modelo. Revisa el espacio y la red.")
+            var failure: String? = null
+            val result = worker.fileCommand("download", model.id, backend, { failure = it }) {
+                report(it.progress?.toFloat())
+            }
+            when {
+                result?.cached == true -> {
+                    model.markCached(backend, true)
+                    DownloadOutcome.Completed
+                }
+                failure == "quota" -> DownloadOutcome.Failed("Se alcanzó el límite de almacenamiento del navegador.")
+                else -> DownloadOutcome.Failed("No se pudo descargar el modelo. Revisa el espacio y la red.")
             }
         } finally {
             worker.close()

@@ -49,7 +49,7 @@ internal fun ModelDownloadsSetting(downloads: ChatDownloads, state: LocalInferen
     val enabled = !state.isBusy && !state.isPreparing
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(
-            enabled = enabled && pending.count > 0 && pending.fits,
+            enabled = enabled && pending.canStart,
             onClick = { confirming = true },
         ) { Text("Descargar todos") }
         RemoveAllModels(state, downloads, enabled)
@@ -67,6 +67,8 @@ private fun downloadSummary(state: LocalInferenceUiState, pending: DownloadPlan)
     state.modelMenu.choices.none { it.isAppOwned && it.enabled } -> "No hay modelos compatibles."
     pending.count == 0 -> "Todos los modelos compatibles están descargados."
     pending.availableBytes < 0 -> "No se pudo comprobar el espacio disponible."
+    pending.estimatedCount != null && !pending.fits ->
+        "Con el espacio actual caben ${pending.estimatedCount} de ${pending.count} archivos pendientes."
     !pending.fits -> "Espacio insuficiente. Faltan ${downloadSize(pending.remainingBytes - pending.availableBytes)}."
     else -> "Por descargar · ${downloadSize(pending.remainingBytes)}"
 }
@@ -112,7 +114,15 @@ private fun ConfirmDownloads(plan: DownloadPlan, onDismiss: () -> Unit, onConfir
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Archivos pendientes: ${plan.count} · ${downloadSize(plan.remainingBytes)}")
-                Text("Espacio disponible: ${downloadSize(plan.availableBytes)}")
+                val label = if (plan.estimatedCount != null) "Cuota disponible estimada" else "Espacio disponible"
+                Text("$label: ${downloadSize(plan.availableBytes)}")
+                if (plan.estimatedCount != null && !plan.fits) {
+                    Text(
+                        "Se solicitará almacenamiento persistente. Con la cuota actual caben " +
+                            "${plan.estimatedCount} de ${plan.count} archivos. Se descargarán tantos como sea " +
+                            "posible, empezando por los más pequeños.",
+                    )
+                }
                 Text("Se descargarán solo las versiones compatibles que faltan. Mantén abierto el chat.")
                 if (plan.includesCommunity) Text("Incluye versiones experimentales Abliterated.")
                 if (plan.includesMedGemma) {

@@ -153,8 +153,9 @@ internal class BrowserModelWorker {
         command: String,
         id: String,
         runtime: InferenceBackend,
+        onFailure: (String?) -> Unit = {},
         onUpdate: suspend (WorkerReply) -> Unit = {},
-    ): WorkerReply? = runCommand(runtime, payload(command, id, 1, false), {}, onUpdate)
+    ): WorkerReply? = runCommand(runtime, payload(command, id, 1, false), onFailure, onUpdate)
 
     private suspend fun runCommand(
         runtime: InferenceBackend,

@@ -27,7 +27,7 @@ class ChatDownloads(
 
     fun start(plan: DownloadPlan) {
         val unavailable = state.value.isBusy || state.value.isPreparing
-        if (unavailable || !plan.fits || plan.count == 0) return
+        if (unavailable || !plan.canStart) return
         val initial = ModelDownloadProgress("Comprobando espacio…", 0, plan.count, null)
         state.update { it.copy(batchProgress = initial, notice = null) }
         job = scope.launch {

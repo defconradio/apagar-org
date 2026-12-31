@@ -68,7 +68,10 @@ and MedGemma where supported. It excludes Gemini Nano and voice files. The picke
 decimal MB and GB for both **Por descargar** and **Descargado**.
 Keep the chat open. **Pausar** retains completed files. Android can resume
 partial transfers; the browser may restart the interrupted file. The browser
-checks estimated site quota, not total disk space. **Descargar todos** stays
+checks estimated site quota, not total disk space. If the files exceed that
+estimate, confirming **Descargar todos** requests persistent storage. Allow
+it in Firefox to lift the default site limit. Each transfer rechecks the
+estimate; completed files are kept if the next file cannot fit. **Descargar todos** stays
 visible but disabled when all compatible versions are downloaded.
 The adjacent trash icon previews the installed file count and estimated size.
 Confirm **Eliminar todos** to remove downloaded chat models for both runtimes,
