@@ -119,14 +119,16 @@ just that text, or choose **Copiar todo** to copy the full transcript.
 AI local
 ├── Gemini Nano · managed by the platform
 │   ├── Chrome desktop → Prompt API
-│   └── Android → ML Kit → AICore
+│   └── Android → ML Kit GenAI Prompt API → AICore
+│
+├── Local speech · independent of the chat model
+│   ├── Input → microphone or audio track from an audio/video file
+│   ├── Silero VAD → speech detection · TinyLID → Spanish or English
+│   └── TinyASR → text · Android (64-bit JNI) or browser (WebAssembly)
 │
 ├── Android · LiteRT-LM
-│   ├── Gemma 3 270M · CPU
-│   ├── MedGemma 2 E4B
-│   ├── Qwen3 1.7B
-│   ├── Qwen3 0.6B
-│   └── Gemma 4 E2B
+│   ├── CPU → Gemma 3 270M · default where supported
+│   └── GPU → Qwen3 0.6B / 1.7B, Gemma 4 E2B, MedGemma 2 E4B
 │
 ├── Browser GPU · WebLLM → WebGPU
 │   ├── MedGemma 2 E4B · experimental community conversion
@@ -134,12 +136,17 @@ AI local
 │   └── Gemma 4 E2B
 │
 └── Browser CPU · Wllama → llama.cpp → WebAssembly (GGUF Q4_K_M)
-    ├── Gemma 3 270M
+    ├── Gemma 3 270M · default where supported
     ├── Qwen3 1.7B
     ├── Qwen3 0.6B
     ├── Gemma 3 1B
     └── Gemma 4 E2B
 ```
+
+**ML Kit is for Gemini Nano, not transcription.** TinyASR works without a
+chat model. The microphone can remember a language, but files always use
+automatic detection. A file adds text to the draft; only pressing Send passes
+that text to the selected chat model. No audio or video goes to the chatbot.
 
 For Gemma 4 E2B and Qwen3 0.6B, open **Modelos locales → Motor** and choose
 **Automático**, **CPU** or **WebGPU**. Each model remembers its choice in this
