@@ -1,6 +1,23 @@
 # Changelog
 
-## v0.1.0-alpha.6 - Unreleased
+## v0.1.0-alpha.7 - Unreleased
+
+### Models and storage
+
+- Android build `6` adds **CPU · llama.cpp** on supported 64-bit devices. Gemma 3 1B is now directly below Gemma 4 E2B in the Android and web pickers. Experimental community editions are separate downloads; standard editions remain the default.
+- **Descargar todos** skips installed files. If browser storage is limited, the app requests persistent storage after confirmation, downloads the smallest files first and keeps completed downloads. Retry to finish when more space is available.
+- The trash icon previews the file count and storage used before **Eliminar todos** removes downloaded chat models. It leaves Gemini Nano, voice files and settings intact.
+
+### Chat and voice
+
+- Follow-up questions use separate user and assistant turns across Android and web. Switching away from Chrome Gemini Nano cancels pending work and waits for session cleanup before loading the next model.
+- Automatic microphone language detection waits for stronger evidence before remembering Spanish or English. Audio and video attachments still detect their language independently.
+
+### Android packaging
+
+- Release builds with `-PnativeSymbols` include matching TinyASR and llama.cpp crash symbols for Google Play. These symbols are not installed on the device. The app no longer packages three unused ARMv7 LiteRT libraries.
+
+## v0.1.0-alpha.6 - 2026-12-31
 
 ### Dictate or transcribe on your device
 

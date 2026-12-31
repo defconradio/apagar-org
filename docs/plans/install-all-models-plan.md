@@ -23,3 +23,10 @@ Use one Kotlin GGUF parser and batch queue. Platform adapters only enumerate
 files, report usable space and transfer bytes. The shared trash action lists
 installed app-owned backend files and sizes, asks for confirmation, then uses
 the existing per-file removal paths; exclude system and voice models.
+
+Browser estimates are not device free space. Firefox can raise the site's
+quota on a user-approved persistence request; Chromium can report a rolling
+10 GiB allowance. When the total exceeds the estimate, explain this before
+confirmation, request persistence only on confirmation, then check each
+file against a fresh estimate. Stop before a file that does not fit. Keep
+the whole-queue free-space requirement on Android.

@@ -39,10 +39,44 @@ configuration and your phone, then choose **Run**. After downloading Qwen,
 reopen chat. Gemma 3 270M should be selected where supported. Select Qwen
 again and check that the existing download loads without another transfer.
 
-For a release build, run `./gradlew :androidApp:assembleRelease :androidApp:bundleRelease`.
-Gradle produces an unsigned APK and Android App Bundle. Sign them outside the
-repository before distribution. Install updates through the original channel:
+For Google Play, follow [Native release symbols](#native-release-symbols).
+Gradle produces unsigned artifacts. Sign them outside the repository before
+distribution. Install updates through the original channel:
 debug, GitHub and Google Play builds can use different signing certificates.
+
+## Native release symbols
+
+On Linux, set `ANDROID_NDK_HOME` to NDK r27d (27.3.13750724). Use GNU binutils,
+Python 3.9+, CMake, Ninja and Rust 1.101 with both Android targets. Ordinary
+debug builds use the checked-in stripped libraries and need no native tools.
+
+```bash
+rustup target add aarch64-linux-android x86_64-linux-android
+scripts/build_voice_android.sh
+scripts/build_llama_android.sh
+./gradlew -PnativeSymbols :androidApp:bundleRelease :androidApp:mergeReleaseNativeDebugMetadata
+python3 scripts/verify_android_symbols.py \
+  androidApp/build/outputs/bundle/release/androidApp-release.aab \
+  androidApp/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+```
+
+The two rebuild scripts update `jniLibs` and preserve unstripped copies under
+`build/{voice,llama}-tools/symbols/`. Skip rebuilding if the matching copies
+already exist. Do not run `clean` in between. `-PnativeSymbols` rejects stale
+or missing copies. Without the flag the regular build **omits** these symbols.
+Add `:androidApp:assembleRelease` to the Gradle command for a universal APK.
+
+The AAB includes Play metadata, not additional installed libraries. Archive
+the ZIP with the exact signed bundle and R8 mapping off Git. Re-run verification
+with the signed AAB before upload. Use the ZIP only for the matching release;
+it cannot repair Alpha 6. See [Google Play's symbol instructions](https://developer.android.com/build/include-native-symbols).
+
+Only TinyASR and llama.cpp have source lines for both 64-bit ABIs. The
+LiteRT-LM 0.21.0 AAR, LiteRT 2.5.0 and AndroidX libraries are already stripped.
+No matching symbol package was found on Google Maven or in the upstream
+LiteRT-LM release. Play may still report incomplete vendor coverage. Recheck
+the 32-bit exclusions if LiteRT-LM adds a 32-bit JNI bridge or another
+dependency starts using LiteRT directly.
 
 ## Android CPU
 
@@ -68,7 +102,12 @@ and MedGemma where supported. It excludes Gemini Nano and voice files. The picke
 decimal MB and GB for both **Por descargar** and **Descargado**.
 Keep the chat open. **Pausar** retains completed files. Android can resume
 partial transfers; the browser may restart the interrupted file. The browser
-checks estimated site quota, not total disk space. **Descargar todos** stays
+checks estimated site quota, not total disk space. If the files exceed that
+estimate, confirming **Descargar todos** requests persistent storage. Firefox
+may offer a higher limit if you allow it. Even if you decline, the browser
+downloads the smallest files first and rechecks space before each transfer.
+If the next file cannot fit, completed files stay installed. Retry after the
+quota increases to fetch the rest. **Descargar todos** stays
 visible but disabled when all compatible versions are downloaded.
 The adjacent trash icon previews the installed file count and estimated size.
 Confirm **Eliminar todos** to remove downloaded chat models for both runtimes,
@@ -498,7 +537,7 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
 
 1. Start a new chat. Tell Qwen “La palabra clave es AVELLANA.” Wait for a complete
    reply. The message stays visible in the transcript.
-2. Switch to Gemma 3. **Cargando modelo en memoria…** means the cached model is loading.
+2. Switch to Gemma 3. **Cargando en memoria…** means the cached model is loading.
    Wait until preparation finishes before typing or dictating.
 3. Confirm the transcript and context are empty on an accepted switch. No
    keyword should be passed to the new model. Within a single model, up to two
@@ -514,6 +553,17 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
    fairly, wait for preparation to finish, then use the same prompt in a new chat
    for each model. The browser may take time to reclaim memory after worker
    termination.
+5. In Chrome, switch from Nano to a downloaded CPU model once before sending
+   anything, then again after stopping a reply. The new model should open with
+   no Nano text. Reselect Nano and check that it can answer a fresh question.
+   Switching releases the app's session, not Chrome's shared model service.
+   A visible service process alone does not mean a chat session is still open.
+
+Nano availability and local session creation each have a 90-second timeout.
+This limit does not apply to the explicit model download. Run
+`./gradlew :shared:wasmJsBrowserTest` to check delayed creation and active
+stream cancellation with a simulated Prompt API. Those tests do not measure
+Chrome's physical RAM or GPU usage.
 
 ## Follow the WebGPU path
 

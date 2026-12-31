@@ -5,12 +5,15 @@ package org.apagar.shared.data.service
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apagar.shared.domain.model.DeviceSupport
@@ -24,17 +27,13 @@ import org.apagar.shared.domain.model.PlatformModel
 import org.apagar.shared.domain.service.ChatTurn
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.TurnBasedEngine
-import kotlin.js.ExperimentalWasmJsInterop
-import kotlin.js.JsAny
-import kotlin.js.JsString
-import kotlin.js.Promise
-import kotlin.js.js
 
 private const val STATUS_AVAILABLE = "available"
 private const val STATUS_DOWNLOADABLE = "downloadable"
 private const val STATUS_DOWNLOADING = "downloading"
 private const val MIN_CHROME_VERSION = 148
 private const val POLL_INTERVAL_MS = 200L
+private const val AVAILABILITY_TIMEOUT_MS = 90_000L
 
 /** Poll cadence while draining streamed tokens; small enough to read as a typewriter effect. */
 private const val STREAM_POLL_MS = 50L
@@ -57,7 +56,9 @@ private fun outdatedChrome(): DeviceSupport = DeviceSupport(
 @Suppress("TooGenericExceptionCaught")
 private suspend fun availabilitySupport(): DeviceSupport =
     try {
-        val status = jsStringToKotlin(nanoAvailability().await())
+        val status = withTimeoutOrNull(AVAILABILITY_TIMEOUT_MS) {
+            jsStringToKotlin(nanoAvailability().await())
+        } ?: error("Gemini Nano availability timed out")
         val availability = toAvailability(status)
         DeviceSupport(
             availability = availability,
@@ -79,16 +80,18 @@ private suspend fun availabilitySupport(): DeviceSupport =
 @Suppress("TooGenericExceptionCaught")
 private suspend fun CoroutineScope.downloadAndWait(onProgress: (Float?) -> Unit): DownloadOutcome =
     try {
+        val session = beginModelDownload()
         val monitor = launch {
             while (true) {
-                onProgress(currentDownloadProgress().toFloat())
+                onProgress(session.progress.toFloat())
                 delay(POLL_INTERVAL_MS)
             }
         }
         try {
-            beginModelDownload().await()
+            session.ready.await()
         } finally {
             monitor.cancel()
+            session.destroy()
         }
         onProgress(1f)
         DownloadOutcome.Completed
@@ -128,8 +131,22 @@ private fun toAvailability(status: String): EngineAvailability = when (status) {
  */
 class ChromePromptLlmEngine : TurnBasedEngine {
 
+    private var operation: Job? = null
     private var warmedSession: LanguageModelSession? = null
     private var lastSupport: DeviceSupport? = null
+
+    // Own only the child scope, never the caller's job. Stop can race the next selection.
+    private suspend fun <T> runOperation(block: suspend CoroutineScope.() -> T): T = coroutineScope {
+        val previous = operation
+        val current = coroutineContext.job
+        operation = current
+        try {
+            previous?.cancelAndJoin()
+            block()
+        } finally {
+            if (operation === current) operation = null
+        }
+    }
 
     private fun browserIssue(): DeviceSupport? = when {
         !isSecureContext() -> DeviceSupport(
@@ -144,7 +161,10 @@ class ChromePromptLlmEngine : TurnBasedEngine {
     }
 
     override suspend fun support(): DeviceSupport =
-        browserIssue() ?: availabilitySupport().also { lastSupport = it }
+        browserIssue() ?: availabilitySupport().also { support ->
+            // Keep the picker retryable after a transient Chrome failure.
+            lastSupport = support.takeUnless { it.reason == InferenceUnavailableReason.TEMPORARY_ERROR }
+        }
 
     override suspend fun modelMenu(): LocalModelMenu {
         val requirements = listOf(
@@ -168,7 +188,7 @@ class ChromePromptLlmEngine : TurnBasedEngine {
     }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome =
-        coroutineScope {
+        runOperation {
             when (support().availability) {
                 // Chrome may have finished a browser-wide download since the button appeared.
                 EngineAvailability.AVAILABLE -> DownloadOutcome.Completed
@@ -182,9 +202,9 @@ class ChromePromptLlmEngine : TurnBasedEngine {
      * dominates the first request's latency, and it is wasted work to pay it after the click.
      */
     @Suppress("TooGenericExceptionCaught")
-    override suspend fun warmUp(): Boolean {
+    override suspend fun warmUp(): Boolean = runOperation {
         if (warmedSession != null || support().availability != EngineAvailability.AVAILABLE) {
-            return warmedSession != null
+            return@runOperation warmedSession != null
         }
         warmedSession = try {
             createSession()
@@ -194,32 +214,37 @@ class ChromePromptLlmEngine : TurnBasedEngine {
             Napier.w("No se pudo precalentar la sesión local", e)
             null
         }
-        return warmedSession != null
+        warmedSession != null
     }
 
     @Suppress("TooGenericExceptionCaught")
     override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
-        if (support().availability != EngineAvailability.AVAILABLE) {
-            return@flow
-        }
-        val session = try {
-            takeSession(turn)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            emit(GenerationChunk.Failure("No se pudo iniciar la sesión de Gemini Nano."))
-            return@flow
-        }
-        try {
-            emitStream(session, turn.currentPrompt)
-        } finally {
-            clearStreamState()
-            session.destroy()
+        runOperation {
+            if (support().availability != EngineAvailability.AVAILABLE) return@runOperation
+            val session = try {
+                takeSession(turn)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                emit(GenerationChunk.Failure("No se pudo iniciar la sesión de Gemini Nano."))
+                return@runOperation
+            }
+            try {
+                emitStream(session, turn.currentPrompt)
+            } finally {
+                session.destroy()
+            }
         }
     }
 
-    /** Destroys the unused pre-warmed session so it does not outlive the screen. */
+    override suspend fun releaseForSwitch() {
+        val active = operation
+        close()
+        active?.join()
+    }
+
     override fun close() {
+        operation?.cancel()
         warmedSession?.destroy()
         warmedSession = null
     }
@@ -232,34 +257,34 @@ class ChromePromptLlmEngine : TurnBasedEngine {
         warmed?.destroy()
         return createSession(turn.history)
     }
+}
 
-    /** Emits cumulative snapshots until the stream closes, so partial text renders immediately. */
-    private suspend fun FlowCollector<GenerationChunk>.emitStream(session: LanguageModelSession, prompt: String) {
-        val accumulator = StreamingTextAccumulator()
-        startStreamPump(session, prompt)
-        withTimeoutOrNull(STREAM_TIMEOUT_MS) {
-            while (!isStreamDone()) {
-                delay(STREAM_POLL_MS)
-                emitPendingChunks(accumulator)
-            }
-        }
-        emitPendingChunks(accumulator)
-        // A partial reply from a failed stream must not become the next turn's history.
-        when {
-            !isStreamDone() -> emit(GenerationChunk.Failure("Gemini Nano tardó demasiado. Vuelve a intentarlo."))
-            streamFailed() -> emit(GenerationChunk.Failure("Gemini Nano no pudo completar la respuesta."))
-            accumulator.text().isEmpty() -> emit(GenerationChunk.Text(""))
+/** Emits cumulative snapshots until the stream closes, so partial text renders immediately. */
+private suspend fun FlowCollector<GenerationChunk>.emitStream(session: LanguageModelSession, prompt: String) {
+    val accumulator = StreamingTextAccumulator()
+    session.start(prompt)
+    withTimeoutOrNull(STREAM_TIMEOUT_MS) {
+        while (!session.done) {
+            delay(STREAM_POLL_MS)
+            emitPendingChunks(session, accumulator)
         }
     }
-
-    private suspend fun FlowCollector<GenerationChunk>.emitPendingChunks(
-        accumulator: StreamingTextAccumulator,
-    ) {
-        var chunk = shiftStreamChunk()
-        while (chunk.isNotEmpty()) {
-            emit(GenerationChunk.Text(accumulator.append(chunk)))
-            chunk = shiftStreamChunk()
-        }
+    emitPendingChunks(session, accumulator)
+    // A partial reply from a failed stream must not become the next turn's history.
+    when {
+        !session.done -> emit(GenerationChunk.Failure("Gemini Nano tardó demasiado. Vuelve a intentarlo."))
+        session.failed -> emit(GenerationChunk.Failure("Gemini Nano no pudo completar la respuesta."))
+        accumulator.text().isEmpty() -> emit(GenerationChunk.Text(""))
     }
+}
 
+private suspend fun FlowCollector<GenerationChunk>.emitPendingChunks(
+    session: LanguageModelSession,
+    accumulator: StreamingTextAccumulator,
+) {
+    var chunk = session.shift()
+    while (chunk.isNotEmpty()) {
+        emit(GenerationChunk.Text(accumulator.append(chunk)))
+        chunk = session.shift()
+    }
 }

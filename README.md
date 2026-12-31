@@ -161,6 +161,17 @@ downloads are separate and always explicit. See [how Automatic chooses](docs/loc
 The two Gemma 3 models always use the browser CPU, even on devices with WebGPU.
 Each worker runs on the device displaying the page, not the web server.
 
+In **Ajustes del chat → Modelos locales**, **Descargar todos** shows the
+remaining download size. Android checks space for the entire batch. Browsers
+can download a smaller batch when the site quota is tight. The trash icon
+previews what **Eliminar todos** would remove. Neither action includes voice
+files or Gemini Nano.
+
+Changing models starts a fresh conversation and releases the previous chat
+runtime. This does not delete downloaded files. Chrome can keep shared Nano
+weights in memory after the app releases its session.
+[Check model switching and context](docs/local-ai-devices.md#check-switching-and-context).
+
 ### Which model can I use?
 
 | Model | Android app | Chrome desktop | Firefox | Safari | Native iOS app |
