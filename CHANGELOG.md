@@ -1,6 +1,13 @@
 # Changelog
 
-## v0.1.0-alpha.6 - Unreleased
+## v0.1.0-alpha.7 - Unreleased
+
+- Android build `6` adds an on-device llama.cpp CPU option for supported GGUF models. The model picker keeps standard and experimental community editions separate.
+- **Descargar todos** skips installed files. If browser storage is limited, it downloads the smallest files first. The trash icon previews the space recoverable before removing app-managed chat models.
+- Follow-up questions now use separate conversation turns on Android and web. Automatic microphone language detection waits for more speech before deciding between Spanish and English.
+- Android release builds can include matching TinyASR and llama.cpp crash symbols for Google Play. No chat or speech models are bundled.
+
+## v0.1.0-alpha.6
 
 ### Dictate or transcribe on your device
 
