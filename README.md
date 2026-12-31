@@ -71,8 +71,8 @@ microphone access and start dictating. Automatic mode buffers the opening words
 while TinyLID checks for consistent Spanish or English speech. It can take up
 to 4.5 seconds after initial silence. Finishing early processes the audio right
 away. If a short, undecided recording produces no words, both platforms retry
-the other language locally. Only strong, confirmed guesses with a transcript
-are remembered on this device; later recordings then skip detection.
+the other language locally. After a successful dictation, this device remembers
+the detected language so later recordings skip detection.
 Hold the microphone to choose **Español**, **English**, or **Detectar y recordar**
 to detect again. The same choices are available in **Ajustes del chat**.
 Tap the send arrow to finish dictation and send the final text to the local

@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.1.0-alpha.7 - Unreleased
+## v0.1.0-alpha.8 - Unreleased
+
+- Android build `7` and web restore **Detectar y recordar**. After a successful microphone dictation, the next recording reuses the detected language. Select **Detectar y recordar** again to repeat detection.
+- Manual language selection, microphone buffering and independent audio/video attachment detection are unchanged.
+
+## v0.1.0-alpha.7
 
 ### Models and storage
 
