@@ -68,6 +68,7 @@ interface LlmEngine {
 
     /** Available only for engines with independent CPU and GPU variants. */
     val backendControl: BackendControl? get() = null
+    val modelDownloads: ModelDownloads? get() = null
 
     /**
      * The models this engine can offer the user, together with the one that will answer.

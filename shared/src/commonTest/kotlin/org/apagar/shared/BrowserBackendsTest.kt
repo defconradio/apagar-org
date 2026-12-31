@@ -14,6 +14,19 @@ class BrowserBackendsTest {
     private val options = BrowserBackends(BackendPreference.AUTO, gpu.backend, cpu, gpu)
 
     @Test
+    fun androidAvoidsRedownloadingAndKeepsLiteRtAsTheTieBreaker() {
+        val gguf = cpu.copy(backend = InferenceBackend.LLAMA_CPU, decodeRate = null)
+        val lite = gpu.copy(backend = InferenceBackend.GEMMA_LITERT, decodeRate = null)
+        val android = BrowserBackends(BackendPreference.AUTO, lite.backend, gguf, lite)
+        assertEquals(lite, android.resolve(BackendPreference.AUTO))
+        assertEquals(gguf, android.copy(gpu = lite.copy(cached = false)).resolve(BackendPreference.AUTO))
+        assertEquals(gguf, android.resolve(BackendPreference.CPU))
+        assertEquals(lite, android.resolve(BackendPreference.LITERT))
+        assertNull(android.resolve(BackendPreference.WEBGPU))
+        assertNull(options.resolve(BackendPreference.LITERT))
+    }
+
+    @Test
     fun autoComparesMeasuredRatesOnlyWhenBothAreKnown() {
         assertEquals(cpu, options.resolve(BackendPreference.AUTO))
         val unmeasured = options.copy(gpu = gpu.copy(decodeRate = null))

@@ -9,9 +9,14 @@ import org.apagar.shared.domain.model.CommunityEdition
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.LocalModelCatalogue
+import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.model.ModelChoice
+import org.apagar.shared.domain.model.downloadLabel
+import org.apagar.shared.domain.model.downloadSize
 
-private data class Weights(val bytes: Long, val description: String)
+private data class Weights(val bytes: Long, val detail: String? = null) {
+    val description get() = listOfNotNull(downloadSize(bytes), detail).joinToString(" · ")
+}
 
 /** Each browser runtime uses different weights, even when the model ID is the same. */
 internal class BrowserModel private constructor(
@@ -27,7 +32,7 @@ internal class BrowserModel private constructor(
     private val weights get() = checkNotNull(if (cpu) cpuWeights else gpuWeights)
     val weightBytes get() = weights.bytes
     val requirements get() = when {
-        !cpu -> weights.description
+        !cpu -> "WebGPU · ${weights.description}"
         legacy && !cached -> "La versión ONNX anterior no es compatible. Descarga GGUF · ${weights.description}"
         else -> "CPU (WASM) · GGUF · ${weights.description}"
     }
@@ -35,6 +40,7 @@ internal class BrowserModel private constructor(
     private val variants = mutableMapOf<InferenceBackend, BrowserVariant>()
     private val active get() = variants.getValue(backend)
     val cached get() = active.cached
+    val pendingDownloads get() = variants.values.filter { !it.cached && it.blockedReason == null }
     private val blockedReason get() = active.blockedReason
     private var legacy = false
 
@@ -119,16 +125,8 @@ internal class BrowserModel private constructor(
 
     private fun subtitle(): String {
         val runtime = if (cpu) "CPU (WASM)" else "WebGPU"
-        val state = when {
-            cached -> "$runtime · Descargado en este navegador"
-            cpu -> requirements
-            else -> "$runtime · ${weights.description}"
-        }
-        return when (backends?.installed?.size) {
-            2 -> "$runtime · CPU y WebGPU descargados"
-            1 -> if (cached) state else "$state · ${if (cpu) "WebGPU" else "CPU"} descargado"
-            else -> state
-        }
+        val status = downloadLabel(weightBytes, cached)
+        return if (CommunityEdition.byId(id) == null) "$status · $runtime" else status
     }
 
     fun choice() = ModelChoice(
@@ -165,72 +163,42 @@ internal class BrowserModel private constructor(
 
     companion object {
         private const val QWEN_GPU_BYTES = 335_372_288L
-        private const val QWEN_CPU_BYTES = 396_705_472L
-        private const val QWEN_1_7B_BYTES = 1_107_409_472L
         private const val GEMMA_4_GPU_BYTES = 2_797_577_798L
-        private const val GEMMA_4_CPU_BYTES = 3_106_738_272L
         private const val MEDGEMMA_BYTES = 4_458_180_626L
-        private const val GEMMA_270M_BYTES = 253_115_424L
-        private const val GEMMA_1B_BYTES = 806_058_272L
-        private const val COMMUNITY_270M_BYTES = 253_115_520L
-        private const val COMMUNITY_E2B_BYTES = 3_427_874_272L
-        private const val COMMUNITY_1_7B_BYTES = 1_107_408_832L
-        private const val COMMUNITY_0_6B_BYTES = 396_704_704L
 
-        private fun communityCpu(edition: CommunityEdition, bytes: Long, thinking: Boolean? = null) =
-            BrowserModel(
-                edition.id,
-                "${checkNotNull(LocalModelCatalogue.byId(edition.baseId)).displayName} · Abliterated CPU",
-                cpuWeights = Weights(bytes, "${bytes / BYTES_PER_MB} MB · ${edition.publisher}"),
-                cpuThinkingDefault = thinking,
-            )
+        private fun fromGguf(file: LocalModelOption): BrowserModel {
+            val edition = CommunityEdition.byId(file.id)
+            val gpu = when (file.id) {
+                LocalModelCatalogue.GEMMA_4_E2B.id -> Weights(GEMMA_4_GPU_BYTES, "~4 GB de memoria gráfica")
+                LocalModelCatalogue.QWEN3_0_6B.id -> Weights(QWEN_GPU_BYTES, "~2 GB de memoria gráfica")
+                else -> null
+            }
+            val detail = when (file.id) {
+                LocalModelCatalogue.GEMMA_4_E2B.id -> "Solo texto"
+                LocalModelCatalogue.GEMMA_3_270M.id -> "La opción más ligera"
+                else -> edition?.publisher
+            }
+            val thinking = when (edition?.baseId ?: file.id) {
+                LocalModelCatalogue.QWEN3_0_6B.id -> true
+                LocalModelCatalogue.QWEN3_1_7B.id, LocalModelCatalogue.GEMMA_4_E2B.id -> false
+                else -> null
+            }
+            return BrowserModel(file.id, file.displayName, gpu, Weights(file.sizeBytes, detail), thinking)
+        }
 
-        private const val BYTES_PER_MB = 1_000_000
-
-        fun catalogue() = listOf(
-            BrowserModel(
-                LocalModelCatalogue.GEMMA_4_E2B.id,
-                LocalModelCatalogue.GEMMA_4_E2B.displayName,
-                gpuWeights = Weights(GEMMA_4_GPU_BYTES, "2,8 GB de descarga · ~4 GB de memoria gráfica"),
-                cpuWeights = Weights(GEMMA_4_CPU_BYTES, "~3,1 GB de descarga · Solo texto"),
-                cpuThinkingDefault = false,
-            ),
-            BrowserModel(
-                "gemma-3-270m", "Gemma 3 270M",
-                cpuWeights = Weights(GEMMA_270M_BYTES, "~253 MB de descarga · La opción más ligera"),
-            ),
-            BrowserModel(
-                "gemma-3-1b", "Gemma 3 1B",
-                cpuWeights = Weights(GEMMA_1B_BYTES, "~806 MB de descarga"),
-            ),
-            BrowserModel(
-                "qwen3-1.7b", "Qwen3 1.7B",
-                cpuWeights = Weights(QWEN_1_7B_BYTES, "~1.11 GB download"),
-                cpuThinkingDefault = false,
-            ),
-            BrowserModel(
-                LocalModelCatalogue.QWEN3_0_6B.id,
-                LocalModelCatalogue.QWEN3_0_6B.displayName,
-                gpuWeights = Weights(QWEN_GPU_BYTES, "350 MB de descarga · ~2 GB de memoria gráfica"),
-                cpuWeights = Weights(QWEN_CPU_BYTES, "~397 MB de descarga"),
-                cpuThinkingDefault = true,
-            ),
+        fun catalogue() = ggufModels(GGUF_CATALOGUE).values.map(::fromGguf) + listOf(
             BrowserModel(
                 LocalModelCatalogue.MEDGEMMA_2_E4B.id,
                 LocalModelCatalogue.MEDGEMMA_2_E4B.displayName,
                 gpuWeights = Weights(
                     MEDGEMMA_BYTES,
-                    "4,46 GB · Conversión experimental de adrboaventura · Solo texto",
+                    "Conversión experimental de adrboaventura · Solo texto",
                 ),
             ),
-            communityCpu(CommunityEdition.GEMMA_SMALL, COMMUNITY_270M_BYTES),
-            communityCpu(CommunityEdition.GEMMA_4, COMMUNITY_E2B_BYTES, thinking = false),
-            communityCpu(CommunityEdition.QWEN_LARGE, COMMUNITY_1_7B_BYTES, thinking = false),
-            communityCpu(CommunityEdition.QWEN_SMALL, COMMUNITY_0_6B_BYTES, thinking = true),
             BrowserModel(
                 CommunityEdition.QWEN_GPU.id,
-                "Qwen3 0.6B · Abliterated WebGPU",
-                gpuWeights = Weights(QWEN_GPU_BYTES, "~350 MB · Jay0628 · WebGPU FP16"),
+                "${LocalModelCatalogue.QWEN3_0_6B.displayName} · Abliterated WebGPU",
+                gpuWeights = Weights(QWEN_GPU_BYTES, "Jay0628 · WebGPU FP16"),
             ),
         )
     }

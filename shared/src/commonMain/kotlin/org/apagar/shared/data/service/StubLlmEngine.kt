@@ -40,7 +40,7 @@ class StubLlmEngine : LlmEngine {
             ModelChoice(
                 id = model.id,
                 displayName = model.displayName,
-                subtitle = model.sizeGigabytes,
+                subtitle = model.sizeLabel,
                 enabled = false,
                 blockedReason = when (model) {
                     LocalModelCatalogue.GEMMA_3_270M, LocalModelCatalogue.QWEN3_1_7B ->

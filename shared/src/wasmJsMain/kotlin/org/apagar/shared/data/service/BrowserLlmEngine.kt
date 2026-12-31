@@ -25,6 +25,10 @@ internal class BrowserLlmEngine : TurnBasedEngine {
     private val models = BrowserModel.catalogue()
     private var model = models.first()
     private val worker = BrowserModelWorker()
+    override val modelDownloads = BrowserModelDownloads(worker) {
+        initialize()
+        models
+    }
     private var initialized = false
 
     private suspend fun initialize() {

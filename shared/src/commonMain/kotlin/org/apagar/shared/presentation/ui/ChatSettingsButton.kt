@@ -63,6 +63,7 @@ internal fun ChatSettingsButton(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GlobalPromptField(draft, tooLong) { draft = it }
+                actions.downloads?.let { ModelDownloadsSetting(it, state) }
                 state.voice?.let { voice ->
                     if (voice.phase == VoicePhase.DOWNLOADING) {
                         VoiceInstallProgress(voice.progress) { actions.onVoice(VoiceAction.CANCEL) }
@@ -133,7 +134,7 @@ private fun CpuOptions(
     Text(
         when {
             !settings.sharedMemory -> "Solo 1 hilo: el navegador no permite memoria compartida en esta página."
-            settings.available == 1 -> "El navegador solo ofrece 1 hilo."
+            settings.available == 1 -> "Solo hay 1 hilo disponible."
             busy -> "Espera a que termine la operación para cambiar los hilos."
             else -> "${settings.available} hilos detectados. Cambiarlos vuelve a cargar el modelo."
         },

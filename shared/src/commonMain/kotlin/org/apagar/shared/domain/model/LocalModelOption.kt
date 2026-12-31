@@ -23,17 +23,12 @@ data class LocalModelOption(
     /** When present, both the digest and size are exact and checked before installation. */
     val sha256: String? = null,
 ) {
-    /** The download size in megabytes, rounded, for display. */
-    val sizeMegabytes: Long get() = sizeBytes / BYTES_PER_MEGABYTE
-
-    /** The download size, phrased for a chooser row. */
-    val sizeGigabytes: String get() = "${sizeMegabytes} MB"
+    val sizeLabel: String get() = downloadSize(sizeBytes)
 
     /** The RAM this option needs, in whole gigabytes, phrased for a chooser row. */
     val requiredMemoryGigabytes: Long get() = minTotalMemoryBytes / BYTES_PER_GIGABYTE
 
     private companion object {
-        const val BYTES_PER_MEGABYTE = 1024L * 1024L
         const val BYTES_PER_GIGABYTE = 1024L * 1024L * 1024L
     }
 }
@@ -64,10 +59,11 @@ object LocalModelCatalogue {
         id = "gemma-4-e2b",
         displayName = "Gemma 4 E2B",
         downloadUrl =
-            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/" +
-                "gemma-4-E2B-it.litertlm",
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+                "c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm",
         fileName = "gemma-4-E2B-it.litertlm",
-        sizeBytes = 2_366_900_000L,
+        sizeBytes = 2_481_831_936L,
+        sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
         minTotalMemoryBytes = 10L * 1024 * 1024 * 1024,
     )
 
@@ -92,6 +88,7 @@ object LocalModelCatalogue {
                 "8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         fileName = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         sizeBytes = 343_490_560L,
+        sha256 = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
         minTotalMemoryBytes = 4L * 1024 * 1024 * 1024,
     )
 
@@ -104,6 +101,7 @@ object LocalModelCatalogue {
                 "317037f744f67e02cd798c8faf881ca5a6e04141/gemma3-270m-it-q8.litertlm",
         fileName = "gemma3-270m-it-q8.litertlm",
         sizeBytes = 304_005_120L,
+        sha256 = "757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63",
         minTotalMemoryBytes = 3L * 1024 * 1024 * 1024,
     )
 

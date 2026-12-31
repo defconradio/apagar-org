@@ -44,6 +44,50 @@ Gradle produces an unsigned APK and Android App Bundle. Sign them outside the
 repository before distribution. Install updates through the original channel:
 debug, GitHub and Google Play builds can use different signing certificates.
 
+## Android CPU
+
+On ARM64 and x86-64, choose **Modelos locales → Motor → CPU · llama.cpp**.
+Gemma 3 1B is GGUF-only; MedGemma stays on LiteRT-LM. **Automático** uses
+the installed standard file, preferring LiteRT-LM if both or neither are
+installed. Gemma 3 270M also runs on CPU under LiteRT-LM. Other LiteRT-LM
+exports use the GPU. A failed load never downloads a different file.
+
+Android and browser CPU use the same nine URL, size and SHA-256 pins in
+`shared/gguf/gguf-models.json`, but keep separate app-private caches. Each
+download requires confirmation. Changing runtimes for one standard model
+keeps the conversation; changing editions starts a new one. Use **Ajustes
+del chat** to set CPU threads. Android GGUF uses direct answers without a
+Thinking toggle. The native limit is 4,096 input tokens including the chat
+template and 512 generated tokens. Actual tokenization can exceed the UI
+estimate. Shorten the input if it does.
+
+In **Ajustes del chat → Modelos locales → Descargar todos**, check the
+remaining size before confirming. This includes compatible GGUF files plus
+LiteRT-LM on Android or WebGPU in the browser, including experimental editions
+and MedGemma where supported. It excludes Gemini Nano and voice files. The picker uses
+decimal MB and GB for both **Por descargar** and **Descargado**.
+Keep the chat open. **Pausar** retains completed files. Android can resume
+partial transfers; the browser may restart the interrupted file. The browser
+checks estimated site quota, not total disk space. **Descargar todos** stays
+visible but disabled when all compatible versions are downloaded.
+The adjacent trash icon previews the installed file count and estimated size.
+Confirm **Eliminar todos** to remove downloaded chat models for both runtimes,
+including community editions, without deleting voice files, Nano, the chat or preferences.
+
+To rebuild the bundled JNI binaries on Linux, set `ANDROID_NDK_HOME` to
+NDK r27d and run `scripts/build_llama_android.sh` with CMake and Ninja.
+It verifies the pinned source archive and keeps unstripped libraries in
+`build/llama-tools/symbols/<abi>/`. Only the stripped, 16 KiB-aligned
+libraries ship. The CPU runtime has no HTTP service or bundled weights.
+
+With the debug app, test APK and standard Gemma 3 270M GGUF already installed,
+exercise cancellation, a fresh follow-up and switching back to LiteRT-LM:
+
+```bash
+adb shell am instrument -w -e class org.apagar.androidApp.LlamaDeviceTest \
+  -e gguf gemma-3-270m org.apagar.androidApp.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## Serve the Wasm build
 
 For quick local iterations, build the development bundle from the repository root:
@@ -127,7 +171,7 @@ never chosen by **Automático**. Select a specific edition, then use the
 download button. Changing editions starts a new chat. Expand the same menu
 to return to **Estándar** or delete an edition independently.
 
-| Model | Browser CPU (GGUF) | Browser WebGPU | Android (LiteRT-LM) |
+| Model | Browser + Android CPU (GGUF) | Browser WebGPU | Android (LiteRT-LM) |
 |---|---|---|---|
 | Gemma 3 270M | Huihui, 253 MB | — | — |
 | Gemma 4 E2B | Huihui, 3.43 GB | — | csabag76, 2.59 GB |
@@ -460,10 +504,11 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
    keyword should be passed to the new model. Within a single model, up to two
    complete exchanges fit in a 1,024-token estimated history budget.
    **Ajustes del chat → Prompt global** optionally prefixes your own instructions
-   to the current question. Leave it empty to disable it. Wllama, WebLLM and
-   LiteRT-LM receive previous questions and answers as separate chat turns, not
-   as a transcript pasted into the latest question. Stopped and failed replies
-   are excluded. WebLLM and LiteRT reset their internal chat before generation
+   to the current question. Leave it empty to disable it. Gemini Nano (Chrome
+   Prompt API and Android ML Kit), Wllama, WebLLM, llama.cpp and LiteRT-LM
+   receive previous questions and answers as separate chat turns, not as a
+   transcript pasted into the latest question. Stopped and failed replies are
+   excluded. WebLLM and LiteRT reset their internal chat before generation
    without reloading the weights.
 4. Tap the **Nuevo chat** button in the header to clear the chat. To compare speed
    fairly, wait for preparation to finish, then use the same prompt in a new chat

@@ -4,6 +4,7 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.InferenceMetrics
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.service.ModelDownloadProgress
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 
 /** Sender role for a message in the on-device chat feed. */
@@ -46,6 +47,7 @@ data class LocalInferenceUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,
+    val batchProgress: ModelDownloadProgress? = null,
     val isDeleting: Boolean = false,
     val downloadProgress: Float? = null,
     val notice: String? = null,
@@ -62,7 +64,8 @@ data class LocalInferenceUiState(
     val isPreparing: Boolean get() = modelLoad == ModelLoadState.LOADING
     val isInstallingVoice: Boolean get() = includeVoice && modelLoad == ModelLoadState.READY
     val isBusy: Boolean
-        get() = isSwitching || isDownloading || isDeleting || isRunning || isInstallingVoice || voice?.busy == true
+        get() = isSwitching || isDownloading || isDeleting || isRunning || batchProgress != null ||
+            isInstallingVoice || voice?.busy == true
     val canSelectModel: Boolean get() = !isBusy || pendingModelId != null
     val selectedModelId: String? get() = pendingModelId ?: modelMenu.effectiveId
     val canEdit: Boolean

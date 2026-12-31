@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -15,27 +16,30 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.apagar.shared.domain.model.BackendPreference
+import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.model.InferenceBackend
 import org.apagar.shared.domain.model.InferenceUnavailableReason
-import org.apagar.shared.domain.model.LocalModelCatalogue
-import org.apagar.shared.domain.model.LocalModelChooser
 import org.apagar.shared.domain.model.LocalModelMenu
 import org.apagar.shared.domain.model.LocalModelOption
 import org.apagar.shared.domain.model.LocalModelSelection
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository
+import org.apagar.shared.domain.service.BackendControl
 import org.apagar.shared.domain.service.ChatExchange
 import org.apagar.shared.domain.service.ChatTurn
+import org.apagar.shared.domain.service.CpuControl
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.ModelDownloads
 import org.apagar.shared.domain.service.ThinkingControl
 import org.apagar.shared.domain.service.TurnBasedEngine
 
 /**
- * Android on-device engine backed by LiteRT-LM running an open-weights model in-process.
+ * Android on-device engine for LiteRT-LM and llama.cpp. Only one runtime may hold a model at a time.
  *
  * This is the fallback for devices that cannot run Gemini Nano: Nano needs the AICore system
  * service, which only exists on Google's supported hardware matrix, while an open-weights model is
@@ -46,23 +50,34 @@ import org.apagar.shared.domain.service.TurnBasedEngine
  * afterwards. [LlmEngine.downloadModel] performs that download and [LlmEngine.deleteModel] removes
  * it again, so a user who no longer wants on-device inference can reclaim the space.
  *
- * [LocalModelResolver] chooses a model independently of the menu order. Gemma 3 270M uses the CPU;
- * other LiteRT models use the GPU without a CPU retry.
+ * [LocalModelResolver] chooses a model independently of the menu order. GGUF is a separate
+ * download, never an implicit retry when a LiteRT model fails.
  */
 @Suppress("TooManyFunctions")
-class LiteRtLlmEngine(
+class AndroidFileEngine(
     private val context: Context,
     private val config: GemmaModelConfig = GemmaModelConfig(),
     private val selectionRepository: LocalModelSelectionRepository? = null,
     private val deviceCapabilities: DeviceCapabilities = DeviceCapabilities.from(context),
 ) : TurnBasedEngine {
 
-    override val backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
+    override var backend: InferenceBackend = InferenceBackend.GEMMA_LITERT
+        private set
 
-    /** Owns the loaded runtime, its backend and its conversation. */
+    private val llama = LlamaRuntime()
     private val runtime = LiteRtRuntime(context)
     private val runtimeMutex = Mutex()
-    private val thinking = LiteRtThinkingPreferences(context.getSharedPreferences("local_ai", Context.MODE_PRIVATE))
+    private val preferences = context.getSharedPreferences("local_ai", Context.MODE_PRIVATE)
+    private val thinking = LiteRtThinkingPreferences(preferences)
+    private val cpuSettings get() = CpuSettings(
+        Runtime.getRuntime().availableProcessors(), true, preferences.getInt("llama.threads", 0),
+    )
+
+    override val cpuControl = CpuControl { settings ->
+        if (cpuSettings.supports(settings.requested)) {
+            preferences.edit().putInt("llama.threads", settings.requested).apply()
+        }
+    }
 
     /** Works out which model to run and where it lives. */
     private val resolver = LocalModelResolver(
@@ -72,11 +87,28 @@ class LiteRtLlmEngine(
         deviceCapabilities = deviceCapabilities,
     )
 
-    override suspend fun support(): DeviceSupport {
-        val option = resolver.option()
+    override val modelDownloads: ModelDownloads? = if (config.isConfigured) null else AndroidModelDownloads(
+        resolver::compatibleStores, { context.filesDir.usableSpace },
+    )
+
+    override val backendControl = object : BackendControl {
+        override fun select(modelId: String, preference: BackendPreference) =
+            resolver.selectBackend(modelId, preference)
+
+        override suspend fun delete(modelId: String, backend: InferenceBackend) =
+            deleteFile(modelId, backend)
+    }
+
+    override suspend fun support(): DeviceSupport = withContext(Dispatchers.IO) {
         val storage = resolver.store()
-        return when {
-            option == null || storage == null -> DeviceSupport(
+        val option = storage?.option
+        val next = if (option?.isGguf == true) InferenceBackend.LLAMA_CPU else InferenceBackend.GEMMA_LITERT
+        if (next != backend) runtimeMutex.withLock {
+            unload()
+            backend = next
+        }
+        when {
+            option == null -> DeviceSupport(
                 availability = EngineAvailability.UNAVAILABLE,
                 summary = "Este dispositivo no tiene memoria suficiente para ejecutar un modelo local.",
                 reason = InferenceUnavailableReason.DEVICE_UNSUPPORTED,
@@ -97,8 +129,7 @@ class LiteRtLlmEngine(
             )
             else -> DeviceSupport(
                 availability = EngineAvailability.DOWNLOADABLE,
-                summary = "La descarga de ${option.displayName} es de unos " +
-                    "${option.sizeMegabytes} MB.",
+                summary = "${option.displayName} · ${option.sizeLabel}",
                 canDownload = true,
                 backend = backend,
             )
@@ -106,7 +137,7 @@ class LiteRtLlmEngine(
     }
 
     override suspend fun downloadModel(onProgress: (Float?) -> Unit): DownloadOutcome {
-        val storage = resolver.store()
+        val storage = withContext(Dispatchers.IO) { resolver.store() }
         return if (storage == null || support().availability != EngineAvailability.DOWNLOADABLE) {
             DownloadOutcome.NotAvailable
         } else {
@@ -125,65 +156,59 @@ class LiteRtLlmEngine(
     override suspend fun modelMenu(): LocalModelMenu = withContext(Dispatchers.IO) {
         val option = resolver.option()
         LocalModelMenu(
-            choices = LocalModelChooser.choices(
-                deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
-            ).map { choice ->
-                val storage = resolver.storeFor(checkNotNull(LocalModelCatalogue.byId(choice.id)))
-                choice.copy(downloadedBytes = storage.file.takeIf { storage.isDownloaded() }?.length())
-            },
+            choices = resolver.choices(),
             effectiveId = option?.id,
+            cpuSettings = cpuSettings.takeIf { option?.isGguf == true },
             thinking = option?.let(thinking::configFor)?.enableThinking,
         )
     }
 
     override val thinkingControl = ThinkingControl(thinking::save)
 
-    override suspend fun selectModel(modelId: String): Boolean {
-        val option = LocalModelCatalogue.byId(modelId) ?: return false
-        // A model the device cannot hold would be killed by the kernel mid-generation, so it is
-        // refused here rather than after a multi-gigabyte download.
-        val fits = LocalModelChooser.fits(
-            option, deviceCapabilities.totalMemoryBytes, deviceCapabilities.installedMemoryBytes,
-        )
-        return if (fits) {
-            // Switching models invalidates the loaded runtime, so it is released and the next
-            // generation loads the new one.
-            withContext(Dispatchers.IO) {
-                runtimeMutex.withLock {
-                    runtime.close()
-                    selectionRepository?.save(LocalModelSelection(modelId = option.id))
-                    true
-                }
-            }
-        } else {
-            false
+    override suspend fun selectModel(modelId: String): Boolean = withContext(Dispatchers.IO) {
+        val option = resolver.selected(modelId)?.takeIf(resolver::fits) ?: return@withContext false
+        runtimeMutex.withLock {
+            unload()
+            selectionRepository?.save(LocalModelSelection(modelId = option.id))
+            true
         }
     }
 
-    override suspend fun deleteModel(modelId: String): DownloadOutcome {
-        val option = LocalModelCatalogue.byId(modelId) ?: return DownloadOutcome.NotAvailable
-        val storage = resolver.storeFor(option)
-        return withContext(Dispatchers.IO) {
+    override suspend fun deleteModel(modelId: String) = deleteFile(modelId, null)
+
+    private suspend fun deleteFile(modelId: String, target: InferenceBackend?): DownloadOutcome =
+        withContext(Dispatchers.IO) {
+            val option = resolver.selected(modelId, target) ?: return@withContext DownloadOutcome.NotAvailable
+            val storage = resolver.storeFor(option)
             runtimeMutex.withLock {
                 if (!storage.isDownloaded()) return@withLock DownloadOutcome.NotAvailable
                 // Release the runtime first: a mapped model file cannot be deleted on some platforms.
-                if (resolver.option()?.id == modelId) runtime.close()
+                if (resolver.option() == option) unload()
                 if (storage.delete()) {
                     return@withLock DownloadOutcome.Completed
                 }
                 return@withLock DownloadOutcome.Failed("No se pudo eliminar el modelo descargado")
             }
         }
-    }
 
     override fun generateTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
-        // Keep the native conversation alive until streaming finishes or is cancelled.
         runtimeMutex.withLock {
+            val storage = resolver.store()
+            if (storage?.option?.isGguf == true) {
+                if (openGguf(storage)) emitAll(llama.generate(turn, storage.option.id))
+                else emit(GenerationChunk.Failure("No se pudo abrir el modelo GGUF. Revisa la memoria disponible."))
+            } else {
+                emitAll(liteRtTurn(turn))
+            }
+        }
+    }.flowOn(Dispatchers.Default)
+
+    private fun liteRtTurn(turn: ChatTurn): Flow<GenerationChunk> = flow {
             // Reuse the loaded engine, not the native conversation containing the last reply.
             runtime.resetConversation()
             val (active, option) = ensureConversation(turn.history) ?: run {
                 emit(GenerationChunk.Failure("No se pudo abrir el modelo local. Revisa la memoria disponible."))
-                return@withLock
+                return@flow
             }
             val last = StringBuilder()
             val reasoning = thinking.configFor(option)
@@ -204,14 +229,22 @@ class LiteRtLlmEngine(
             if (last.isEmpty()) emit(GenerationChunk.Text(""))
             // Count only the visible answer, not LiteRT's separate thought channel.
             emit(GenerationChunk.Usage(outputTokens = null, promptTokens = null))
-        }
-    }.flowOn(Dispatchers.Default)
+    }
+
+    private fun openGguf(storage: LocalModelStore): Boolean {
+        runtime.close()
+        return storage.isDownloaded() && llama.open(storage.file.absolutePath, cpuSettings.threads)
+    }
 
     override suspend fun warmUp(): Boolean {
         // Let the picker close and skip intermediate selections before entering blocking JNI.
         delay(PRELOAD_DELAY_MS)
         return runtimeMutex.withLock {
-            runCatching { ensureConversation() != null }.getOrElse {
+            runCatching {
+                val storage = resolver.store() ?: return@runCatching false
+                if (storage.option.isGguf) withContext(Dispatchers.IO) { openGguf(storage) }
+                else ensureConversation() != null
+            }.getOrElse {
                 if (it is CancellationException) throw it
                 Napier.w("El precalentamiento del modelo local falló", it)
                 false
@@ -222,7 +255,12 @@ class LiteRtLlmEngine(
     override fun resetConversation() = runtime.resetConversation()
 
     override suspend fun releaseForSwitch() = withContext(Dispatchers.IO) {
-        runtimeMutex.withLock { runtime.close() }
+        runtimeMutex.withLock { unload() }
+    }
+
+    private fun unload() {
+        llama.close()
+        runtime.close()
     }
 
     // Terminal cleanup cannot suspend: ViewModel.onCleared may run after viewModelScope was
@@ -235,7 +273,8 @@ class LiteRtLlmEngine(
     private suspend fun ensureConversation(
         history: List<ChatExchange> = emptyList(),
     ): Pair<Conversation, LocalModelOption>? = withContext(Dispatchers.IO) {
-        val storage = resolver.store()?.takeIf { it.isDownloaded() } ?: return@withContext null
+        llama.close()
+        val storage = resolver.store()?.takeIf { !it.option.isGguf && it.isDownloaded() } ?: return@withContext null
         runtime.open(storage.file.absolutePath, storage.option, history)?.let { it to storage.option }
     }
 }

@@ -126,7 +126,8 @@ private fun ModelChoices(
                     }
                     if (!expanded) ModelRemoval(choice, state, actions, onDismiss)
                 }
-                if (standard.backends != null || family.editions.isNotEmpty()) {
+                val hasEditions = family.editions.any { it.enabled || it.canDelete }
+                if ((standard.backends != null && standard.enabled) || hasEditions) {
                     family.VariantChoices(state, actions, expanded, onDismiss) {
                         expandedId = if (expanded) null else standard.id
                     }
@@ -235,7 +236,7 @@ private fun ModelRow(choice: ModelChoice, selected: Boolean, busy: Boolean, modi
 @Composable
 private fun DeleteModelAction(choice: ModelChoice, onConfirm: (InferenceBackend?) -> Unit) {
     val downloads = choice.backends?.installed.orEmpty()
-    val name = choice.displayName + (downloads.singleOrNull()?.let { " · ${it.backend.browserLabel}" } ?: "")
+    val name = choice.displayName + (downloads.singleOrNull()?.let { " · ${it.backend.runtimeLabel}" } ?: "")
     var confirming by remember(choice.id) { mutableStateOf(false) }
     ChatIconButton(ChatGlyph.DELETE, "Eliminar $name", StampRed) { confirming = true }
     if (confirming) {
@@ -249,7 +250,7 @@ private fun DeleteModelAction(choice: ModelChoice, onConfirm: (InferenceBackend?
                         Text("Elige la descarga que quieres eliminar. La otra se conservará.")
                         Column(Modifier.selectableGroup()) {
                             downloads.forEach { file ->
-                                BackendRow(file.backend.browserLabel, file.fileSize(), target == file.backend, true) {
+                                BackendRow(file.backend.runtimeLabel, file.fileSize(), target == file.backend, true) {
                                     target = file.backend
                                 }
                             }

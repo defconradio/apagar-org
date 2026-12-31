@@ -17,6 +17,9 @@ enum class InferenceBackend {
     /** Gemma, served in-process by LiteRT-LM. */
     GEMMA_LITERT,
 
+    /** CPU-only llama.cpp JNI with GGUF weights on Android. */
+    LLAMA_CPU,
+
     /** Qwen3 or Gemma in a WebLLM worker on the browser's local GPU. */
     WEBGPU,
 

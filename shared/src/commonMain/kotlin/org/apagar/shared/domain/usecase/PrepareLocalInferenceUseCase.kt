@@ -51,6 +51,7 @@ class PrepareLocalInferenceUseCase(
     suspend fun selectModel(modelId: String): Boolean = engine.selectModel(modelId)
 
     val backendControl get() = engine.backendControl
+    val modelDownloads get() = engine.modelDownloads
 
     val thinkingControl get() = engine.thinkingControl
 

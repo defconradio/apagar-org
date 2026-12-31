@@ -18,8 +18,13 @@ data class ModelFamily(val standard: ModelChoice, val editions: List<ModelChoice
     fun current(selectedId: String?) = editions.firstOrNull { it.id == selectedId } ?: standard
 }
 
+// Presentation order only. Android appends GGUF-only models after the LiteRT-LM catalogue.
+private val pickerOrder = listOf(PlatformModel.ID, LocalModelCatalogue.GEMMA_4_E2B.id, "gemma-3-1b")
+
 /** Keep the flat engine catalogue for selection and deletion, but show one row per family. */
 fun LocalModelMenu.families(): List<ModelFamily> {
     val editions = choices.filter { it.edition != null }.groupBy { it.edition?.baseId }
-    return choices.filter { it.edition == null }.map { ModelFamily(it, editions[it.id].orEmpty()) }
+    return choices.filter { it.edition == null }
+        .sortedBy { pickerOrder.indexOf(it.id).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
+        .map { ModelFamily(it, editions[it.id].orEmpty()) }
 }

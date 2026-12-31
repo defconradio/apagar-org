@@ -53,7 +53,9 @@ internal expect fun rememberMicRequest(onResult: (Boolean) -> Unit): () -> Unit
 @Composable
 internal expect fun rememberVoiceFilePicker(onResult: (VoiceFile) -> Unit): () -> Unit
 
-private const val VOICE_INFO = "TinyASR · 68,2 MiB. El audio se procesa en este dispositivo y no se guarda."
+internal const val VOICE_DOWNLOAD_SIZE = "71 MB"
+private const val VOICE_INFO =
+    "TinyASR · $VOICE_DOWNLOAD_SIZE. El audio se procesa en este dispositivo y no se guarda."
 private const val MIC_HINT = "Toca el clip para transcribir audio o vídeo, o el micrófono para dictar. " +
     "Mantén pulsado el micrófono para cambiar el idioma."
 

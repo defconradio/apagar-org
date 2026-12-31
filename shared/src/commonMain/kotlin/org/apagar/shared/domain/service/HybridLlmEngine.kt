@@ -69,6 +69,7 @@ class HybridLlmEngine(
         if (modelId == PlatformModel.ID) DownloadOutcome.NotAvailable else fallback.deleteModel(modelId)
 
     override val backendControl: BackendControl? get() = fallback.backendControl
+    override val modelDownloads: ModelDownloads? get() = fallback.modelDownloads
 
     /**
      * Every model either engine can run, so the chooser shows the whole picture.
