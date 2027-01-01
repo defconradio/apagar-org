@@ -1,7 +1,6 @@
 package org.apagar.shared.presentation.ui
 
-/** A compact card label can stand in for a complete, self-contained prompt. */
-internal data class ChatStarter(val label: String, val prompt: String = label)
+internal data class ChatStarter(val prompt: String, val title: String? = null)
 
 private const val TRIAGE_INSTRUCTIONS =
     "Actúa como técnico de triage clínico para derivación rápida.\n" +
@@ -19,14 +18,14 @@ private const val TRIAGE_INSTRUCTIONS =
 
 internal val triageExamples = listOf(
     ChatStarter(
-        label = "Triaje simulado 1: lesiones en codos y rodillas en una mujer de 34 años. Incluye instrucciones.",
+        title = "Triaje simulado 1: lesiones en la piel",
         prompt = "$TRIAGE_INSTRUCTIONS\n\nPaciente femenina de 34 años sin antecedentes de importancia. " +
             "Presenta lesiones en placa eritematosas con descamación blanquecina en codos y rodillas desde hace " +
             "4 meses, prurito leve, sin fiebre ni compromiso articular. Signos vitales estables: PA 118/74 mmHg, " +
             "FC 72 lpm, FR 16 rpm, SatO2 99%, temperatura 36.6 °C.",
     ),
     ChatStarter(
-        label = "Triaje simulado 2: dolor retroesternal opresivo en un hombre de 58 años. Incluye instrucciones.",
+        title = "Triaje simulado 2: dolor en el pecho",
         prompt = "$TRIAGE_INSTRUCTIONS\n\nPaciente masculino de 58 años, hipertenso y fumador activo. " +
             "Consulta por dolor retroesternal opresivo de 35 minutos de evolución, intensidad 8/10, irradiado " +
             "a mandíbula y brazo izquierdo, acompañado de diaforesis fría y náuseas. Signos vitales: PA 95/60 mmHg, " +

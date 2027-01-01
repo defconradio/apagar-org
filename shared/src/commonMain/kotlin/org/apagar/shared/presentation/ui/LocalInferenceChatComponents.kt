@@ -189,7 +189,10 @@ private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, 
                 contentColor = HeroInk,
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(suggestion.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        suggestion.title?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                        Text(suggestion.prompt, style = MaterialTheme.typography.bodyMedium)
+                    }
                     Text("↗", color = HeroDeepBlue)
                 }
             }

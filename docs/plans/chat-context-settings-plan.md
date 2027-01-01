@@ -12,5 +12,5 @@ are available to the next prompt: 0 through 4 (default 2). Keep the existing
 - Check history bounds, turning context off and back on, saved preferences,
   model switching, and Android and Wasm compilation.
 - Put two simulated Spanish triage cases on a dedicated first page of medical
-  starters. Each card sends its own instructions and one case as a single user
+  starters. Each card shows and sends its own instructions and one case as a single user
   message. Keep global settings and the existing starter pages intact.
