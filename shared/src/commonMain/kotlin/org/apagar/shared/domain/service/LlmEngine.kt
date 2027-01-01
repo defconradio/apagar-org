@@ -94,6 +94,7 @@ interface LlmEngine {
 
     val cpuControl: CpuControl? get() = null
     val instructions: LocalInstructions? get() = null
+    val conversationContext: ConversationContext? get() = null
 
     /**
      * Runs [prompt] on the on-device model, emitting **cumulative** snapshots of the generated text as
@@ -172,7 +173,7 @@ fun interface CpuControl {
 }
 
 /** Keep edits active for this session even when persistent storage is unavailable. */
-class LocalInstructions(initial: String, private val persist: (String) -> Boolean) {
+class LocalInstructions(initial: String = "", private val persist: (String) -> Boolean = { false }) {
     var prompt: String = initial
         private set
 

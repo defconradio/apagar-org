@@ -23,7 +23,7 @@ data class LocalInferenceActions(
     val onSelectModel: (String) -> Unit,
     val onSelectBackend: (String, BackendPreference) -> Unit,
     val onThinkingChange: (Boolean) -> Unit,
-    val onSaveSettings: (String, Int?, VoiceLanguage?) -> Unit,
+    val onSaveSettings: (String, Int?, VoiceLanguage?, Int?) -> Unit,
     val onVoice: (VoiceAction) -> Unit,
     val onVoiceLanguage: (VoiceLanguage) -> Unit,
     val downloads: ChatDownloads? = null,

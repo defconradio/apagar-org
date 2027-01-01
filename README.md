@@ -219,6 +219,9 @@ No model weights or Hugging Face credentials ship in the app.
   The previous experimental `.litertlm` browser cache cannot be reused or
   automatically removed. Android does not need another download.
 - TinyASR dictation supplies text to the selected model, just like typing.
+- The first MedGemma starter page has two simulated triage cases. Each sends
+  its own instructions and one case together. Leave **Prompt global** empty to
+  test the examples as written. Use **Nuevo chat** to return to the examples.
 
 Android Qwen3 1.7B uses a [pinned LiteRT Community INT4 export](https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6)
 with size and SHA-256 verification. It is a separate, optional GPU download.
@@ -273,8 +276,11 @@ to reclaim its storage. The INT4 version requires a separate download.
    a runtime does not supply token counts. For CPU models open **Ajustes del chat → CPU**
    for thread controls. See [CPU timing and isolation](docs/local-ai-devices.md#cpu-performance).
 4. [ConversationContext](shared/src/commonMain/kotlin/org/apagar/shared/domain/service/ConversationContext.kt)
-   includes up to two recent completed questions and answers. Switching models
-   starts a fresh chat. History uses at most 1,024 estimated tokens within the
+   includes up to two recent question/answer pairs by default. Change this in
+   **Ajustes del chat → Contexto del chat** (0–4 pairs). Saving a lower limit
+   forgets older pairs without removing visible messages. Zero stops using and
+   collecting history. Only the setting is saved to the device, not the messages.
+   Switching models starts a fresh chat. History uses at most 1,024 estimated tokens within the
    4,000-token prompt budget. Your **Prompt global** and current question take priority;
    older exchanges are dropped first. Stopped and failed replies are not included.
    **Nuevo chat** clears the transcript and context without deleting model files.

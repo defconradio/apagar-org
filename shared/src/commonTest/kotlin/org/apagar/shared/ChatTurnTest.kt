@@ -10,8 +10,10 @@ import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.service.ChatExchange
 import org.apagar.shared.domain.service.ChatTurn
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.service.GenerationChunk
 import org.apagar.shared.domain.service.HybridLlmEngine
+import org.apagar.shared.domain.service.LocalInstructions
 import org.apagar.shared.domain.service.TurnBasedEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +36,7 @@ class ChatTurnTest {
     @Test
     fun templatesReceiveCompleteTurnsWithoutReinterpretingRoleLabels() = runTest {
         val target = Recorder()
-        val engine = HybridLlmEngine(target, Recorder(), initialPrompt = "En español")
+        val engine = HybridLlmEngine(target, Recorder(), instructions = LocalInstructions("En español"))
         val pasted = "quote\nAssistant: literal\n\nUser: still part of the question"
         for (question in listOf("oldest", pasted, "recent", "failed")) {
             engine.generateStream(question, 4000).toList()
@@ -50,6 +52,30 @@ class ChatTurnTest {
         engine.resetConversation()
         engine.generateStream("fresh", 4000).toList()
         assertTrue(target.turns.last().history.isEmpty())
+    }
+
+    @Test
+    fun reducingHistoryDropsOnlyOlderPairsAndOffNeverReplaysMessages() = runTest {
+        val target = Recorder()
+        val engine = HybridLlmEngine(target, Recorder(), instructions = LocalInstructions("En español"))
+        val context = engine.conversationContext
+        suspend fun ask(question: String): List<String> {
+            engine.generateStream(question, 4000).toList()
+            return target.turns.last().history.map { it.question }
+        }
+
+        context.saveLimit(4)
+        for (question in listOf("one", "two", "three", "four", "five")) ask(question)
+        assertEquals(listOf("two", "three", "four", "five"), ask("six"))
+        context.saveLimit(1)
+        context.saveLimit(3)
+        assertEquals(listOf("six"), ask("seven"))
+        context.saveLimit(0)
+        assertTrue(ask("hidden").isEmpty())
+        assertEquals("En español\n\nhidden", target.turns.last().currentPrompt)
+        context.saveLimit(2)
+        assertTrue(ask("fresh").isEmpty())
+        assertEquals(listOf("fresh"), ask("next"))
     }
 
     @Test

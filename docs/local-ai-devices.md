@@ -540,8 +540,11 @@ await cpu.compare("gemma-3-270m", { threads: 1, variant: "q8" });
 2. Switch to Gemma 3. **Cargando en memoria…** means the cached model is loading.
    Wait until preparation finishes before typing or dictating.
 3. Confirm the transcript and context are empty on an accepted switch. No
-   keyword should be passed to the new model. Within a single model, up to two
-   complete exchanges fit in a 1,024-token estimated history budget.
+   keyword should be passed to the new model. **Ajustes del chat → Contexto del chat**
+   sets the maximum number of complete question/answer pairs (0–4, default 2)
+   within a 1,024-token estimated history budget. Set it to 0 and save: earlier
+   messages stay visible but are not used. Increasing the limit allows new
+   pairs to accumulate; it does not restore discarded history.
    **Ajustes del chat → Prompt global** optionally prefixes your own instructions
    to the current question. Leave it empty to disable it. Gemini Nano (Chrome
    Prompt API and Android ML Kit), Wllama, WebLLM, llama.cpp and LiteRT-LM

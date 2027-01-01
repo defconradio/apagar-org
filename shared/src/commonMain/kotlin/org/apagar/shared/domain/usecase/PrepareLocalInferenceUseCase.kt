@@ -56,6 +56,7 @@ class PrepareLocalInferenceUseCase(
     val thinkingControl get() = engine.thinkingControl
 
     val cpuControl get() = engine.cpuControl
+    val conversationContext get() = engine.conversationContext
 
     val globalPrompt: String get() = engine.instructions?.prompt.orEmpty()
     val questionBudget: Int get() = DEFAULT_TOKEN_BUDGET - ConversationContext.reservedTokens(globalPrompt)

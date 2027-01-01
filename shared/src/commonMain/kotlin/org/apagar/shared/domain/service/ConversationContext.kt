@@ -27,34 +27,46 @@ data class ChatTurn(
 }
 
 /** One in-memory window per chat, independent of the selected model's native session. */
-internal class ConversationContext {
+class ConversationContext(initialLimit: Int? = null, private val persistLimit: (Int) -> Boolean = { false }) {
     private val exchanges = ArrayDeque<ChatExchange>()
+    var limit: Int = initialLimit?.takeIf { it in OPTIONS } ?: DEFAULT_LIMIT
+        private set
 
-    fun remember(question: String, answer: String) {
+    fun saveLimit(value: Int): Boolean {
+        require(value in OPTIONS)
+        limit = value
+        // Increasing the limit later must not bring discarded turns back.
+        while (exchanges.size > limit) exchanges.removeFirst()
+        return persistLimit(value)
+    }
+
+    internal fun remember(question: String, answer: String) {
+        if (limit == 0) return
         if (question.isBlank() || answer.isBlank()) return
-        if (exchanges.size == MAX_EXCHANGES) exchanges.removeFirst()
+        if (exchanges.size == limit) exchanges.removeFirst()
         exchanges.addLast(ChatExchange(question, answer))
     }
 
-    fun turnFor(question: String, globalPrompt: String, tokenBudget: Int): ChatTurn {
+    internal fun turnFor(question: String, globalPrompt: String, tokenBudget: Int): ChatTurn {
         val remaining = tokenBudget - reservedTokens(globalPrompt) - TokenHeuristic.estimate(question)
-        val limit = minOf(MAX_HISTORY_TOKENS, remaining)
+        val tokenLimit = minOf(MAX_HISTORY_TOKENS, remaining)
         var count = 0
         var characters = CURRENT_USER.length
         // Preserve the original budget, including role labels, without parsing text back into turns.
         for (exchange in exchanges.asReversed()) {
             characters += exchange.asText().length
-            if (characters > limit * TokenHeuristic.CHARS_PER_TOKEN) break
+            if (characters > tokenLimit * TokenHeuristic.CHARS_PER_TOKEN) break
             count++
         }
         return ChatTurn(question, exchanges.takeLast(count), globalPrompt)
     }
 
-    fun clear() = exchanges.clear()
+    internal fun clear() = exchanges.clear()
 
     companion object {
-        private const val MAX_EXCHANGES = 2
-        private const val MAX_HISTORY_TOKENS = 1_024
+        const val DEFAULT_LIMIT = 2
+        val OPTIONS = 0..4
+        internal const val MAX_HISTORY_TOKENS = 1_024
 
         fun reservedTokens(prompt: String): Int =
             if (prompt.isBlank()) 0 else TokenHeuristic.estimate(prompt + SEPARATOR)

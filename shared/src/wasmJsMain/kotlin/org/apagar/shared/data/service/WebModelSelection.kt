@@ -33,6 +33,13 @@ internal object WebModelSelection : LocalModelSelectionRepository {
     private const val THREADS = "apagar.web.cpuThreads"
     private const val THINKING = "apagar.web.cpu.thinking"
     private const val PROMPT = "apagar.web.globalPrompt"
+    private const val HISTORY_LIMIT = "apagar.web.chatHistoryLimit"
+
+    val historyLimit: Int? get() = runCatching { localStorage.getItem(HISTORY_LIMIT)?.toIntOrNull() }.getOrNull()
+
+    fun saveHistoryLimit(limit: Int): Boolean = runCatching {
+        localStorage.setItem(HISTORY_LIMIT, limit.toString())
+    }.isSuccess
 
     fun globalPrompt(): String = runCatching { localStorage.getItem(PROMPT) }.getOrNull().orEmpty()
 

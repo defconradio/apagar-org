@@ -44,6 +44,7 @@ data class LocalInferenceUiState(
     val prompt: String = "",
     val voice: VoiceState? = null,
     val globalPrompt: String = "",
+    val historyLimit: Int? = null,
     val messages: List<ChatMessage> = emptyList(),
     val isRunning: Boolean = false,
     val isDownloading: Boolean = false,

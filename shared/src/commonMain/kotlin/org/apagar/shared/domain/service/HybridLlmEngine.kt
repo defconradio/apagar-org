@@ -28,8 +28,8 @@ class HybridLlmEngine(
     private val fallback: LlmEngine,
     private val selection: LocalModelSelectionRepository? = null,
     private val unavailableSummary: String = NO_ENGINE_SUMMARY,
-    initialPrompt: String = "",
-    persistPrompt: (String) -> Boolean = { false },
+    override val instructions: LocalInstructions = LocalInstructions(),
+    override val conversationContext: ConversationContext = ConversationContext(),
 ) : UsageReportingEngine {
 
     /**
@@ -38,8 +38,6 @@ class HybridLlmEngine(
      * service) and the answer does not change while the app is running.
      */
     private var resolved: LlmEngine? = null
-    private val context = ConversationContext()
-    override val instructions = LocalInstructions(initialPrompt, persistPrompt)
     override val cpuControl: CpuControl? get() = resolved?.cpuControl
 
     override val backend: InferenceBackend
@@ -113,14 +111,14 @@ class HybridLlmEngine(
             if (resolved !== owner) resolved?.releaseForSwitch()
             resolved = owner
             // Two catalogue models can share an engine, but never a conversation.
-            context.clear()
+            conversationContext.clear()
         }
         return accepted
     }
 
     override fun generateStreamWithUsage(prompt: String, tokenBudget: Int): Flow<GenerationChunk> = flow {
         val engine = resolved ?: primary
-        val turn = context.turnFor(prompt, instructions.prompt, tokenBudget)
+        val turn = conversationContext.turnFor(prompt, instructions.prompt, tokenBudget)
         val stream = if (engine is TurnBasedEngine) engine.generateTurn(turn)
         else engine.generateStreamWithUsage(turn.asText(), tokenBudget)
         var answer = ""
@@ -135,19 +133,19 @@ class HybridLlmEngine(
         }
         // Text chunks are cumulative snapshots. Only commit the last one after normal completion.
         currentCoroutineContext().ensureActive()
-        if (!failed) context.remember(prompt, answer)
+        if (!failed) conversationContext.remember(prompt, answer)
     }
 
     override suspend fun warmUp(): Boolean = resolve()?.warmUp() == true
 
     override fun resetConversation() {
-        context.clear()
+        conversationContext.clear()
         primary.resetConversation()
         fallback.resetConversation()
     }
 
     override fun close() {
-        context.clear()
+        conversationContext.clear()
         primary.close()
         fallback.close()
     }
