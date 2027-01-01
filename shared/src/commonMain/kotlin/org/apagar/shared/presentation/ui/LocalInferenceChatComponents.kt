@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -157,7 +156,7 @@ internal fun ChatMessageFeed(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                ChatBubble(message, showMetrics, state.isPreparing, waitStarted)
+                ChatBubble(message, showMetrics, state.isPreparing, waitStarted, messages.getOrNull(index - 1))
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -191,7 +190,10 @@ private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, 
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         suggestion.title?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-                        Text(suggestion.prompt, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            remember(suggestion) { suggestion.displayText() },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     Text("↗", color = HeroDeepBlue)
                 }
@@ -205,10 +207,16 @@ private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, 
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: Boolean, waitStarted: TimeMark) {
+private fun ChatBubble(
+    message: ChatMessage,
+    showMetrics: Boolean,
+    isPreparing: Boolean,
+    waitStarted: TimeMark,
+    previous: ChatMessage?,
+) {
     val isUser = message.role == ChatRole.USER
     var raw by rememberSaveable(message.id, showMetrics) { mutableStateOf(false) }
-    val plain = isUser || message.isStreaming || (showMetrics && raw)
+    val plain = message.isStreaming || (showMetrics && raw)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -235,8 +243,8 @@ private fun ChatBubble(message: ChatMessage, showMetrics: Boolean, isPreparing: 
             } else {
                 SelectionContainer {
                     Text(
-                        text = remember(plain, message.text) {
-                            if (plain) AnnotatedString(message.text) else formatAssistantReply(message.text)
+                        text = remember(plain, message.text, previous) {
+                            formatChatText(message, previous, plain)
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (isUser) HeroCream else HeroInk,

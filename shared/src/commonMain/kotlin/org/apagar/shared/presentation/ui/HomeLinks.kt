@@ -2,6 +2,7 @@
 
 package org.apagar.shared.presentation.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val INSTALL = "https://play.google.com/store/apps/details?id=org.apagar.androidApp"
 private const val GITHUB = "https://github.com/defconradio/apagar-org"
+private const val PLAY_BADGE_OUTLINE = 0xFFA6A6A5
 
 /** Optional override for opening external links (the web build opens a new tab). */
 val LocalOpenExternalUrl = compositionLocalOf<((String) -> Unit)?> { null }
@@ -72,37 +74,44 @@ internal fun HomeLinks() {
                         onClickLabel = "Instalar Apagar desde Google Play"
                     ) { openLink(INSTALL) }
             )
-            Surface(
-                color = HeroInk,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .padding(vertical = 9.dp)
-                    .height(60.dp)
-                    .width(200.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "Abrir el repositorio en GitHub"
-                    ) { openLink(GITHUB) }
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                ) {
-                    Image(
-                        painter = painterResource(Res.drawable.github_mark_white),
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Text(
-                        "Ver en GitHub",
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
+            GitHubBadge { openLink(GITHUB) }
+        }
+    }
+}
+
+@Composable
+private fun GitHubBadge(onClick: () -> Unit) {
+    Surface(
+        color = HeroInk,
+        border = BorderStroke(1.dp, Color(PLAY_BADGE_OUTLINE)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .padding(vertical = 9.dp)
+            .height(60.dp)
+            .width(200.dp)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Abrir el repositorio en GitHub",
+                onClick = onClick
+            )
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Image(
+                painter = painterResource(Res.drawable.github_mark_white),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp)
+            )
+            Text(
+                "Ver en GitHub",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
     }
 }
