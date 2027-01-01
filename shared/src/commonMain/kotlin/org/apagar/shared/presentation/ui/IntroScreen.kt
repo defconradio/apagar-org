@@ -349,7 +349,10 @@ private fun HomeLayout(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.fillMaxWidth(), content = content)
-        Box(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) { HomeLinks() }
+        Column(Modifier.width(bannerWidth).padding(top = 16.dp, bottom = 90.dp)) {
+            HomeTestimonials()
+            Spacer(Modifier.height(8.dp))
+            HomeLinks()
+        }
     }
 }
-

@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.1.0-alpha.8 - Unreleased
+## v0.1.0-alpha.9 - Unreleased
+
+- Android build `8` and web show four fictional community posts on the home screen. Swipe or use the arrows to advance one post at a time. The layout fits one, two or three cards depending on screen width.
+- In chat settings, choose how many previous exchanges to include (0–4 pairs). The default is two. Choose zero to send independent questions without prior messages.
+- Two simulated MedGemma cases include their own instructions and four response fields. The app highlights a single severity color explicitly returned in a matching reply. It does not infer urgency, fill in missing fields or provide a clinical assessment.
+
+## v0.1.0-alpha.8
 
 - Android build `7` and web restore **Detectar y recordar**. After a successful microphone dictation, the next recording reuses the detected language. Select **Detectar y recordar** again to repeat detection.
 - Manual language selection, microphone buffering and independent audio/video attachment detection are unchanged.

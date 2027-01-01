@@ -19,3 +19,14 @@ val InkMuted = Color(0xFF5A5850)
 val PaperBorder = HeroInk
 val StampRed = Color(0xFFD92B2B)
 val DiscountGreen = Color(0xFF2E7D32)
+
+internal object TriagePalette {
+    const val RED = 0xFF941B22
+    const val RED_SURFACE = 0xFFFFDADB
+    const val ORANGE = 0xFF873600
+    const val ORANGE_SURFACE = 0xFFFFDFBE
+    const val YELLOW = 0xFF624900
+    const val YELLOW_SURFACE = 0xFFFFED94
+    const val GREEN = 0xFF155D32
+    const val GREEN_SURFACE = 0xFFCDF0D5
+}

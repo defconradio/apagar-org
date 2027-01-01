@@ -215,13 +215,16 @@ No model weights or Hugging Face credentials ship in the app.
   Like Gemma 4 and Qwen, it currently runs on GPU without CPU fallback.
 - Web: the [community WebLLM conversion by adrboaventura](https://huggingface.co/adrboaventura/medgemma-2-E4B-it-q4f16_1-MLC/tree/860afc12874d10a79bb8b6967c9f87668cbec0bc)
   uses the same WebGPU worker as Qwen and Gemma 4. It requires `shader-f16`
-  and buffers of at least 320 MiB. There is no CPU fallback for browser MedGemma.
+  and buffers of at least 320 MiB. There is no CPU fallback for MedGemma 2 E4B.
   The previous experimental `.litertlm` browser cache cannot be reused or
   automatically removed. Android does not need another download.
 - TinyASR dictation supplies text to the selected model, just like typing.
-- The first MedGemma starter page has two simulated triage cases. Each sends
-  its own instructions and one case together. Leave **Prompt global** empty to
-  test the examples as written. Use **Nuevo chat** to return to the examples.
+- MedGemma 2 E4B has two simulated triage cases. Each sends its instructions and
+  one case together. For independent trials, leave **Prompt global** empty and
+  choose **0** prior pairs. Use **Nuevo chat** to return to the examples.
+  The app formats the four requested fields and highlights the model's single
+  stated severity, not a verified assessment. It never calculates a severity
+  from symptoms or inserts missing text. Raw responses and history are unchanged.
 
 Android Qwen3 1.7B uses a [pinned LiteRT Community INT4 export](https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6)
 with size and SHA-256 verification. It is a separate, optional GPU download.
