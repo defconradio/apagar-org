@@ -5,8 +5,10 @@ import org.apagar.shared.data.service.BrowserSpeechEngine
 import org.apagar.shared.data.service.ChromePromptLlmEngine
 import org.apagar.shared.data.service.WebModelSelection
 import org.apagar.shared.data.service.isSecureContext
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.LocalInstructions
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -18,8 +20,10 @@ actual val platformModule: Module = module {
             primary = ChromePromptLlmEngine(),
             fallback = BrowserLlmEngine(),
             selection = WebModelSelection,
-            initialPrompt = WebModelSelection.globalPrompt(),
-            persistPrompt = WebModelSelection::saveGlobalPrompt,
+            conversationContext = ConversationContext(
+                WebModelSelection.historyLimit, WebModelSelection::saveHistoryLimit,
+            ),
+            instructions = LocalInstructions(WebModelSelection.globalPrompt(), WebModelSelection::saveGlobalPrompt),
             unavailableSummary = if (isSecureContext()) {
                 "No hay IA local disponible. Abre «Modelos locales» para ver qué necesita cada modelo."
             } else {

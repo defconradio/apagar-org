@@ -39,6 +39,7 @@ class LocalInferenceViewModel(
     private val _uiState = MutableStateFlow(
         LocalInferenceUiState(
             globalPrompt = prepareLocalInference.globalPrompt,
+            historyLimit = prepareLocalInference.conversationContext?.limit,
             tokenBudget = prepareLocalInference.questionBudget,
         ),
     )
@@ -195,7 +196,7 @@ class LocalInferenceViewModel(
         }
     }
 
-    fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null) {
+    fun saveSettings(prompt: String, count: Int?, language: VoiceLanguage? = null, historyLimit: Int? = null) {
         if (language != null) selectVoiceLanguage(language)
         if (prompt.trim() != _uiState.value.globalPrompt) {
             val saved = prepareLocalInference.saveGlobalPrompt(prompt)
@@ -204,6 +205,16 @@ class LocalInferenceViewModel(
                     globalPrompt = prepareLocalInference.globalPrompt,
                     tokenBudget = prepareLocalInference.questionBudget,
                     notice = if (saved) it.notice else "No se pudo guardar el prompt fuera de esta sesión.",
+                )
+            }
+        }
+        val context = prepareLocalInference.conversationContext
+        if (historyLimit != null && context != null && historyLimit != context.limit) {
+            val saved = context.saveLimit(historyLimit)
+            _uiState.update {
+                it.copy(
+                    historyLimit = context.limit,
+                    notice = if (saved) it.notice else "El ajuste de contexto solo se aplicará en esta sesión.",
                 )
             }
         }

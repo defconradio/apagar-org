@@ -13,6 +13,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,12 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.CpuSettings
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.usecase.PrepareLocalInferenceUseCase
 import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
 import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
 
@@ -53,6 +58,7 @@ internal fun ChatSettingsButton(
     var choice by remember(settings) { mutableStateOf(settings?.requested ?: 0) }
     var stats by remember { mutableStateOf(showMetrics) }
     var draft by remember { mutableStateOf(state.globalPrompt) }
+    var historyLimit by remember { mutableStateOf(state.historyLimit) }
     var language by remember { mutableStateOf(state.voice?.language) }
     val tooLong = PrepareLocalInferenceUseCase.estimateTokens(draft.trim() + "\n\n") >=
         PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET
@@ -63,6 +69,9 @@ internal fun ChatSettingsButton(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GlobalPromptField(draft, tooLong) { draft = it }
+                historyLimit?.let { limit ->
+                    ContextOptions(limit, enabled = !state.isRunning) { historyLimit = it }
+                }
                 actions.downloads?.let { ModelDownloadsSetting(it, state) }
                 state.voice?.let { voice ->
                     if (voice.phase == VoicePhase.DOWNLOADING) {
@@ -85,12 +94,46 @@ internal fun ChatSettingsButton(
         },
         confirmButton = {
             TextButton(enabled = !tooLong, onClick = {
-                actions.onSaveSettings(draft, settings?.let { choice }, language)
+                actions.onSaveSettings(draft, settings?.let { choice }, language, historyLimit)
                 onMetricsChange(stats)
                 open = false
             }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+    )
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ContextOptions(limit: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    val options = ConversationContext.OPTIONS
+    Text("Contexto del chat", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+    Text(
+        "1 par = tu pregunta y la respuesta de la IA. 0 desactiva el contexto previo.",
+        style = MaterialTheme.typography.bodySmall,
+        color = InkMuted,
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        for (count in options) {
+            SegmentedButton(
+                selected = limit == count,
+                onClick = { onChange(count) },
+                shape = SegmentedButtonDefaults.itemShape(count, options.count()),
+                enabled = enabled,
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = HeroDeepBlue,
+                    activeContentColor = HeroCream,
+                ),
+                icon = {},
+            ) { Text(count.toString()) }
+        }
+    }
+    Text(
+        if (limit == 0) "La IA no usará mensajes anteriores. El chat seguirá visible."
+        else "Se usan los pares más recientes, hasta ${ConversationContext.MAX_HISTORY_TOKENS} tokens aprox.",
+        modifier = Modifier.padding(bottom = 12.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = InkMuted,
     )
 }
 

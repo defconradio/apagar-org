@@ -16,7 +16,9 @@ import org.apagar.shared.domain.model.DeviceSupport
 import org.apagar.shared.domain.model.DownloadOutcome
 import org.apagar.shared.domain.model.EngineAvailability
 import org.apagar.shared.domain.model.LocalModelMenu
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.service.Dictation
+import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.apagar.shared.domain.service.ThinkingControl
@@ -113,6 +115,30 @@ class LocalInferenceViewModelTest {
     }
 
     private val downloadable = DeviceSupport(EngineAvailability.DOWNLOADABLE, "Descarga", canDownload = true)
+
+    @Test
+    fun contextSettingSurvivesReopeningWithoutSavingChatOrClearingTheDraft() = runTest(testDispatcher) {
+        var persisted: Int? = -1
+        fun openChat(): LocalInferenceViewModel {
+            val context = ConversationContext(persisted) { persisted = it; true }
+            val engine = HybridLlmEngine(FakeLlmEngine(), FakeLlmEngine(), conversationContext = context)
+            return LocalInferenceViewModel(PrepareLocalInferenceUseCase(engine))
+        }
+        val vm = openChat()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.historyLimit)
+        vm.sendPrompt("hello")
+        advanceUntilIdle()
+        vm.updatePrompt("draft")
+        val before = vm.uiState.value
+        assertTrue(before.messages.isNotEmpty())
+        vm.saveSettings("", null, historyLimit = 0)
+        assertEquals(before.copy(historyLimit = 0), vm.uiState.value)
+        val reopened = openChat()
+        advanceUntilIdle()
+        assertEquals(0, reopened.uiState.value.historyLimit)
+        assertTrue(reopened.uiState.value.messages.isEmpty())
+    }
 
     @Test
     fun thinkingCanChangeBetweenGpuTurnsWithoutReloadingOrClearingChat() = runTest(testDispatcher) {

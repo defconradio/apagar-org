@@ -86,9 +86,9 @@ private val GENERAL_STARTERS = listOf(
     "Si nací con deuda pública, ¿quién firmó por mí en el hospital?",
     "Si el Estado imprime dinero, ¿por qué no imprime mi recibo de «pagado»?",
     "Dame tres ideas para ahorrar",
-).chunked(STARTERS_PER_PAGE)
+).map { ChatStarter(it) }.chunked(STARTERS_PER_PAGE)
 
-private val MEDICAL_STARTERS = listOf(
+private val MEDICAL_STARTERS = listOf(triageExamples) + listOf(
     "Triaje simulado: fiebre, confusión y presión de 85/50 mmHg. ¿Qué prioridad le das y por qué?",
     "Caso clínico: dolor torácico súbito que se irradia a la espalda y pulsos desiguales. " +
         "¿Qué emergencia sospechas y qué especialista debe intervenir de inmediato?",
@@ -106,7 +106,7 @@ private val MEDICAL_STARTERS = listOf(
         "¿Qué urgencia debes descartar y a qué especialista avisas?",
     "Una familia tiene dolor de cabeza y mareos al encender la calefacción. " +
         "¿Por qué una saturación de oxígeno del 99 % podría ser engañosa?",
-).chunked(STARTERS_PER_PAGE)
+).map { ChatStarter(it) }.chunked(STARTERS_PER_PAGE)
 
 @Suppress("FunctionNaming")
 @Composable
@@ -182,14 +182,14 @@ private fun EmptyChatState(medical: Boolean, onSelectStarter: (String) -> Unit, 
         SparkleIcon(size = 36.dp, tint = HeroDeepBlue)
         pages[page].forEach { suggestion ->
             Surface(
-                onClick = { onSelectStarter(suggestion) },
+                onClick = { onSelectStarter(suggestion.prompt) },
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 color = HeroIceBlue,
                 contentColor = HeroInk,
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(suggestion, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(suggestion.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text("↗", color = HeroDeepBlue)
                 }
             }

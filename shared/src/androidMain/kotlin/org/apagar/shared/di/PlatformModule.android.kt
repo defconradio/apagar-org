@@ -9,8 +9,10 @@ import org.apagar.shared.data.service.MlKitLlmEngine
 import org.apagar.shared.data.service.StubLlmEngine
 import org.apagar.shared.domain.model.GemmaModelConfig
 import org.apagar.shared.domain.repository.LocalModelSelectionRepository as SelectionRepository
+import org.apagar.shared.domain.service.ConversationContext
 import org.apagar.shared.domain.service.HybridLlmEngine
 import org.apagar.shared.domain.service.LlmEngine
+import org.apagar.shared.domain.service.LocalInstructions
 import org.apagar.shared.domain.service.SpeechRecognitionEngine
 import org.apagar.shared.presentation.ModelSetupHost
 import org.koin.core.module.Module
@@ -23,6 +25,7 @@ private val geminiNanoEngine = named("geminiNano")
 /** Qualifier for the Gemma fallback engine. */
 private val gemmaEngine = named("gemma")
 private const val GLOBAL_PROMPT = "global_prompt"
+private const val HISTORY_LIMIT = "chat_history_limit"
 
 // Only the Android application host provides the microphone and the native loading screen.
 val androidHostModule = module {
@@ -70,8 +73,13 @@ actual val platformModule: Module = module {
             primary = get(geminiNanoEngine),
             fallback = get(gemmaEngine),
             selection = get<SelectionRepository>(),
-            initialPrompt = preferences?.getString(GLOBAL_PROMPT, null).orEmpty(),
-            persistPrompt = { value ->
+            conversationContext = ConversationContext(
+                preferences?.getInt(HISTORY_LIMIT, ConversationContext.DEFAULT_LIMIT),
+            ) { limit ->
+                preferences?.edit()?.putInt(HISTORY_LIMIT, limit)?.apply()
+                preferences != null
+            },
+            instructions = LocalInstructions(preferences?.getString(GLOBAL_PROMPT, null).orEmpty()) { value ->
                 preferences?.edit()?.putString(GLOBAL_PROMPT, value.ifEmpty { null })?.apply()
                 preferences != null
             },
