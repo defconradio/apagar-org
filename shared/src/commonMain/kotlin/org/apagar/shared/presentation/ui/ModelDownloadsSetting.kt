@@ -27,10 +27,10 @@ import org.apagar.shared.domain.service.DownloadPlan
 import org.apagar.shared.domain.service.ModelDownloadProgress
 import org.apagar.shared.presentation.ChatDownloads
 import org.apagar.shared.presentation.LocalInferenceUiState
-import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.InkMuted
 import org.apagar.shared.presentation.ui.theme.StampRed
+import org.apagar.shared.presentation.ui.theme.dialogTextButtonColors
 
 private const val FULL_PERCENT = 100f
 
@@ -50,6 +50,7 @@ internal fun ModelDownloadsSetting(downloads: ChatDownloads, state: LocalInferen
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(
             enabled = enabled && pending.canStart,
+            colors = dialogTextButtonColors(),
             onClick = { confirming = true },
         ) { Text("Descargar todos") }
         RemoveAllModels(state, downloads, enabled)
@@ -85,7 +86,6 @@ private fun RemoveAllModels(state: LocalInferenceUiState, downloads: ChatDownloa
     if (!confirming) return
     AlertDialog(
         onDismissRequest = { confirming = false },
-        containerColor = HeroCream,
         title = { Text("¿Eliminar todos los modelos descargados?") },
         text = {
             Text(
@@ -109,7 +109,6 @@ private fun RemoveAllModels(state: LocalInferenceUiState, downloads: ChatDownloa
 private fun ConfirmDownloads(plan: DownloadPlan, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = HeroCream,
         title = { Text("¿Descargar todos los modelos?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

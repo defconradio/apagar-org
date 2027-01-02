@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="color-scheme" content="only light">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Apagar | IA local y calculadora de deuda simbólica</title>
 <meta name="description" content="Prueba un chat de IA local y una calculadora de deuda pública en esta demo de Kotlin Multiplatform. Las facturas son simbólicas y no implican pagos.">
@@ -19,7 +20,10 @@
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Guía para asistentes de IA">
     <link rel="icon" type="image/png" href="favicon.png">
     <style>
-        html, body {
+        :root {
+            color-scheme: only light;
+        }
+        html, body, #app {
             width: 100%;
             height: 100%;
             margin: 0;
@@ -82,6 +86,80 @@
             font-size: 1.1rem;
             margin-top: 1.75rem;
         }
+        #play-test {
+            --navy: #0b3558;
+            --cream: #f2ecce;
+            color: var(--navy);
+            background: var(--cream);
+            box-sizing: border-box;
+            width: min(26rem, 92vw);
+            max-height: 90dvh;
+            padding: 0;
+            border: 0;
+            border-radius: 18px;
+            font: 0.9375rem/1.5 Verdana, sans-serif;
+            overscroll-behavior: contain;
+        }
+        #play-test::backdrop {
+            background: rgb(4 24 44 / 64%);
+        }
+        #play-test form {
+            padding: clamp(16px, 5vw, 26px);
+        }
+        #play-test h2 {
+            margin: 0;
+            font: bold 1.625rem/1.2 Georgia, serif;
+        }
+        #play-test p {
+            margin: 10px 0 18px;
+        }
+        #play-test ol {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        #play-test a {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 10px;
+            min-height: 40px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: var(--navy);
+            color: var(--cream);
+            text-decoration: none;
+            font-weight: bold;
+        }
+        #play-test a::before {
+            content: counter(list-item);
+            flex: 0 0 28px;
+            line-height: 28px;
+            text-align: center;
+            border-radius: 50%;
+            background: var(--cream);
+            color: var(--navy);
+        }
+        #play-test a:hover {
+            background: #1b668d;
+        }
+        #play-test button {
+            display: block;
+            margin: 12px auto -8px;
+            min-height: 44px;
+            padding: 0 18px;
+            color: inherit;
+            background: transparent;
+            border: 0;
+            font: inherit;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+        }
+        #play-test :focus-visible {
+            outline: 3px solid #1b668d;
+            outline-offset: 3px;
+        }
     </style>
 <script type="application/ld+json">
 {
@@ -113,6 +191,7 @@
 </script>
 </head>
 <body>
+<div id="app"></div>
 <div id="startup"><div>
     <strong>Apagar</strong>
     <h1>IA local y deuda simbólica</h1>
@@ -130,8 +209,30 @@
     </div>
     <button type="button" hidden>Volver a intentar</button>
 </div></div>
+<dialog id="play-test" aria-labelledby="play-title" aria-describedby="play-help">
+    <form method="dialog">
+        <h2 id="play-title">Apagar para Android</h2>
+        <p id="play-help">Prueba cerrada: usa la misma cuenta de Google en los tres pasos. Si ya participas, ve al paso&nbsp;3.</p>
+        <ol>
+            <li><a href="https://groups.google.com/g/ai-research-testers" target="_blank" rel="noopener noreferrer">Unirme al grupo de pruebas</a></li>
+            <li><a href="https://play.google.com/apps/testing/org.apagar.androidApp" target="_blank" rel="noopener noreferrer">Aceptar la prueba en Google Play</a></li>
+            <li><a id="play-install" href="https://play.google.com/store/apps/details?id=org.apagar.androidApp" target="_blank" rel="noopener noreferrer">Instalar desde Google Play</a></li>
+        </ol>
+        <button type="submit">Cerrar</button>
+    </form>
+</dialog>
 <script>
 (function () {
+    var playTest = document.getElementById('play-test');
+    // Compose opens on touchend. Ignore the opening tap's follow-up click, even over a link.
+    var pressedInDialog = false;
+    playTest.onpointerdown = function () { pressedInDialog = true; };
+    playTest.onclick = function (event) {
+        if (event.detail && !pressedInDialog) event.preventDefault();
+        else if (event.target === playTest) playTest.close();
+        pressedInDialog = false;
+    };
+    playTest.onclose = playTest.onpointercancel = function () { pressedInDialog = false; };
     var startup = document.getElementById('startup');
     var retry = startup.querySelector('button');
     function message(title, detail) {

@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.1.0-alpha.9 - Unreleased
+## v0.1.0-alpha.10 - Unreleased
+
+- Android build `9` and web use dark text on cream dialogs and a consistent style for the global prompt and chat transcript. The selected chat context count now appears in bold on a light blue background.
+- The website's Google Play badge explains how to join the tester group, opt into the closed test and install Apagar. Existing testers can skip to installation. Android still opens the Play Store directly.
+- The website declares its light color scheme to browsers to reduce automatic recoloring.
+
+## v0.1.0-alpha.9
 
 - Android build `8` and web show four fictional community posts on the home screen. Swipe or use the arrows to advance one post at a time. The layout fits one, two or three cards depending on screen width.
 - In chat settings, choose how many previous exchanges to include (0–4 pairs). The default is two. Choose zero to send independent questions without prior messages.
