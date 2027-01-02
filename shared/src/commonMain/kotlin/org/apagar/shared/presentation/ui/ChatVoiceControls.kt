@@ -46,6 +46,7 @@ import org.apagar.shared.presentation.VoiceState
 import org.apagar.shared.presentation.ui.theme.HeroCream
 import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.StampRed
+import org.apagar.shared.presentation.ui.theme.dialogTextButtonColors
 
 @Composable
 internal expect fun rememberMicRequest(onResult: (Boolean) -> Unit): () -> Unit
@@ -126,7 +127,6 @@ internal fun VoiceInstallPrompt(modelReady: Boolean, dismiss: () -> Unit, instal
     if (modelReady) {
         AlertDialog(
             onDismissRequest = dismiss,
-            containerColor = HeroCream,
             title = { Text("Reconocimiento de voz") },
             text = { Text("$VOICE_INFO\n\nEspañol e inglés. $MIC_HINT") },
             confirmButton = {
@@ -177,7 +177,9 @@ internal fun VoiceOptions(
     if (voice.ready) {
         TextButton(enabled = enabled, onClick = { confirming = true }) { Text("Eliminar TinyASR", color = StampRed) }
     } else {
-        TextButton(enabled = enabled, onClick = { act(VoiceAction.DOWNLOAD) }) { Text("Descargar TinyASR") }
+        TextButton(enabled = enabled, colors = dialogTextButtonColors(), onClick = { act(VoiceAction.DOWNLOAD) }) {
+            Text("Descargar TinyASR")
+        }
     }
     if (confirming) {
         AlertDialog(
@@ -228,7 +230,6 @@ internal fun VoiceDialog(state: VoiceState, act: (VoiceAction) -> Unit) {
     val downloading = state.phase == VoicePhase.DOWNLOADING
     AlertDialog(
         onDismissRequest = cancel,
-        containerColor = HeroCream,
         title = { Text(if (downloading) "Descargando TinyASR" else "Eliminando TinyASR") },
         text = {
             Column {

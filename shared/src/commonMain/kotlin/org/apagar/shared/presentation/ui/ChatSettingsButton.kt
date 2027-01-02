@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.apagar.shared.domain.model.CpuSettings
 import org.apagar.shared.domain.service.ConversationContext
@@ -35,10 +36,10 @@ import org.apagar.shared.presentation.LocalInferenceUiState
 import org.apagar.shared.presentation.VoiceAction
 import org.apagar.shared.presentation.VoicePhase
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
-import org.apagar.shared.presentation.ui.theme.HeroCream
-import org.apagar.shared.presentation.ui.theme.HeroDeepBlue
 import org.apagar.shared.presentation.ui.theme.HeroInk
 import org.apagar.shared.presentation.ui.theme.InkMuted
+import org.apagar.shared.presentation.ui.theme.appTextFieldColors
+import org.apagar.shared.presentation.ui.theme.dialogTextButtonColors
 
 @Suppress("FunctionNaming")
 @Composable
@@ -64,7 +65,6 @@ internal fun ChatSettingsButton(
         PrepareLocalInferenceUseCase.DEFAULT_TOKEN_BUDGET
     AlertDialog(
         onDismissRequest = { open = false },
-        containerColor = HeroCream,
         title = { Text("Ajustes del chat") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -93,7 +93,7 @@ internal fun ChatSettingsButton(
             }
         },
         confirmButton = {
-            TextButton(enabled = !tooLong, onClick = {
+            TextButton(enabled = !tooLong, colors = dialogTextButtonColors(), onClick = {
                 actions.onSaveSettings(draft, settings?.let { choice }, language, historyLimit)
                 onMetricsChange(stats)
                 open = false
@@ -114,18 +114,20 @@ private fun ContextOptions(limit: Int, enabled: Boolean, onChange: (Int) -> Unit
         color = InkMuted,
     )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        val colors = SegmentedButtonDefaults.colors(
+            disabledActiveContentColor = InkMuted,
+            disabledInactiveContentColor = InkMuted,
+        )
         for (count in options) {
+            val selected = limit == count
             SegmentedButton(
-                selected = limit == count,
+                selected = selected,
                 onClick = { onChange(count) },
                 shape = SegmentedButtonDefaults.itemShape(count, options.count()),
                 enabled = enabled,
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = HeroDeepBlue,
-                    activeContentColor = HeroCream,
-                ),
+                colors = colors,
                 icon = {},
-            ) { Text(count.toString()) }
+            ) { Text(count.toString(), fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) }
         }
     }
     Text(
@@ -146,6 +148,7 @@ private fun GlobalPromptField(draft: String, tooLong: Boolean, onChange: (String
         modifier = Modifier.fillMaxWidth(),
         label = { Text("Prompt global") },
         placeholder = { Text("Escribe tus instrucciones…") },
+        colors = appTextFieldColors(),
         minLines = 4,
         maxLines = 8,
         isError = tooLong,

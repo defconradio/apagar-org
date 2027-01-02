@@ -17,7 +17,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import org.apagar.shared.presentation.ChatMessage
 import org.apagar.shared.presentation.ChatRole
 import org.apagar.shared.presentation.ui.theme.ChatActionBlue
-import org.apagar.shared.presentation.ui.theme.HeroCream
+import org.apagar.shared.presentation.ui.theme.appTextFieldColors
 
 @Suppress("FunctionNaming", "DEPRECATION")
 @Composable
@@ -41,7 +41,6 @@ internal fun ChatTranscriptButton(messages: List<ChatMessage>) {
     val selection = value.selection
     AlertDialog(
         onDismissRequest = { transcript = null },
-        containerColor = HeroCream,
         title = { Text("Copiar conversación") },
         text = {
             OutlinedTextField(
@@ -49,6 +48,7 @@ internal fun ChatTranscriptButton(messages: List<ChatMessage>) {
                 onValueChange = { transcript = value.copy(selection = it.selection) },
                 modifier = Modifier.fillMaxWidth(),
                 readOnly = true,
+                colors = appTextFieldColors(),
                 minLines = 4,
                 maxLines = 12,
                 label = { Text("Texto original") },
